@@ -13,7 +13,7 @@ References, definition, rename and `variable-never-set` filter conditional refer
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `engine.state.get('gold')` shows up in find-references and rename for `gold`
 - [ ] `set`/`setDefault` count as definitions and suppress `variable-never-set`

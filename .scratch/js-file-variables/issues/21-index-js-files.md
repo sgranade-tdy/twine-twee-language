@@ -13,7 +13,7 @@
 
 **Blocked by:** 17, 19, 20
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Find-references on `$gold` in a `.tw` file lists `State.variables.gold` in a story script file and in an included script
 - [x] Go-to-definition on a `.tw` read lands on a `.js` assignment (done in ticket 29)

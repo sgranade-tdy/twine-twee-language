@@ -1,5 +1,7 @@
 # Scrubbing JavaScript variable and property extraction
 
+**Status:** done
+
 ## Problem
 
 `server/src/js-parser.ts` answers one domain question — _which names in this

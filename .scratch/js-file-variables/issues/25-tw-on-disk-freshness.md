@@ -14,7 +14,7 @@
 
 **Blocked by:** 18
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A closed `.tw` file changed on disk updates references and diagnostics
 - [ ] Changing an open `.tw` file on disk doesn't override the synced buffer

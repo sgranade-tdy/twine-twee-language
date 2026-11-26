@@ -4,7 +4,7 @@
 
 **Blocked by:** none
 
-**Status:** open
+**Status:** done
 
 - [ ] SugarCube: on `$player.hp`, definitions are `<<set $player.hp to 1>>`, `<<set $player to {hp: 1}>>`'s `hp`, and `State.variables.player.hp = 2` in a `.js` file
 - [ ] Chapbook: on `{player.hp}`, definitions are `player.hp: 1` in a vars section and `engine.state.get('player').hp = 2` in a `.js` file

@@ -12,7 +12,7 @@ This ticket includes the plumbing the check needs: the format version has to rea
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] With `format-version` 2.36.1, `Setting.addValue("x", 1)` in Story JavaScript gives one Error diagnostic with code `SugarCubeApiNotAvailable`, whose range covers `addValue` and whose message names 2.37.0 and 2.36.1.
 - [ ] The same applies to `getValue` and `setValue` at 2.36.1, `addRange` at 2.25.0 and `addHeader` at 2.7.0. None of them is reported at exactly its "added in" version.

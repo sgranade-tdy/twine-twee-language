@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Report too-new `Setting` calls in script code)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] With `format-version` 2.36.1, `<<run Setting.setValue("muted", true)>>` gives one `SugarCubeApiNotAvailable` Error whose range covers `setValue` in the passage text.
 - [ ] With `format-version` 2.36.1, `<<set _v to Setting.getValue("volume")>>` gives the same, with the range on `getValue`.

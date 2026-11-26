@@ -1,5 +1,7 @@
 # Improving Acorn error messages
 
+**Status:** done
+
 ## Problem
 
 `server/src/acorn-errors.ts` post-processes Acorn's `SyntaxError` into a friendlier

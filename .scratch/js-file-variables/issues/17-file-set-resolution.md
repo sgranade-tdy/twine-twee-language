@@ -10,7 +10,7 @@ Rules (spec: Discovery, registration and watching):
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Fake-workspace tests cover directory versus file entries, `ignores`, `.js` filtering and overlap precedence
 - [ ] A parity test shows the included scripts the helper lists are the `.js` files the build copies

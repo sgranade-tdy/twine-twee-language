@@ -9,7 +9,7 @@
 
 **Blocked by:** 21
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] An inline module with `import`/`export` and a state-root use parses strictly through the module retry and yields its occurrences
 - [ ] Vendor fixtures, parsed as both file kinds under both formats, meet four conditions:
