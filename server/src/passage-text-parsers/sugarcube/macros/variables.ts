@@ -1,4 +1,4 @@
-import { tokenizeTwineScriptExpression } from "../sc2/sc2-twinescript";
+import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
 import { MacroInfo, parseArgsAsTwineScript } from "./types";
 
@@ -19,13 +19,9 @@ export const setMacro: MacroInfo = {
         "Sets story `$variables` and temporary `_variables` based on the given expression.",
     since: "2.0.0",
     parseArgs: (args, argsIndex, state, sugarcubeState) =>
-        parseArgsAsTwineScript(
-            args,
-            argsIndex,
-            state,
-            sugarcubeState,
-            { isSetterContext: true },
-        ),
+        parseArgsAsTwineScript(args, argsIndex, state, sugarcubeState, {
+            isSetterContext: true,
+        }),
 };
 
 export const unsetMacro: MacroInfo = {
@@ -38,7 +34,7 @@ export const unsetMacro: MacroInfo = {
         // SugarCube splits the list on commas, semicolons and whitespace
         for (const m of (args ?? "").matchAll(/[^\s,;]+/g)) {
             createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
+                tokenizeTwineScript(
                     m[0],
                     argsIndex + m.index,
                     state.textDocument,

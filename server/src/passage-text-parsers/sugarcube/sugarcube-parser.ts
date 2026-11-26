@@ -43,7 +43,7 @@ import * as SC2Patterns from "./sc2/sc2-patterns";
 import {
     startIsVarRegexp,
     sugarCubeExcludedGlobals,
-    tokenizeTwineScriptExpression,
+    tokenizeTwineScript,
 } from "./sc2/sc2-twinescript";
 import {
     Arg as T3LTArg,
@@ -177,7 +177,7 @@ function parseBareVariables(
 ): void {
     for (const m of passageText.matchAll(bareVariableRegex)) {
         createVariableAndPropertyReferences(
-            tokenizeTwineScriptExpression(
+            tokenizeTwineScript(
                 m[0],
                 m.index + textIndex,
                 state.textDocument,
@@ -347,12 +347,12 @@ function tokenizeReceiverTarget(
     const tokens = tokenizeWithScratchState(
         sugarcubeState,
         (scratchState) =>
-            tokenizeTwineScriptExpression(
+            tokenizeTwineScript(
                 `${receiver}={}`,
                 at,
                 state.textDocument,
                 scratchState,
-                { isSetterContext: true },
+                { isSetterContext: true, isProgram: false },
             ),
         (t, tokens) =>
             tokens.error === undefined && t.at < end ? t : undefined,
@@ -545,12 +545,11 @@ function parseMacroArgs(
                     }
                     // The expression's value names the receiver at runtime,
                     // so everything in it is a read
-                    const tokens = tokenizeTwineScriptExpression(
+                    const tokens = tokenizeTwineScript(
                         receiver,
                         receiverAt,
                         state.textDocument,
                         sugarcubeState,
-                        { isProgram: true },
                     );
                     createVariableAndPropertyReferences(
                         tokens,
@@ -583,7 +582,7 @@ function parseMacroArgs(
                     // The passage name is only known at runtime, so
                     // there's no passage reference
                     createVariableAndPropertyReferences(
-                        tokenizeTwineScriptExpression(
+                        tokenizeTwineScript(
                             sc2Token.text,
                             sc2Token.at,
                             state.textDocument,
@@ -605,13 +604,11 @@ function parseMacroArgs(
             } else if (t3ltArg.type === T3LTArgType.Expression) {
                 // We got a `backtick expression` (which we parse regardless of what kind of T3LT arg type it mapped to)
                 createVariableAndPropertyReferences(
-                    tokenizeTwineScriptExpression(
+                    tokenizeTwineScript(
                         sc2Token.text.slice(1, -1), // Remove the backticks
                         sc2Token.at + 1,
                         state.textDocument,
                         sugarcubeState,
-                        // SugarCube runs back-ticked code through a bare `eval`
-                        { isProgram: true },
                     ),
                     state,
                     sugarcubeState,
@@ -675,7 +672,7 @@ function parseMacroArgs(
                 arg.message,
             );
         } else if (arg.type === MacroParse.Item.Bareword) {
-            let jsTokens = tokenizeTwineScriptExpression(
+            let jsTokens = tokenizeTwineScript(
                 arg.text,
                 arg.at,
                 state.textDocument,
@@ -704,13 +701,11 @@ function parseMacroArgs(
         } else if (arg.type === MacroParse.Item.Expression) {
             // TwineScript code inside backticks
             createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
+                tokenizeTwineScript(
                     arg.text.slice(1, -1),
                     arg.at + 1,
                     state.textDocument,
                     sugarcubeState,
-                    // SugarCube runs back-ticked code through a bare `eval`
-                    { isProgram: true },
                 ),
                 state,
                 sugarcubeState,
@@ -729,13 +724,14 @@ function parseMacroArgs(
             // to capture their semantic tokens and passage references.
             parseSugarCubeTwineLink(arg.text, 0, arg.at, state, sugarcubeState);
         } else if (arg.type === MacroParse.Item.Container) {
-            // Array or object
+            // Array or object, which SugarCube wraps in parentheses
             createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
+                tokenizeTwineScript(
                     arg.text,
                     arg.at,
                     state.textDocument,
                     sugarcubeState,
+                    { isProgram: false },
                 ),
                 state,
                 sugarcubeState,
@@ -838,12 +834,11 @@ function parseScriptMacro(
 ): void {
     if (isTwinescript) {
         createVariableAndPropertyReferences(
-            tokenizeTwineScriptExpression(
+            tokenizeTwineScript(
                 contents,
                 contentsIndex,
                 state.textDocument,
                 sugarcubeState,
-                { isProgram: true },
             ),
             state,
             sugarcubeState,
@@ -1309,14 +1304,12 @@ function parseHtmlAttributesAndDirectives(
             } else {
                 const isDataSetter = attrName.endsWith("data-setter");
 
-                // SugarCube runs these through a bare `eval`, so they're programs
                 createVariableAndPropertyReferences(
-                    tokenizeTwineScriptExpression(
+                    tokenizeTwineScript(
                         attrContents,
                         textIndex + attrContentsIndex,
                         state.textDocument,
                         sugarcubeState,
-                        { isProgram: true },
                     ),
                     state,
                     sugarcubeState,

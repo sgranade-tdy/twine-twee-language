@@ -322,7 +322,7 @@ function resugarShapeSources(
 }
 
 /**
- * Tokenize a TwineScript expression and find referenced variables and properties in it.
+ * Tokenize TwineScript and find referenced variables and properties in it.
  *
  * Story variables are sigiled names (`$x`, `_x`) and those reached through a
  * SugarCube state root (`State.variables.x`), per ADR-0006. Other bare names,
@@ -330,24 +330,26 @@ function resugarShapeSources(
  * "ownership" the parser couldn't trace back to a story variable or to
  * `settings` or `setup`.
  *
- * @param expression Expression to parse.
+ * @param expression TwineScript to parse.
  * @param offset Offset into the document where the expression occurs.
  * @param state Parsing state.
  * @param storyFormatState Passage state object that will collect tokens.
  * @param options Tokenizing options.
  * @param options.isSetterContext True if the expression comes from a state-setting context (`<<set>>`,
  * `<<run>>`, setter links, `data-setter`), so write-shaped syntax counts as assignment.
- * @param options.isProgram True to parse as a full JS program; false to parse as an expression.
+ * @param options.isProgram True (the default) to parse as a full JS program, since SugarCube runs
+ * most TwineScript through a bare `eval`; false to parse as a single expression, for code that
+ * SugarCube wraps in parentheses.
  * @returns Tokenized variables and properties, and any parsing error.
  */
-export function tokenizeTwineScriptExpression(
+export function tokenizeTwineScript(
     expression: string,
     offset: number,
     textDocument: TextDocument,
     storyFormatState: StoryFormatParsingState,
     {
         isSetterContext = false,
-        isProgram = false,
+        isProgram = true,
     }: { isSetterContext?: boolean; isProgram?: boolean } = {},
 ): TokenizedJS {
     const { desugared, positionMapping } = desugar(expression);

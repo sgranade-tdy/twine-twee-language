@@ -13,7 +13,7 @@ import { createVariableAndPropertyReferences } from "../sugarcube-utils";
 import { SugarCubeParsingState } from "../types";
 import {
     isTwineScriptExpression,
-    tokenizeTwineScriptExpression,
+    tokenizeTwineScript,
 } from "./sc2-twinescript";
 
 /**
@@ -43,11 +43,12 @@ export function parseSugarCubePassageRefOrTwinescriptExpr(
     // we look foolish.
     if (isTwineScriptExpression(text)) {
         createVariableAndPropertyReferences(
-            tokenizeTwineScriptExpression(
+            tokenizeTwineScript(
                 text,
                 textIndex,
                 state.textDocument,
                 sugarcubeState,
+                { isProgram: false }, // It was checked as an expression
             ),
             state,
             sugarcubeState,
@@ -75,13 +76,13 @@ function parseLinkSetter(
 ): void {
     if (!markupData.setter?.text) return;
     createVariableAndPropertyReferences(
-        tokenizeTwineScriptExpression(
+        tokenizeTwineScript(
             markupData.setter.text,
             markupData.setter.at + textIndex,
             state.textDocument,
             sugarcubeState,
             // Link setters define variables on assignment
-            { isSetterContext: true, isProgram: true },
+            { isSetterContext: true },
         ),
         state,
         sugarcubeState,
@@ -169,11 +170,12 @@ export function parseSugarCubeTwineLink(
             isTwineScriptExpression(markupData.source.text)
         ) {
             createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
+                tokenizeTwineScript(
                     markupData.source.text,
                     markupData.source.at + textIndex,
                     state.textDocument,
                     sugarcubeState,
+                    { isProgram: false }, // It was checked as an expression
                 ),
                 state,
                 sugarcubeState,

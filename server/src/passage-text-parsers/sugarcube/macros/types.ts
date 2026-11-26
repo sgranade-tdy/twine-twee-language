@@ -1,6 +1,6 @@
 import { ParsingState } from "../../types";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
-import { tokenizeTwineScriptExpression } from "../sc2/sc2-twinescript";
+import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { Parameters } from "../sc2/t3lt-parameters";
 import { MacroLocationInfo, SugarCubeParsingState } from "../types";
 
@@ -155,12 +155,12 @@ export function parseArgsAsTwineScript(
 ): boolean {
     if (args !== undefined) {
         createVariableAndPropertyReferences(
-            tokenizeTwineScriptExpression(
+            tokenizeTwineScript(
                 args,
                 argsIndex,
                 state.textDocument,
                 sugarcubeState,
-                { ...options, isProgram: true },
+                options,
             ),
             state,
             sugarcubeState,

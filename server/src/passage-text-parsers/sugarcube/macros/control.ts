@@ -11,7 +11,7 @@ import { logDiagnosticFor, logRawDiagnostic } from "../../../parser";
 import { skipSpaces } from "../../../utilities";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
 import { forMacroIsRange, forMacroRangeFormat } from "../sc2/sc2-patterns";
-import { tokenizeTwineScriptExpression } from "../sc2/sc2-twinescript";
+import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { MacroLocationInfo } from "../types";
 import { MacroInfo, parseArgsAsTwineScript } from "./types";
 
@@ -123,7 +123,7 @@ export const forMacro: MacroInfo = {
                 // Groups match `[[1], 2] range 3`
                 if (m[1]) {
                     // index
-                    const indexTokens = tokenizeTwineScriptExpression(
+                    const indexTokens = tokenizeTwineScript(
                         m[1],
                         argsIndex + (m.indices?.at(1)?.at(0) ?? 0),
                         state.textDocument,
@@ -136,7 +136,7 @@ export const forMacro: MacroInfo = {
                 }
                 if (m[2]) {
                     // value
-                    const valueTokens = tokenizeTwineScriptExpression(
+                    const valueTokens = tokenizeTwineScript(
                         m[2],
                         argsIndex + (m.indices?.at(2)?.at(0) ?? 0),
                         state.textDocument,
@@ -165,7 +165,7 @@ export const forMacro: MacroInfo = {
                     // unless it starts with `{`, which it wraps in parentheses
                     // to make it an object literal.
                     createVariableAndPropertyReferences(
-                        tokenizeTwineScriptExpression(
+                        tokenizeTwineScript(
                             m[3],
                             argsIndex + (m.indices?.at(3)?.at(0) ?? 0),
                             state.textDocument,
@@ -200,12 +200,12 @@ export const forMacro: MacroInfo = {
                 argsIndex -= 4;
             }
             createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
+                tokenizeTwineScript(
                     args,
                     argsIndex,
                     state.textDocument,
                     sugarcubeState,
-                    { isSetterContext: true, isProgram: true },
+                    { isSetterContext: true },
                 ),
                 state,
                 sugarcubeState,
