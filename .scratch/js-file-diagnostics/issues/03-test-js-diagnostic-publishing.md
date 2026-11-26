@@ -4,13 +4,13 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Publishes when a `.js` file has diagnostics
-- [ ] Publishes an empty list once a file that had diagnostics has none
-- [ ] Publishes nothing for a file that never had diagnostics
-- [ ] Clears a file's diagnostics when it stops being a script file
-- [ ] The existing suite passes
+- [x] Publishes when a `.js` file has diagnostics
+- [x] Publishes an empty list once a file that had diagnostics has none
+- [x] Publishes nothing for a file that never had diagnostics
+- [x] Clears a file's diagnostics when it stops being a script file
+- [x] The existing suite passes
 
 ## Comments
 
@@ -37,12 +37,12 @@ Behavior is unchanged. The publish-and-clear logic lives in a unit that takes it
 - `Index.getParseErrors(uri)` and `Index.getScriptFileUris()`
 
 **Acceptance criteria:**
-- [ ] A test indexes a `.js` file with a diagnostic and sees one publish with that diagnostic
-- [ ] A test fixes the file, re-indexes it, and sees one publish with an empty list
-- [ ] A test indexes a file with no diagnostics and sees no publish
-- [ ] A test removes a file that had diagnostics from the script file set and sees one publish with an empty list on clear, and nothing on a second clear
-- [ ] The server's own wiring uses the extracted unit
-- [ ] `npm test` passes
+- [x] A test indexes a `.js` file with a diagnostic and sees one publish with that diagnostic
+- [x] A test fixes the file, re-indexes it, and sees one publish with an empty list
+- [x] A test indexes a file with no diagnostics and sees no publish
+- [x] A test removes a file that had diagnostics from the script file set and sees one publish with an empty list on clear, and nothing on a second clear
+- [x] The server's own wiring uses the extracted unit
+- [x] `npm test` passes
 
 **Out of scope:**
 - Changing which diagnostics `.js` files report
