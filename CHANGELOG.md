@@ -10,7 +10,7 @@ Three big changes:
 - Diagnostics have been extensively re-worked.
     - The extension now reports JavaScript errors.
     - It flags variables that (it thinks) have never been defined.
-    - Every diagnostic has a Quick Action to let you disable it for a single passage or globally (through the config file).
+    - Every diagnostic has a Quick Action to let you disable it globally (through the config file), and diagnostics in Twee files can also be disabled for a single passage.
 - Passage tag handling has been greatly improved.
     - Tag auto-complete? Yes, please!
     - Find every reference to a tag or rename a tag the same way you can a passage or variable.
@@ -21,6 +21,7 @@ Three big changes:
 - JavaScript diagnostics (warnings and errors) are now reported.
 - Diagnostics can now be disabled in a passage by adding `tt3-disable` followed by comma-separated list of diagnostics to the passage's tags: `[tt3-disable <diagnostic-code-1>,<diagnostic-code-2>]`.
 - Added Quick Fix actions for disabling diagnostics for a passage or globally.
+- The Quick Fix to disable a diagnostic globally also works in `.js` files (story script files and included scripts). It's offered only on this extension's diagnostics, not on ESLint's or TypeScript's.
 - You can now search for and rename passage tags the same way you can passages and variables.
 - Passage tags now auto-complete.
 - Go to definition now works on story properties (like `$player.hp` or `{player.hp}`), listing every assignment to the property.

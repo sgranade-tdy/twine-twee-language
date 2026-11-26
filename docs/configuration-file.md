@@ -68,4 +68,4 @@ Settings for building the story.
 
 Settings for the Twine (Twee 3) extension.
 
-- `disabledDiagnostics`: A list of diagnostic codes to be disabled project-wide. Can be populated by using a [Quick Fix action](https://code.visualstudio.com/docs/editing/refactoring#_code-actions-quick-fixes-and-refactorings) on an error in your game.
+- `disabledDiagnostics`: A list of diagnostic codes to be disabled project-wide. Applies to diagnostics in Twee files and in `.js` files: story script files (matched by `storySourceFiles`) and included scripts (under `includeSourcePaths`). Can be populated by using a [Quick Fix action](https://code.visualstudio.com/docs/editing/refactoring#_code-actions-quick-fixes-and-refactorings) on one of this extension's errors in your game.

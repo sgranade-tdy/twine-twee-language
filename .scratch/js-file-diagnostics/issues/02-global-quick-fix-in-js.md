@@ -4,13 +4,13 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] In a `.js` file, a diagnostic from this extension offers "Disable `<code>` globally", and choosing it adds the code to `tt3.disabledDiagnostics`
-- [ ] ESLint, TypeScript and other diagnostics get no "Disable globally" action, in `.js` and Twee files
-- [ ] In a `.js` file, the server's "Disable `<code>` for this passage" action is not offered
-- [ ] `docs/configuration-file.md` says `disabledDiagnostics` also covers story script files and included scripts
-- [ ] CHANGELOG: Unreleased entry
+- [x] In a `.js` file, a diagnostic from this extension offers "Disable `<code>` globally", and choosing it adds the code to `tt3.disabledDiagnostics`
+- [x] ESLint, TypeScript and other diagnostics get no "Disable globally" action, in `.js` and Twee files
+- [x] In a `.js` file, the server's "Disable `<code>` for this passage" action is not offered
+- [x] `docs/configuration-file.md` says `disabledDiagnostics` also covers story script files and included scripts
+- [x] CHANGELOG: Unreleased entry
 
 ## Comments
 
@@ -40,12 +40,12 @@ There are two quick fixes:
 - The server's code action handler for a `.js` URI: returns no actions (pin it with a test)
 
 **Acceptance criteria:**
-- [ ] A test shows the client provider returns "Disable `<code>` globally" for a `"Twine"`-sourced diagnostic with a known code
-- [ ] A test shows it returns nothing for a diagnostic from another source, and for an unknown code
-- [ ] The provider is registered for JavaScript as well as the Twee languages
-- [ ] A test shows the server produces no code actions for a `.js` script file's diagnostic
-- [ ] Configuration docs and CHANGELOG updated
-- [ ] `npm test` passes
+- [x] A test shows the client provider returns "Disable `<code>` globally" for a `"Twine"`-sourced diagnostic with a known code
+- [x] A test shows it returns nothing for a diagnostic from another source, and for an unknown code
+- [x] The provider is registered for JavaScript as well as the Twee languages
+- [x] A test shows the server produces no code actions for a `.js` script file's diagnostic
+- [x] Configuration docs and CHANGELOG updated
+- [x] `npm test` passes
 
 **Out of scope:**
 - A comment directive or any other per-file or per-line suppression in `.js` files (decided against in triage, 2026-11-26)

@@ -661,6 +661,8 @@ export function startClient(context: vscode.ExtensionContext) {
                 { language: "twee3" },
                 { language: "twee3-chapbook-2" },
                 { language: "twee3-sugarcube-2" },
+                // Story script files and included scripts
+                { language: "javascript" },
             ],
             new DisableDiagnosticCodeActionProvider(),
             {

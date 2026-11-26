@@ -69,7 +69,7 @@ import {
     setCustomMacrosAndEnums,
     tweeConfigFileToMacrosAndEnums,
 } from "./passage-text-parsers/sugarcube/macros";
-import { generateCodeActions } from "./code-actions";
+import { getCodeActionsAt } from "./code-actions";
 
 const connection: Connection = createConnection(ProposedFeatures.all);
 
@@ -283,17 +283,11 @@ connection.onInitialized(async () => {
 // });
 
 connection.onCodeAction((params): CodeAction[] => {
-    const passage = projectIndex.getPassageAt(
+    return getCodeActionsAt(
         params.textDocument.uri,
         params.range.start,
-    );
-    if (passage === undefined) {
-        return [];
-    }
-    return generateCodeActions(
-        params.textDocument.uri,
-        passage,
         params.context.diagnostics,
+        projectIndex,
     );
 });
 

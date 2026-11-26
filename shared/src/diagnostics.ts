@@ -104,3 +104,27 @@ export const diagnosticCodeSet: ReadonlySet<DiagnosticCode> = new Set(
 export function isDiagnosticCode(code: string): code is DiagnosticCode {
     return diagnosticCodeSet.has(code as DiagnosticCode);
 }
+
+/**
+ * The `source` this extension sets on every diagnostic it publishes.
+ */
+export const TwineDiagnosticSource = "Twine";
+
+/**
+ * Is a diagnostic one of this extension's, with a known diagnostic code?
+ *
+ * Only these diagnostics can be disabled, either for a passage or in
+ * `tt3.disabledDiagnostics`. Other extensions (such as ESLint) publish
+ * diagnostics with codes that mean nothing to this one.
+ * @param diagnostic Diagnostic to check.
+ * @returns True if the diagnostic is this extension's and its code is known.
+ */
+export function isTwineDiagnostic<
+    T extends { source?: string; code?: unknown },
+>(diagnostic: T): diagnostic is T & { code: DiagnosticCode } {
+    return (
+        diagnostic.source === TwineDiagnosticSource &&
+        typeof diagnostic.code === "string" &&
+        isDiagnosticCode(diagnostic.code)
+    );
+}
