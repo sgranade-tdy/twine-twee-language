@@ -115,6 +115,17 @@ declaration in an included script isn't one, because the browser runs that file
 as an ordinary script and the name becomes a global. _Avoid_: "global
 declaration", "story global".
 
+**Global export**: a static member write to `window` or `globalThis` in script
+code (`window.helper = helper`), which makes the name a real global that
+passages can see. Writes with a computed key or through `Object.assign` don't
+count. _Avoid_: "re-export", "window assignment".
+
+**Unbound name**: a bare name in passage code (SugarCube TwineScript or a
+`<<script>>` body) that nothing in that code binds. It's never a story
+variable; it matters only when it matches a script-local declaration that no
+global export or included script makes global. _Avoid_: "bare variable",
+"global reference".
+
 **Story property**: a member reached from a story variable, carried with the full
 dotted path that reaches it (`prefix` + name). A property whose path can't be
 spelled isn't a story property at all.

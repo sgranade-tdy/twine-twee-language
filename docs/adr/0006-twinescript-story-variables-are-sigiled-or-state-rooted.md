@@ -1,6 +1,6 @@
 # In TwineScript, story variables are sigiled names or reached through state roots
 
-Status: accepted
+Status: accepted; bare names recorded for the script-local declaration check, amended 2026-11-26
 
 ADR-0003 treats a name unbound within its snippet as a story variable in
 expression code. For SugarCube's TwineScript (macro arguments, `<<set>>`,
@@ -44,3 +44,9 @@ roots to it. Chapbook expression code still follows ADR-0003.
   is a global, not a variable.
 - TwineScript shape sources reached through a state root are already sigiled
   (`$player`). Those from sigiled names are resugared from their desugared form.
+- Bare names are still never story variables, but since 2026-11-26 the
+  parser records each unbound name in TwineScript and `<<script>>` bodies
+  (amended for the `script-declaration-not-global` warning,
+  `.scratch/story-js-declarations-unreachable/`). They're kept only so a
+  project-level check can match them against script-local declarations.
+  Rename, find-references and the never-set check ignore them.
