@@ -1,6 +1,6 @@
 # SugarCube `settings` properties are reported as never set
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 TwineScript indexes `settings.x` as a property (`startIsVarRegexp`, ADR-0006), but nothing records where a setting is created. SugarCube creates settings in script code with string-literal calls (`Setting.addToggle("name", …)`, `Setting.addList`, `Setting.addRange`, `Setting.addValue`), not with `settings.name = …`. So `<<if settings.music>>` warns as never set even when Story JavaScript calls `Setting.addToggle("music", …)`.
 
