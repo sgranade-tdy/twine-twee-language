@@ -44,9 +44,9 @@ export interface NeverSetCheck {
     /** Properties the story format sets itself. */
     builtInProperties: Iterable<string>;
     /**
-     * Built-in variables whose properties are indexed (SugarCube's `setup`),
-     * so a copy of one is checked against its writes rather than treated as
-     * opaque.
+     * Built-in variables whose properties are indexed (SugarCube's `setup`
+     * and `settings`), so a copy of one is checked against its writes rather
+     * than treated as opaque.
      */
     indexedBuiltInVariables?: Iterable<string>;
     /** Diagnostic message for a variable or property that's never set. */

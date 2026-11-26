@@ -35,13 +35,33 @@ function sigilForRootName(name: string | undefined): Sigil | undefined {
     return undefined;
 }
 
+// SugarCube globals whose properties are indexed in script code: setup
+// properties (ADR-0007) and settings (ADR-0008)
+const objectRoots = ["setup", "settings"] as const;
+type ObjectRoot = (typeof objectRoots)[number];
+
+// How a `Setting` method uses the setting its first argument names: `define`
+// creates it with a known value, `set` writes its second argument, and `read`
+// reads it. SugarCube added `addRange` in 2.26.0 and `addValue`, `getValue` and
+// `setValue` in 2.37.0; all are recognized whatever version a project targets.
+// `addHeader` names no setting.
+type SettingUse = "define" | "set" | "read";
+const settingMethods: ReadonlyMap<string, SettingUse> = new Map([
+    ["addToggle", "define"],
+    ["addList", "define"],
+    ["addRange", "define"],
+    ["addValue", "define"],
+    ["setValue", "set"],
+    ["getValue", "read"],
+]);
+
 type RootTracer = ReturnType<typeof createRootTracer>;
 
 /**
  * Create scope-aware helpers that recognize SugarCube's roots in script code
  * and the paths reached through them: state roots, which reach story
- * variables (ADR-0005), and `setup`, which reaches setup properties
- * (ADR-0007).
+ * variables (ADR-0005), `setup`, which reaches setup properties
+ * (ADR-0007), and `settings`, which reaches settings (ADR-0008).
  *
  * @param text Text the AST was parsed from.
  * @param scopeManager Scope analysis of the AST.
@@ -133,13 +153,14 @@ function createRootTracer(
         return undefined;
     };
 
-    // `setup`'s path if the expression is SugarCube's `setup` or a
-    // never-reassigned alias of it. Not `window.setup`: SugarCube doesn't
-    // put `setup` on `window`.
-    const setupRootPath = (node: acorn.Node): "setup" | undefined => {
-        if (isSugarCubeGlobal(node, "setup")) return "setup";
+    // The object root an expression is, if it's SugarCube's `setup` or
+    // `settings` or a never-reassigned alias of one. Not `window.setup` or
+    // `window.settings`: SugarCube puts neither on `window`.
+    const objectRootPath = (node: acorn.Node): ObjectRoot | undefined => {
+        const root = objectRoots.find((name) => isSugarCubeGlobal(node, name));
+        if (root) return root;
         return node.type === "Identifier"
-            ? aliasRoot(node as acorn.Identifier, setupRootPath)
+            ? aliasRoot(node as acorn.Identifier, objectRootPath)
             : undefined;
     };
 
@@ -161,24 +182,52 @@ function createRootTracer(
         return pathOf;
     };
 
-    // `State.getVar`/`setVar` call with a literal key, if the node is one
-    const stateVarCall = (
+    // Call of one of a SugarCube global's methods with a literal first
+    // argument (`State.getVar("$a")`), if the node is one
+    const literalKeyCall = <M extends string>(
         node: acorn.CallExpression,
-    ): { method: "getVar" | "setVar"; key: StaticName } | undefined => {
+        global: string,
+        isMethod: (name: string) => name is M,
+    ): { method: M; key: StaticName } | undefined => {
         if (node.callee.type !== "MemberExpression") return undefined;
         const method = memberName(node.callee)?.name;
-        if (method !== "getVar" && method !== "setVar") return undefined;
-        if (!isStateObject(node.callee.object)) return undefined;
+        if (method === undefined || !isMethod(method)) return undefined;
+        if (!isSugarCubeGlobal(node.callee.object, global)) return undefined;
         const key = node.arguments[0];
         const literal = key && staticKeyName(key, true);
         return literal ? { method, key: literal } : undefined;
     };
 
+    // `State.getVar`/`setVar` call with a literal key, if the node is one
+    const stateVarCall = (
+        node: acorn.CallExpression,
+    ): { method: "getVar" | "setVar"; key: StaticName } | undefined =>
+        literalKeyCall(
+            node,
+            "State",
+            (name): name is "getVar" | "setVar" =>
+                name === "getVar" || name === "setVar",
+        );
+
+    // `Setting` call that names a setting with a literal key, if the node
+    // is one (ADR-0008). A key that isn't an identifier names no setting,
+    // since `settings.<key>` can't spell it.
+    const settingCall = (
+        node: acorn.CallExpression,
+    ): { use: SettingUse; key: StaticName } | undefined => {
+        const call = literalKeyCall(node, "Setting", (name): name is string =>
+            settingMethods.has(name),
+        );
+        if (!call || !isIdentifierName(call.key.name)) return undefined;
+        return { use: settingMethods.get(call.method)!, key: call.key };
+    };
+
     return {
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
-        setupPathOf: pathThrough(setupRootPath),
-        setupRootPath,
+        objectPathOf: pathThrough(objectRootPath),
+        objectRootPath,
+        settingCall,
         stateVarCall,
         staticKeyName,
         memberName,
@@ -188,14 +237,16 @@ function createRootTracer(
 
 /**
  * Extract story variables and properties from SugarCube script code, per
- * ADR-0005, and setup properties, per ADR-0007.
+ * ADR-0005, setup properties, per ADR-0007, and settings, per ADR-0008.
  *
  * In script code a story variable is reached only through a state root:
  * `State.variables`, `State.temporary`, `variables()`, `temporary()`,
  * `SugarCube.State.*` (with or without `window.`), or `State.getVar`/`setVar`
  * with a literal key. A setup property is reached through `setup`, or
- * `SugarCube.setup` (with or without `window.`). A never-reassigned binding
- * initialized with either kind of root is also that kind of root. Bare
+ * `SugarCube.setup` (with or without `window.`), and a setting the same way
+ * through `settings`. A `Setting` call with a literal name (`addToggle`,
+ * `getValue`, …) also reaches a setting. A never-reassigned binding
+ * initialized with any kind of root is also that kind of root. Bare
  * identifiers are never story variables.
  */
 export const extractSugarCubeScriptSymbols: ScriptSymbolExtractor = ({
@@ -205,34 +256,36 @@ export const extractSugarCubeScriptSymbols: ScriptSymbolExtractor = ({
 }) => {
     const tracer = createRootTracer(text, scopeManager);
     const pathOf: StaticPathOf = (node) =>
-        tracer.statePathOf(node) ?? tracer.setupPathOf(node);
+        tracer.statePathOf(node) ?? tracer.objectPathOf(node);
     const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
     return {
         variables: stateRooted.variables,
         properties: [
             ...stateRooted.properties,
-            ...extractSetupProperties(ast, tracer, pathOf),
+            ...extractObjectRootProperties(ast, tracer, pathOf),
         ].sort((a, b) => a.at - b.at),
     };
 };
 
 /**
- * Extract setup properties from SugarCube script code, per ADR-0007.
+ * Extract setup properties (ADR-0007) and settings (ADR-0008) from SugarCube
+ * script code.
  *
  * TwineScript doesn't need this: its default extractor already finds
- * `setup.*`.
+ * `setup.*` and `settings.*`, and `Setting` calls don't occur there.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
- * @param pathOf Gets an expression's story or setup path, to find shape
- * sources and recognize a self-reference.
+ * @param pathOf Gets an expression's story, setup or settings path, to find
+ * shape sources and recognize a self-reference.
  * @returns Property occurrences.
  */
-function extractSetupProperties(
+function extractObjectRootProperties(
     ast: acorn.Node,
     {
-        setupRootPath,
-        setupPathOf,
+        objectRootPath,
+        objectPathOf,
+        settingCall,
         memberName,
         staticKeyName,
         objectAssignCall,
@@ -241,13 +294,13 @@ function extractSetupProperties(
 ): ScriptPropertyOccurrence[] {
     const properties: ScriptPropertyOccurrence[] = [];
 
-    // Reads of a destructured setup path's keys (`a` in
+    // Reads of a destructured setup or settings path's keys (`a` in
     // `const { a } = setup`)
     const captureDestructuring = (
         pattern: acorn.ObjectPattern,
         source: acorn.AnyNode,
     ) => {
-        const path = setupPathOf(source);
+        const path = objectPathOf(source);
         if (!path) return;
         for (const prop of pattern.properties) {
             if (prop.type !== "Property") continue;
@@ -268,7 +321,7 @@ function extractSetupProperties(
         const node = rawNode as acorn.AnyNode;
         switch (node.type) {
             case "MemberExpression": {
-                const root = setupRootPath(node.object);
+                const root = objectRootPath(node.object);
                 if (!root) break;
                 properties.push(
                     ...memberChainProperties(
@@ -283,8 +336,35 @@ function extractSetupProperties(
             }
 
             case "CallExpression": {
+                const setting = settingCall(node);
+                if (setting) {
+                    const { key, use } = setting;
+                    const path = `settings.${key.name}`;
+                    // A defined setting's shape is known; a set one takes
+                    // its value argument's shape
+                    const value = node.arguments[1];
+                    const isSet = use === "set";
+                    properties.push({
+                        text: key.name,
+                        at: key.start,
+                        scope: "settings",
+                        assigned: use !== "read",
+                        isCallee: false,
+                        ...shapeFlags(
+                            isSet ? argumentShape(value, path, pathOf) : {},
+                        ),
+                    });
+                    if (isSet) {
+                        properties.push(
+                            ...objectLiteralProperties(value, path, pathOf, {
+                                assigned: true,
+                            }),
+                        );
+                    }
+                    break;
+                }
                 const assign = objectAssignCall(node);
-                const path = assign && setupPathOf(assign.target);
+                const path = assign && objectPathOf(assign.target);
                 if (!assign || !path) break;
                 for (const source of assign.sources) {
                     properties.push(
@@ -330,7 +410,7 @@ export const extractTwineScriptSymbols: ScriptSymbolExtractor = ({
     const defaultPathOf = storyPathOf(isGlobalName);
     const pathOf: StaticPathOf = (node) =>
         tracer.statePathOf(node) ??
-        tracer.setupPathOf(node) ??
+        tracer.objectPathOf(node) ??
         defaultPathOf(node);
     const sigiled = extractSymbols(ast, isGlobalName, isAssignmentContext, {
         pathOf,

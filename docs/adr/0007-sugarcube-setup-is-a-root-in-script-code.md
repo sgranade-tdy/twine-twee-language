@@ -1,6 +1,6 @@
 # In SugarCube script code, `setup` is a root for setup properties
 
-Status: accepted; amends ADR-0005 for SugarCube
+Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008
 
 SugarCube authors put constants and helpers on `setup` in Story JavaScript and
 read them from passages (`<<set $hp to setup.maxHp>>`). ADR-0006 indexes
@@ -54,4 +54,5 @@ alias (`const s = setup`) is followed, as aliases of state roots are.
   that fills `setup` from code we can't see gets a warning at each copy as
   well as at each direct read.
 - `settings` has the same gap but is populated through `Setting.add*` calls, so
-  it's tracked separately in `.scratch/sugarcube-settings/`.
+  it's tracked separately in `.scratch/sugarcube-settings/` and decided in
+  ADR-0008.

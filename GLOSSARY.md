@@ -112,6 +112,12 @@ story state: SugarCube never saves it, and script code rebuilds it on every
 page load. See ADR-0007. _Avoid_: "setup variable",
 which suggests it's a story variable.
 
+**Setting**: a member of SugarCube's `settings` object (`settings.music`),
+created in script code by a `Setting` call with a literal name
+(`Setting.addToggle("music", …)`). The call is the setting's write, located on
+the name inside the quotes. Indexed like a setup property. See ADR-0008.
+_Avoid_: "setting variable", which suggests it's a story variable.
+
 **Occurrence**: one appearance of a story variable or property at one location.
 Every occurrence is indexed; the same name occurring five times is five
 occurrences, because rename must rewrite all of them.

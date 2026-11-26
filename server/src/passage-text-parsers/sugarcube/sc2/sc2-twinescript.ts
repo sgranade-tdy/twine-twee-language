@@ -297,12 +297,14 @@ function resugarShapeSources(
         for (const source of label.shapeSources) {
             const [root, ...rest] = source.split(".");
             // A state root's path is already sigiled, since desugaring
-            // leaves no sigil at the start of a name. A setup path needs no
-            // resugaring, since desugaring turns `$setup` into `Xsetup`.
+            // leaves no sigil at the start of a name. A setup or settings
+            // path needs no resugaring, since desugaring turns `$setup` into
+            // `Xsetup`.
             if (
                 root.startsWith("$") ||
                 root.startsWith("_") ||
-                root === "setup"
+                root === "setup" ||
+                root === "settings"
             ) {
                 sources.push(source);
                 continue;
