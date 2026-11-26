@@ -37,19 +37,21 @@
 
 **Blocked by:** None (01 is done)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] At 2.36.1, `Save.browser?.slot.save()` and `SugarCube.Save.browser?.auto.load()` aren't reported. At 2.35.0, `State.metadata.entries?.()` isn't reported.
-- [ ] `State.metadata?.entries()` at 2.35.0, and `Save?.browser.slot.save()`, `Save.browser.slot?.save()` and `Save.browser.slot.save?.()` at 2.36.1, are each reported, with the range on the method name and ticket 01's message.
-- [ ] Ticket 01's test "should not report optional calls or member reads" in `sugarcube-script-symbols.test.ts` expects `Save.browser.slot.save?.()` at 2.36.1 not to be reported. Replace it there with an optional call that does guard, `State.metadata.entries?.()` at 2.35.0. The `Setting.addValue?.(…)` tests are unaffected, since `Setting` always exists.
-- [ ] `Fullscreen?.request()`, `Fullscreen.request?.()` and `Fullscreen.request()` at 2.30.0 are each reported. `SugarCube.Fullscreen?.request()` and `window.SugarCube.Fullscreen.request?.()` at 2.30.0 aren't.
-- [ ] `Template?.add("t", f)` at 2.28.0 is reported.
-- [ ] TwineScript: `<<run Save.browser?.slot.save(0)>>` at 2.36.1 isn't reported and `<<run State.metadata?.entries()>>` at 2.35.0 is, with the range on `entries` in the passage text.
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] `npm test` is green.
+- [x] At 2.36.1, `Save.browser?.slot.save()` and `SugarCube.Save.browser?.auto.load()` aren't reported. At 2.35.0, `State.metadata.entries?.()` isn't reported.
+- [x] `State.metadata?.entries()` at 2.35.0, and `Save?.browser.slot.save()`, `Save.browser.slot?.save()` and `Save.browser.slot.save?.()` at 2.36.1, are each reported, with the range on the method name and ticket 01's message.
+- [x] Ticket 01's test "should not report optional calls or member reads" in `sugarcube-script-symbols.test.ts` expects `Save.browser.slot.save?.()` at 2.36.1 not to be reported. Replace it there with an optional call that does guard, `State.metadata.entries?.()` at 2.35.0. The `Setting.addValue?.(…)` tests are unaffected, since `Setting` always exists.
+- [ ] `Fullscreen?.request()`, `Fullscreen.request?.()` and `Fullscreen.request()` at 2.30.0 are each reported. `SugarCube.Fullscreen?.request()` and `window.SugarCube.Fullscreen.request?.()` at 2.30.0 aren't. (Done except `window.SugarCube.Fullscreen.request?.()`, which is reported; see Comments.)
+- [x] `Template?.add("t", f)` at 2.28.0 is reported.
+- [x] TwineScript: `<<run Save.browser?.slot.save(0)>>` at 2.36.1 isn't reported and `<<run State.metadata?.entries()>>` at 2.35.0 is, with the range on `entries` in the passage text.
+- [x] Nothing is reported without a usable `format-version`.
+- [x] `npm test` is green.
 
 **Out of scope:**
 - Reads of a missing bare root (`if (Fullscreen.request)` or `const f = Fullscreen` at 2.30.0) also throw a ReferenceError, but they aren't reported. That would be a new check on non-call references, not part of the call matcher.
 - Which objects are on `window.SugarCube` (`../../sugarcube-global-membership/spec.md`).
 
 ## Comments
+
+**2026-11-26, implementation:** One criterion contradicted the ticket's own rule. It said `window.SugarCube.Fullscreen.request?.()` at 2.30.0 isn't reported. But `SugarCube.Fullscreen` is the first missing part there, and the link after it (`.request`) isn't optional, so reading `.request` of `undefined` throws before `?.()` is reached. That's the same case as `Save.browser.slot.save?.()`, which the ticket reports. The code follows the rule: `window.SugarCube.Fullscreen.request?.()` is reported, and the test for an exempt `window.SugarCube` call uses `window.SugarCube.Fullscreen?.request()` instead.
