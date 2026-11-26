@@ -15,3 +15,7 @@ This repository uses a single-context domain documentation layout. See `docs/age
 ### Running tests
 
 `npm test` runs the whole suite. `.mocharc.json` lists every test file under `spec`, so `npx mocha --require tsx <file>` also runs all of them. To run one file, bypass the config: `npx mocha --no-config --extension ts --require tsx server/src/test/<file>.test.ts` (`--import=tsx` fails on tests that import `validator.ts`).
+
+### Upstream T3LT changes
+
+Code adapted from twee3-language-tools (T3LT) says so in a header comment (`sc2/t3lt-parameters.ts`, `sc2/sc2-patterns.ts`, `shared/src/macros.ts`). Fixes there go back upstream: when a change edits that code, record each edit on its ticket under `## T3LT changes` (file, what changed and why, a minimal reproducing example), and name the T3LT change in the commit message.
