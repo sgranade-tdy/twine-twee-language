@@ -23,7 +23,8 @@ literal `State.setVar("$x", …)` key is handled (ADR-0005).
 
 Versions come from SugarCube 2.37.3's documentation. Every method is recognized
 whatever format version a project targets: a call to a method the version
-lacks fails at runtime, and reporting that is a separate concern.
+lacks fails at runtime, and reporting that is a separate concern
+(`.scratch/sugarcube-setting-version-diagnostics/spec.md`).
 
 `Setting` is recognized as a bare unbound name, `SugarCube.Setting` or
 `window.SugarCube.Setting`, so a local binding named `Setting` shadows it.
