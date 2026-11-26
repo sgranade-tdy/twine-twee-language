@@ -97,6 +97,18 @@ export function isVersionAtLeast(
     return comparison !== undefined && comparison >= 0;
 }
 
+/**
+ * Is a version a dotted number that `versionCompare()` can compare?
+ *
+ * @param version Version to check, such as "1.3.2".
+ * @returns True if every dotted part of the version starts with a number.
+ */
+export function isNumericVersion(version: string): boolean {
+    return version
+        .split(".")
+        .every((n) => !Number.isNaN(parseInt(n, 10)));
+}
+
 /** TYPE NARROWING HELPERS **/
 
 /**

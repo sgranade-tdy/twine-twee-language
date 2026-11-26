@@ -46,6 +46,9 @@ Three big changes:
 - When running a game in VS Code, error modals are now shown in VS Code instead of being silently swallowed.
 - Deconflicted language scope names with T3LT. (issue #10)
 - Renaming or deleting files now properly updates all diagnostics.
+- Deprecated SugarCube macros and Chapbook inserts and modifiers are now shown as deprecated in the version they were deprecated and later, instead of in earlier versions. Custom SugarCube macros marked `deprecated: true` are now shown as deprecated.
+- Chapbook: An insert or modifier no longer reports that it isn't available in the Chapbook version that added it.
+- Chapbook: If the story format version isn't a number, `engine.extend()` calls no longer report that the extension's version must be a number, and the inserts and modifiers they add are indexed.
 - SugarCube: Improved syntax highlighting of twee links.
 - Chapbook: Keys of an object literal in a vars section (`player: {hp: 3}`) now count as setting those properties, so they no longer raise never-set warnings and are found by find-references, rename and go to definition.
 - SugarCube: Properties of `setup` assigned in JavaScript (`setup.maxHp = 10` in Story JavaScript, a `.js` file or a `<<script>>` macro) no longer raise never-set warnings when passages read them, and find-references, rename and go to definition now reach them in JavaScript. A copy of a `setup` property (`<<set $x to setup.items.sword>>`) is now checked against what's set on the original, so a misspelled property on the copy is reported.
