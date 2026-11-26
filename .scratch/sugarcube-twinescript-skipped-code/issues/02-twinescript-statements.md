@@ -51,6 +51,7 @@ Changes beyond the ticket's list:
 - `<<script TwineScript>>` bodies are parsed as programs. Without this, the new check would flag every multi-statement body.
 - Link targets and `data-passage` use the stricter expression parse, so `[[$x room]]` is now a passage reference to `$x room` instead of a reference to `$x`. That matches SugarCube, which falls back to the passage name when the text doesn't evaluate.
 - `parseArgsAsTwineScriptExpression` is renamed `parseArgsAsTwineScript`.
+- `tokenizeTwineScriptExpression` is renamed `tokenizeTwineScript` and parses as a program by default. Only code SugarCube wraps in parentheses (bare `{…}`/`[…]` arguments, a `{`-starting `<<for>>` collection), the synthetic receiver code, and text already checked by `isTwineScriptExpression` (link targets, `data-passage`, image sources) pass `isProgram: false`.
 
 Found in review, not fixed:
 
