@@ -28,4 +28,4 @@ None of these create a passage reference: the passage name is only known at runt
 
 `settings.x` in a passage-typed argument also gets a property reference, the same as in any other argument.
 
-Not fixed here, because it was there before this ticket: in `<<actions>>` (`passage &+ ...passage`), only the first argument is indexed. `<<actions $q $r>>` indexes `$q` but not `$r`, and `<<actions "a" "b">>` gives a passage reference only to `a`. The T3LT validator doesn't seem to assign a `passage` format type to the variadic arguments after the first. This needs its own ticket.
+Not fixed here, because it was there before this ticket: `<<actions>>` indexes only its first argument. Filed as `03-actions-later-arguments.md`.
