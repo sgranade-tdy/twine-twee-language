@@ -14,7 +14,7 @@
 
 **Blocked by:** 16, 21
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Renaming `$gold` to `$coins` rewrites only `gold` in `State.variables.gold`, `variables().gold`, aliases and bracket keys
 - [ ] `getVar('$gold')` becomes `getVar('$coins')`, and typing `coins` without a sigil gives `$coins`

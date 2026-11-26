@@ -10,7 +10,7 @@ State roots:
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Each state root, including `window.SugarCube.State.variables`, yields a read or assignment of the right variable
 - [ ] `getVar('$gold')`/`setVar('$gold', 1)` and template-literal keys are indexed, and other strings are not

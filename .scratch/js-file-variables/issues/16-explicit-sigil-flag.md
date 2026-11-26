@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Every SugarCube and Chapbook occurrence the parsers emit carries the explicit sigil flag
 - [ ] SugarCube rename reads the flag and no longer compares range length with document text

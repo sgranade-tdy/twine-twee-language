@@ -1,6 +1,6 @@
 # Analyse TwineScript that SugarCube macro arguments currently skip
 
-**Status:** ready-for-agent
+**Status:** done
 
 Found while reviewing `.scratch/sugarcube-setting-version-diagnostics/issues/02-twinescript-setting-version-diagnostics.md` (2026-11-26). Some TwineScript in macro arguments is never tokenized. Nothing in it is indexed, and no diagnostics are reported for it, including `SugarCubeApiNotAvailable` for too-new `Setting` calls. Both gaps existed before that ticket.
 

@@ -1,5 +1,7 @@
 # Silencing never-set warnings on values of unknown shape
 
+**Status:** done
+
 ## Problem Statement
 
 `variable-never-set` warns on a story property unless some counted assignment

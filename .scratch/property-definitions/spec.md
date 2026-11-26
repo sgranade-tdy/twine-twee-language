@@ -1,5 +1,7 @@
 # Go to definition for story properties
 
+**Status:** done
+
 ## Problem Statement
 
 Go-to-definition on a story variable (`$player`, `{player}`) lists every

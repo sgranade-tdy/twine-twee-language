@@ -1,6 +1,6 @@
 # Story variables in local JavaScript files
 
-Label: ready-for-agent
+**Status:** done
 
 ## Problem Statement
 

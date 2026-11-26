@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Server startup delegates watched-file and indexing-queue handling to the tracker
 - [ ] The tracker and the indexing queue can be built in tests with fakes for every collaborator they use
