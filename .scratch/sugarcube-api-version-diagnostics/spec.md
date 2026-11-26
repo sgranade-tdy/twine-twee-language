@@ -1,6 +1,6 @@
 # Warn on SugarCube script APIs newer than the project's SugarCube version
 
-**Status:** ready-for-agent
+**Status:** done
 
 Split out of `.scratch/sugarcube-setting-version-diagnostics/spec.md` (2026-11-26), which reports `Setting` methods that are newer than the project's `format-version`, using a general `SugarCubeApiNotAvailable` diagnostic code. Other SugarCube JavaScript APIs were added after 2.0.0 too, and a story that targets an older version and calls them also fails at runtime with no warning.
 
