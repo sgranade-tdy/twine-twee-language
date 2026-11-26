@@ -5779,6 +5779,38 @@ describe("SugarCube Parser", () => {
 
                 expect(errors).to.eql([]);
             });
+
+            it("should error on a too-new global function in Story JavaScript", () => {
+                const errors = errorsFor(
+                    'let a = triggerEvent("x");\n',
+                    "2.36.1",
+                    true,
+                );
+
+                expect(errors.length).to.equal(1);
+                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
+                expect(errors[0].message).to.equal(
+                    "`triggerEvent` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
+                );
+                // `triggerEvent` is at 8-20
+                expect(errors[0].range).to.eql(Range.create(1, 8, 1, 20));
+            });
+
+            it("should error on a too-new global function in an <<if>> macro", () => {
+                const errors = errorsFor(
+                    '<<if $x is 1 and hasVisited("p")>><</if>>\n',
+                    "2.6.0",
+                );
+
+                expect(errors.length).to.equal(1);
+                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].message).to.equal(
+                    "`hasVisited` isn't available until SugarCube version 2.7.0 but your StoryFormat version is 2.6.0",
+                );
+                // `hasVisited` is at 17-27
+                expect(errors[0].range).to.eql(Range.create(1, 17, 1, 27));
+            });
         });
 
         describe("macros", () => {
