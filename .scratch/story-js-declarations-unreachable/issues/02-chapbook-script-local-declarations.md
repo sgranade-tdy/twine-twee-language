@@ -28,12 +28,6 @@ script files and `script` passages. `window`/`globalThis` writes get a new
 `GlobalExport` kind, which rename and find-references skip. A warned name's
 `variable-never-set` is dropped, along with its properties' (`{helper.a}`).
 
-Left for a decision:
-
-- Brief item 4 holds for host globals Chapbook doesn't exclude (`var name`
-  warns), but not for ECMAScript and browser globals (`var document`,
-  `const URL`, `function escape`), because Chapbook's extractors drop those
-  bare names. Covering them needs a separate symbol kind for those names.
-- After the suggested fix (`window.helper = helper`), `{helper()}` still gets
-  `variable-never-set`, as it did before this change.
-- `typeof helper` in a `[JavaScript]` guard also warns.
+The open points went to the maintainer the same day. See the spec's
+"after ticket 02" comment: the host-global gap is accepted, `typeof` guards
+keep warning, and the never-set false positive moved to ticket 03.
