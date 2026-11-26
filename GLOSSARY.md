@@ -216,8 +216,8 @@ already names a binding to a state root.
 
 ## Diagnostics
 
-**Diagnostic code**: a member of `DiagnosticCodes`, with default message and
-severity in `DiagnosticMetadata` (`server/src/diagnostics.ts`). User-facing and
+**Diagnostic code**: a member of `DiagnosticCodes`, with default message,
+severity and tags (such as `Deprecated`) in `DiagnosticMetadata` (`server/src/diagnostics.ts`). User-facing and
 individually disableable — which is why codes stay coarse.
 
 ## Workspace files
