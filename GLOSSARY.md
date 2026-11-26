@@ -102,6 +102,14 @@ not matched by `ignores`), copied alongside the built story. It runs only if
 something loads it at runtime, such as SugarCube's `importScripts()`. _Avoid_:
 "external JS", "local JS".
 
+**Script-local declaration**: a root-level declaration (`var`, `let`, `const`,
+`function`, `class`) in Story JavaScript: a story script file, a `script`
+passage, or Twine's Story JavaScript. Both formats run Story JavaScript inside a
+function, so the name stays local and passage code can't see it. A root-level
+declaration in an included script isn't one, because the browser runs that file
+as an ordinary script and the name becomes a global. _Avoid_: "global
+declaration", "story global".
+
 **Story property**: a member reached from a story variable, carried with the full
 dotted path that reaches it (`prefix` + name). A property whose path can't be
 spelled isn't a story property at all.
