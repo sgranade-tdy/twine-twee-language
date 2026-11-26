@@ -2,13 +2,17 @@ import "mocha";
 import { expect } from "chai";
 import { DiagnosticSeverity, Location, Range } from "vscode-languageserver";
 
-import { TwineSymbolKind } from "../../../project-index";
+import { ProjSymbol, TwineSymbolKind } from "../../../project-index";
 import { ETokenModifier, ETokenType } from "../../../semantic-tokens";
 import {
     MacroLocationInfo,
     OSugarCubeSymbolKind,
 } from "../../../passage-text-parsers/sugarcube/types";
-import { MockCallbacks, buildParsingState, buildPassage } from "../../builders";
+import {
+    MockCallbacks as BaseMockCallbacks,
+    buildParsingState,
+    buildPassage,
+} from "../../builders";
 import {
     buildMacroInfo,
     buildMacroInfoWithArgs,
@@ -16,6 +20,16 @@ import {
 
 import { tweeConfigFileToMacrosAndEnums } from "../../../passage-text-parsers/sugarcube/macros";
 import * as uut from "../../../passage-text-parsers/sugarcube";
+
+// Every unbound bare name is recorded for the script-local declaration check,
+// which `script-local-declarations.test.ts` covers. Leave them out so these
+// tests see only story-format references.
+class MockCallbacks extends BaseMockCallbacks {
+    onSymbolReference(symbol: ProjSymbol): void {
+        if (symbol.kind !== OSugarCubeSymbolKind.UnboundName)
+            super.onSymbolReference(symbol);
+    }
+}
 
 describe("SugarCube Parser", () => {
     describe("special passages", () => {

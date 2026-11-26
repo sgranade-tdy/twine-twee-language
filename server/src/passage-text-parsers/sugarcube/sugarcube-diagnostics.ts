@@ -11,6 +11,7 @@ import {
 } from "../../diagnostics";
 import { ProjectIndex } from "../../project-index";
 import { generateNeverSetDiagnostics } from "../assignments";
+import { generateScriptLocalDeclarationDiagnostics } from "../script-local-declarations";
 import { allBuiltInMacros, allMacros } from "./macros";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import { builtinVars, builtInVarsAndProperties } from "./sugarcube-variables";
@@ -146,6 +147,17 @@ export function generateDiagnostics(
             indexedBuiltInVariables: ["setup", "settings"],
             message:
                 "This isn't set in any <<set>> macro, setter link, or JavaScript section; make sure you've spelled it correctly.",
+        }),
+    );
+
+    // Check for passage uses of names that Story JavaScript only declares
+    // locally
+    diagnostics.push(
+        ...generateScriptLocalDeclarationDiagnostics(document.uri, index, {
+            declarationKind: OSugarCubeSymbolKind.ScriptRootDeclaration,
+            globalExportKind: OSugarCubeSymbolKind.GlobalExport,
+            useKind: OSugarCubeSymbolKind.UnboundName,
+            assignTo: ["window", "setup"],
         }),
     );
 

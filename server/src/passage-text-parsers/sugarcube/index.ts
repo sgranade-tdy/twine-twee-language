@@ -6,7 +6,7 @@ import { generateCompletions } from "./sugarcube-completions";
 import { getDefinitionAt } from "./sugarcube-definitions";
 import { generateDiagnostics } from "./sugarcube-diagnostics";
 import { generateHover } from "./sugarcube-hover";
-import { getReferencesToSymbolAt } from "./sugarcube-references";
+import { getReferencesToSymbolAt, isRenamableAt } from "./sugarcube-references";
 import { generateRenames } from "./sugarcube-renames";
 import { parsePassageText } from "./sugarcube-parser";
 
@@ -52,5 +52,6 @@ export function getSugarCubeParser(
         getDefinitionAt: getDefinitionAt,
         getReferencesToSymbolAt: getReferencesToSymbolAt,
         generateRenamesAt: generateRenames,
+        isRenamableAt: isRenamableAt,
     };
 }

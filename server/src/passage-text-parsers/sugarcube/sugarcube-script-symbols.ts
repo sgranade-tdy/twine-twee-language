@@ -12,6 +12,7 @@ import {
     isWriteTarget,
     memberChainProperties,
     objectLiteralProperties,
+    roleOccurrences,
     ScriptDiagnosticOccurrence,
     ScriptPropertyOccurrence,
     ScriptSymbolExtractor,
@@ -22,6 +23,9 @@ import {
 import { ValueShape, shapeFlags, shorthandFlag } from "../../project-index";
 import {
     createScriptAnalysis,
+    findGlobalExports,
+    findRootDeclarations,
+    findUnboundNames,
     isIdentifierName,
     StaticName,
 } from "../../script-analysis";
@@ -742,20 +746,54 @@ function findScriptDiagnostics(
  * initialized with any kind of root is also that kind of root. Bare
  * identifiers are never story variables.
  *
+ * It also records names for the script-local declaration check. Story
+ * JavaScript (`scriptLocal: "declarations"`) records its root-level
+ * declarations and its `window`/`globalThis` writes. A passage's `<<script>>`
+ * body (`scriptLocal: "uses"`) records its unbound bare names.
+ *
  * @param options Extractor options.
  * @param options.formatVersion The project's SugarCube version, if known.
+ * @param options.scriptLocal What to record for the script-local declaration
+ * check, if anything.
  * @returns The extractor.
  */
 export function createSugarCubeScriptExtractor({
     formatVersion,
-}: { formatVersion?: string } = {}): ScriptSymbolExtractor {
+    scriptLocal,
+}: {
+    formatVersion?: string;
+    scriptLocal?: "declarations" | "uses";
+} = {}): ScriptSymbolExtractor {
     return ({ ast, text, scopeManager }) => {
         const tracer = createRootTracer(text, scopeManager);
         const pathOf: StaticPathOf = (node) =>
             tracer.statePathOf(node) ?? tracer.objectPathOf(node);
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        const scriptLocalNames =
+            scriptLocal === "declarations"
+                ? [
+                      ...roleOccurrences(
+                          findRootDeclarations(scopeManager),
+                          "root-declaration",
+                      ),
+                      ...roleOccurrences(
+                          findGlobalExports(
+                              ast,
+                              createScriptAnalysis(text, scopeManager),
+                          ),
+                          "global-export",
+                      ),
+                  ]
+                : scriptLocal === "uses"
+                  ? roleOccurrences(
+                        findUnboundNames(text, scopeManager),
+                        "unbound-name",
+                    )
+                  : [];
         return {
-            variables: stateRooted.variables,
+            variables: [...stateRooted.variables, ...scriptLocalNames].sort(
+                (a, b) => a.at - b.at,
+            ),
             properties: [
                 ...stateRooted.properties,
                 ...extractObjectRootAndAssignedProperties(ast, tracer, pathOf),
@@ -902,6 +940,8 @@ function extractObjectRootAndAssignedProperties(
  * sigiled (`$a`), and a sigiled name's is left desugared (`Xa`) for the
  * caller to resugar. It also reports calls to `Setting` methods that the
  * project's SugarCube version doesn't have, located in the desugared text.
+ * Its unbound bare names are recorded for the script-local declaration
+ * check, also located in the desugared text.
  *
  * @param options Extractor options.
  * @param options.formatVersion The project's SugarCube version, if known.
@@ -923,9 +963,14 @@ export function createTwineScriptExtractor({
         });
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
         return {
-            variables: [...sigiled.variables, ...stateRooted.variables].sort(
-                (a, b) => a.at - b.at,
-            ),
+            variables: [
+                ...sigiled.variables,
+                ...stateRooted.variables,
+                ...roleOccurrences(
+                    findUnboundNames(text, scopeManager),
+                    "unbound-name",
+                ),
+            ].sort((a, b) => a.at - b.at),
             properties: [...sigiled.properties, ...stateRooted.properties].sort(
                 (a, b) => a.at - b.at,
             ),

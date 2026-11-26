@@ -29,6 +29,7 @@ Three big changes:
 - Now auto-completes object properties from expressions like `var['prop'] = { prop1: 2 }`.
 - When building a story, duplicated passages are replaced by the final defined version of those passages and a warning raised.
 - SugarCube: Variables and properties in script passages and `<<script>>` macros are now properly indexed, including `State.variables.var` and `state.temporary.temp` variables.
+- SugarCube: A passage that uses a name Story JavaScript declares with `var`, `let`, `const`, `function` or `class` now gets a `script-declaration-not-global` warning, since SugarCube keeps those declarations out of passages' reach. Assigning it to `window` (`window.helper = helper`) fixes it, or assign it to `setup` and use `setup.helper` in passages.
 - SugarCube: Special variables `_args` and `_contents` now produce warnings if used outside of `<<widget>>` macros.
 - SugarCube: Macros inside link setters (such as `[[passage][<<set $var to 1>>]]`) now generate a warning about them not being evaluated.
 - Chapbook: Added parsing variables and properties in script passages and `[JavaScript]` modifier blocks, including variables set in calls to `engine.state.set()`.

@@ -16,7 +16,25 @@ export const OSugarCubeSymbolKind = {
     VariableSet: TwineSymbolKind._end + 4,
     Property: TwineSymbolKind._end + 5,
     PropertySet: TwineSymbolKind._end + 6,
+    // Names recorded only for the script-local declaration check. They're
+    // never story variables, so rename and find-references skip them.
+    // A root-level declaration in Story JavaScript or an included script
+    ScriptRootDeclaration: TwineSymbolKind._end + 7,
+    // A `window.<name>` or `globalThis.<name>` write in Story JavaScript or
+    // an included script
+    GlobalExport: TwineSymbolKind._end + 8,
+    // A bare name nothing binds in a passage's TwineScript or `<<script>>`
+    UnboundName: TwineSymbolKind._end + 9,
 };
+/**
+ * Kinds recorded only for the script-local declaration check, keyed by the
+ * script-code role that produces each.
+ */
+export const scriptLocalKinds = {
+    "root-declaration": OSugarCubeSymbolKind.ScriptRootDeclaration,
+    "global-export": OSugarCubeSymbolKind.GlobalExport,
+    "unbound-name": OSugarCubeSymbolKind.UnboundName,
+} as const;
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
 

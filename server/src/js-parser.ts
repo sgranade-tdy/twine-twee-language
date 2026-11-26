@@ -51,9 +51,18 @@ const typeofToSemantic: Record<string, TokenType> = {
  * - `conditional-reference`: a bare name that counts only when the project defines it
  *   elsewhere and no root-level declaration binds it (ADR-0005).
  * - `root-declaration`: a root-level declaration, recorded so conditional
- *   references can be filtered against it.
+ *   references can be filtered against it and so passage uses of a
+ *   script-local declaration can be reported.
+ * - `global-export`: a name written as `window.<name>` or `globalThis.<name>`,
+ *   which makes it a real global.
+ * - `unbound-name`: a bare name nothing binds where it's used, recorded so it
+ *   can be matched against script-local declarations.
  */
-export type ScriptOccurrenceRole = "conditional-reference" | "root-declaration";
+export type ScriptOccurrenceRole =
+    | "conditional-reference"
+    | "root-declaration"
+    | "global-export"
+    | "unbound-name";
 
 /**
  * Label for a parsed javascript variable.
@@ -135,6 +144,25 @@ export interface ScriptVariableOccurrence extends ValueShape {
     /** True for a shorthand destructuring key (`gold` in `{ gold } = State.variables`). */
     shorthand?: boolean;
     role?: ScriptOccurrenceRole;
+}
+
+/**
+ * Turn names into occurrences with a role, for names that aren't story
+ * variables.
+ *
+ * @param names Names to turn into occurrences.
+ * @param role The occurrences' role.
+ */
+export function roleOccurrences(
+    names: StaticName[],
+    role: ScriptOccurrenceRole,
+): ScriptVariableOccurrence[] {
+    return names.map(({ name, start }) => ({
+        text: name,
+        at: start,
+        assigned: false,
+        role,
+    }));
 }
 
 /**
