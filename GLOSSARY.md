@@ -92,6 +92,11 @@ a host global, but Chapbook's bare names can (`location`, `history`).
 the story-format parser decides which ones aren't story variables; it may hand
 some to `js-parser.ts` in the same exclusion set as its host globals.
 
+**SugarCube export**: a member of the `window.SugarCube` object
+(`SugarCube.State`, `SugarCube.setup`). Not every story-format built-in is an
+export: `Template`, `LoadScreen` and `recall()` aren't, so
+`SugarCube.Template` is `undefined`.
+
 **Story script file**: a `.js` file matched by the project's `storySourceFiles`
 (and not by `ignores`), compiled into the built story as Story JavaScript. Treated
 as a `script`-tagged passage that happens to live in its own file. _Avoid_:
