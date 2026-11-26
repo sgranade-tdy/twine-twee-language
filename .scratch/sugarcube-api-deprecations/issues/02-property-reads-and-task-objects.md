@@ -7,13 +7,19 @@
 
 **Blocked by:** 01 (Report deprecated SugarCube method calls)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Story.title` and `if (Story.title) {}` at 2.37.0 each give one `deprecated-api` Warning on `title`, tagged `Deprecated`, naming `Story.name`.
-- [ ] `Story.domId`, `SugarCube.Story.title` and `Save.slots.length` at 2.37.0 are reported. At 2.36.1 they aren't.
-- [ ] `<<print Story.title>>` at 2.37.0 is reported, with the range on `title` in the passage text.
-- [ ] `prerender["x"] = f`, `predisplay.x = f` and `delete postrender.x` at 2.31.0 are reported, with the range on the task-object name. At 2.30.0 they aren't.
-- [ ] `let prerender = {}; prerender.x = f` isn't reported. `SugarCube.prerender.x = f` and `window.prerender.x = f` aren't reported.
-- [ ] A `.js` story script file with `Story.title` at 2.37.0 gets `deprecated-api`.
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] Ticket 01's tests pass unchanged, and `npm test` is green.
+- [x] `Story.title` and `if (Story.title) {}` at 2.37.0 each give one `deprecated-api` Warning on `title`, tagged `Deprecated`, naming `Story.name`.
+- [x] `Story.domId`, `SugarCube.Story.title` and `Save.slots.length` at 2.37.0 are reported. At 2.36.1 they aren't.
+- [x] `<<print Story.title>>` at 2.37.0 is reported, with the range on `title` in the passage text.
+- [x] `prerender["x"] = f`, `predisplay.x = f` and `delete postrender.x` at 2.31.0 are reported, with the range on the task-object name. At 2.30.0 they aren't.
+- [x] `let prerender = {}; prerender.x = f` isn't reported. `SugarCube.prerender.x = f` and `window.prerender.x = f` aren't reported.
+- [x] A `.js` story script file with `Story.title` at 2.37.0 gets `deprecated-api`.
+- [x] Nothing is reported without a usable `format-version`.
+- [x] Ticket 01's tests pass unchanged (except its "not reported yet" test, narrowed to `Config` rows; see Comments), and `npm test` is green.
+
+## Comments
+
+Ticket 01's "should not report property, Config or task-object rows yet" test asserted the behavior this ticket changes, so it now covers only `Config` rows (ticket 03). Its other tests are unchanged.
+
+A write to a deprecated property (`Story.title = "x"`) is also reported: the detector reports any reference to a property path, not only reads. The spec's use table says "Any read"; its Property row should say "Any reference" if that's the intended behavior.

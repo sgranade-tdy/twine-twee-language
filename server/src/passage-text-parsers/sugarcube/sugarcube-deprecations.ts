@@ -1,7 +1,7 @@
 /**
  * What kind of SugarCube API a deprecated path names, which decides what
- * counts as a use of it: a call for a method, a read for a property, an
- * assignment or read for a `Config` setting, and any reference to the bare
+ * counts as a use of it: a call for a method, any reference for a property,
+ * an assignment or read for a `Config` setting, and any reference to the bare
  * name for a task object.
  */
 export type DeprecatedApiKind =
