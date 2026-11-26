@@ -201,7 +201,9 @@ const noopCallbacks: ParserCallbacks = {
  * Update a project index for a local `.js` file in that project.
  *
  * The file is parsed as a single synthetic `script` passage using the
- * project's story format. Only definitions and references are kept.
+ * project's story format. Only definitions, references and parse errors are
+ * kept. JavaScript syntax errors are dropped, since the editor's own
+ * JavaScript support already reports them.
  *
  * @param textDocument Script file to index.
  * @param role Role the script file plays in the project.
@@ -222,12 +224,17 @@ export function updateScriptFileIndex(
 
     const definitions: ProjSymbol[] = [];
     const symbols: ProjSymbol[] = [];
+    const parseErrors: Diagnostic[] = [];
     parseScriptFile(
         textDocument,
         {
             ...noopCallbacks,
             onSymbolDefinition: (symbol) => definitions.push(symbol),
             onSymbolReference: (symbol) => symbols.push(symbol),
+            onParseError: (error) => {
+                if (error.code !== DiagnosticCodes.IncorrectJavaScript)
+                    parseErrors.push(error);
+            },
         },
         parseLevel,
         index.getStoryData()?.storyFormat,
@@ -236,4 +243,5 @@ export function updateScriptFileIndex(
 
     index.setDefinitions(uri, definitions);
     index.setReferences(uri, collateReferences(symbols));
+    index.setParseErrors(uri, parseErrors);
 }

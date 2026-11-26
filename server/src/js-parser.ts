@@ -6,6 +6,8 @@ import type * as ESTree from "estree";
 import { DiagnosticSeverity } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
+import type { DiagnosticCode } from "@tt3/shared";
+
 import { improveAcornErrorMessage } from "./acorn-errors";
 import { ParserWithState } from "./acorn-errors/parser-state";
 import { ParseEcmaVersion, ScopeEcmaVersion } from "./ecma-version";
@@ -145,6 +147,21 @@ export interface ScriptPropertyOccurrence extends ValueShape {
 }
 
 /**
+ * A diagnostic found by a format-specific script extractor, such as a call to
+ * an API the project's story format version doesn't have.
+ */
+export interface ScriptDiagnosticOccurrence {
+    /** The diagnostic's code. */
+    code: DiagnosticCode;
+    /** The diagnostic's message. */
+    message: string;
+    /** The text the diagnostic's range covers. */
+    text: string;
+    /** Offset of the range's start in the tokenized text. */
+    at: number;
+}
+
+/**
  * Format-specific extraction of story variables and properties, used in place
  * of the default "unbound means story variable" rule. Script code reaches story
  * variables through state roots (ADR-0005); SugarCube's TwineScript combines
@@ -159,7 +176,22 @@ export type ScriptSymbolExtractor = (context: {
 }) => {
     variables: ScriptVariableOccurrence[];
     properties: ScriptPropertyOccurrence[];
+    diagnostics?: ScriptDiagnosticOccurrence[];
 };
+
+/**
+ * A diagnostic found while tokenizing JavaScript, located by document offsets.
+ */
+export interface TokenizedJSDiagnostic {
+    /** The diagnostic's code. */
+    code: DiagnosticCode;
+    /** The diagnostic's message. */
+    message: string;
+    /** Offset of the range's start in the document. */
+    start: number;
+    /** Offset of the range's end in the document. */
+    end: number;
+}
 
 /**
  * Results of tokenizing JavaScript
@@ -168,6 +200,8 @@ export interface TokenizedJS {
     variables: JSVariableLabel[];
     properties: JSPropertyLabel[];
     error?: JSDiagnostic;
+    /** Diagnostics a format-specific script extractor found. */
+    diagnostics?: TokenizedJSDiagnostic[];
 }
 
 /**
@@ -1933,7 +1967,11 @@ export function tokenizeJavaScript(
         }
 
         // Collect all scope-resolved variables and properties we care about
-        const { variables, properties } = extractScriptSymbols
+        const {
+            variables,
+            properties,
+            diagnostics,
+        }: ReturnType<ScriptSymbolExtractor> = extractScriptSymbols
             ? extractScriptSymbols({
                   ast,
                   text,
@@ -1961,6 +1999,14 @@ export function tokenizeJavaScript(
             tokenized.properties.push(
                 toPropertyLabel(property, offset, document),
             );
+        }
+        if (diagnostics?.length) {
+            tokenized.diagnostics = diagnostics.map((d) => ({
+                code: d.code,
+                message: d.message,
+                start: offset + d.at,
+                end: offset + d.at + d.text.length,
+            }));
         }
     }
 

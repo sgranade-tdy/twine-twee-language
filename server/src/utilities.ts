@@ -45,6 +45,58 @@ export function versionCompare(ver1: string, ver2: string): number {
     return 0;
 }
 
+/**
+ * Compare two versions, treating a missing or unparseable one as unknown.
+ *
+ * @param version Version to compare, such as a story format version.
+ * @param target Version to compare it to.
+ * @returns The comparison, as `versionCompare()` gives it, or undefined if
+ * either version is missing or doesn't parse.
+ */
+function tryVersionCompare(
+    version: string | undefined,
+    target: string,
+): number | undefined {
+    if (version === undefined) return undefined;
+    try {
+        return versionCompare(version, target);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Is a version earlier than another?
+ *
+ * @param version Version to check, such as a story format version.
+ * @param target Version to check against.
+ * @returns True if `version` is earlier than `target`; false if it isn't, or
+ * if either version is missing or doesn't parse.
+ */
+export function isVersionBefore(
+    version: string | undefined,
+    target: string,
+): boolean {
+    const comparison = tryVersionCompare(version, target);
+    return comparison !== undefined && comparison < 0;
+}
+
+/**
+ * Is a version the same as or later than another?
+ *
+ * @param version Version to check, such as a story format version.
+ * @param target Version to check against.
+ * @returns True if `version` is `target` or later; false if it isn't, or if
+ * either version is missing or doesn't parse.
+ */
+export function isVersionAtLeast(
+    version: string | undefined,
+    target: string,
+): boolean {
+    const comparison = tryVersionCompare(version, target);
+    return comparison !== undefined && comparison >= 0;
+}
+
 /** TYPE NARROWING HELPERS **/
 
 /**

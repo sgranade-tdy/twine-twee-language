@@ -2,6 +2,8 @@ import * as acorn from "acorn";
 import * as acornWalk from "acorn-walk";
 import * as eslintScope from "eslint-scope";
 
+import { DiagnosticCodes } from "@tt3/shared";
+
 import {
     argumentShape,
     assignedValue,
@@ -10,6 +12,7 @@ import {
     isWriteTarget,
     memberChainProperties,
     objectLiteralProperties,
+    ScriptDiagnosticOccurrence,
     ScriptPropertyOccurrence,
     ScriptSymbolExtractor,
     ScriptVariableOccurrence,
@@ -22,6 +25,7 @@ import {
     isIdentifierName,
     StaticName,
 } from "../../script-analysis";
+import { isVersionBefore } from "../../utilities";
 
 type Sigil = "$" | "_";
 
@@ -42,8 +46,7 @@ type ObjectRoot = (typeof objectRoots)[number];
 
 // How a `Setting` method uses the setting its first argument names: `define`
 // creates it with a known value, `set` writes its second argument, and `read`
-// reads it. SugarCube added `addRange` in 2.26.0 and `addValue`, `getValue` and
-// `setValue` in 2.37.0; all are recognized whatever version a project targets.
+// reads it. All are recognized whatever version a project targets.
 // `addHeader` names no setting.
 type SettingUse = "define" | "set" | "read";
 const settingMethods: ReadonlyMap<string, SettingUse> = new Map([
@@ -53,6 +56,16 @@ const settingMethods: ReadonlyMap<string, SettingUse> = new Map([
     ["addValue", "define"],
     ["setValue", "set"],
     ["getValue", "read"],
+]);
+
+// SugarCube version each `Setting` method was added in, for those added after
+// 2.0.0, per SugarCube 2.37.3's documentation
+const settingMethodsSince: ReadonlyMap<string, string> = new Map([
+    ["addHeader", "2.7.1"],
+    ["addRange", "2.26.0"],
+    ["addValue", "2.37.0"],
+    ["getValue", "2.37.0"],
+    ["setValue", "2.37.0"],
 ]);
 
 type RootTracer = ReturnType<typeof createRootTracer>;
@@ -223,6 +236,7 @@ function createRootTracer(
     };
 
     return {
+        isSugarCubeGlobal,
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
         objectPathOf: pathThrough(objectRootPath),
@@ -236,8 +250,58 @@ function createRootTracer(
 }
 
 /**
- * Extract story variables and properties from SugarCube script code, per
- * ADR-0005, setup properties, per ADR-0007, and settings, per ADR-0008.
+ * Find plain calls to SugarCube APIs that a format version doesn't have yet,
+ * such as `Setting.addValue(…)` before 2.37.0.
+ *
+ * Optional calls (`Setting.addValue?.(…)`) and bare member reads aren't
+ * reported, since they're how authors detect whether a method exists.
+ *
+ * @param ast Parsed code.
+ * @param tracer Root helpers for the code.
+ * @param formatVersion The project's SugarCube version. If it's missing or
+ * doesn't parse, nothing is reported.
+ * @returns Diagnostics for the calls, located on the method names.
+ */
+function findUnavailableApiCalls(
+    ast: acorn.Node,
+    { isSugarCubeGlobal, memberName }: RootTracer,
+    formatVersion: string | undefined,
+): ScriptDiagnosticOccurrence[] {
+    const diagnostics: ScriptDiagnosticOccurrence[] = [];
+    if (formatVersion === undefined) return diagnostics;
+
+    acornWalk.full(ast, (rawNode) => {
+        const node = rawNode as acorn.AnyNode;
+        if (
+            node.type !== "CallExpression" ||
+            node.optional ||
+            node.callee.type !== "MemberExpression"
+        )
+            return;
+        const method = memberName(node.callee);
+        const since = method && settingMethodsSince.get(method.name);
+        if (
+            !method ||
+            !since ||
+            !isVersionBefore(formatVersion, since) ||
+            !isSugarCubeGlobal(node.callee.object, "Setting")
+        )
+            return;
+        diagnostics.push({
+            code: DiagnosticCodes.SugarCubeApiNotAvailable,
+            message: `\`Setting.${method.name}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${formatVersion}`,
+            text: method.name,
+            at: method.start,
+        });
+    });
+    return diagnostics;
+}
+
+/**
+ * Create an extractor of story variables and properties from SugarCube script
+ * code, per ADR-0005, setup properties, per ADR-0007, and settings, per
+ * ADR-0008. It also reports calls to `Setting` methods that the project's
+ * SugarCube version doesn't have.
  *
  * In script code a story variable is reached only through a state root:
  * `State.variables`, `State.temporary`, `variables()`, `temporary()`,
@@ -248,24 +312,29 @@ function createRootTracer(
  * `getValue`, …) also reaches a setting. A never-reassigned binding
  * initialized with any kind of root is also that kind of root. Bare
  * identifiers are never story variables.
+ *
+ * @param options Extractor options.
+ * @param options.formatVersion The project's SugarCube version, if known.
+ * @returns The extractor.
  */
-export const extractSugarCubeScriptSymbols: ScriptSymbolExtractor = ({
-    ast,
-    text,
-    scopeManager,
-}) => {
-    const tracer = createRootTracer(text, scopeManager);
-    const pathOf: StaticPathOf = (node) =>
-        tracer.statePathOf(node) ?? tracer.objectPathOf(node);
-    const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
-    return {
-        variables: stateRooted.variables,
-        properties: [
-            ...stateRooted.properties,
-            ...extractObjectRootProperties(ast, tracer, pathOf),
-        ].sort((a, b) => a.at - b.at),
+export function createSugarCubeScriptExtractor({
+    formatVersion,
+}: { formatVersion?: string } = {}): ScriptSymbolExtractor {
+    return ({ ast, text, scopeManager }) => {
+        const tracer = createRootTracer(text, scopeManager);
+        const pathOf: StaticPathOf = (node) =>
+            tracer.statePathOf(node) ?? tracer.objectPathOf(node);
+        const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        return {
+            variables: stateRooted.variables,
+            properties: [
+                ...stateRooted.properties,
+                ...extractObjectRootProperties(ast, tracer, pathOf),
+            ].sort((a, b) => a.at - b.at),
+            diagnostics: findUnavailableApiCalls(ast, tracer, formatVersion),
+        };
     };
-};
+}
 
 /**
  * Extract setup properties (ADR-0007) and settings (ADR-0008) from SugarCube

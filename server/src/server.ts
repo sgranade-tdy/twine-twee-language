@@ -46,7 +46,7 @@ import { createDiagnosticFromRange } from "./diagnostics";
 import { generateHover } from "./hover";
 import { updateProjectIndex, updateScriptFileIndex } from "./indexer";
 import { ParseLevel } from "./parser-types";
-import { Index } from "./project-index";
+import { Index, ScriptFileRole } from "./project-index";
 import { getReferencesToSymbolAt } from "./references";
 import { generateRenames, prepareRename } from "./renames";
 import { semanticTokensLegend } from "./semantic-tokens";
@@ -84,6 +84,36 @@ let hasDiagnosticRelatedInformationCapability = false;
 let hasPrepareProviderCapability = false;
 let hasDocumentChangesCapability = false;
 let scriptRegistrar: ScriptFeatureRegistrar | undefined;
+// `.js` files whose diagnostics we've published
+const scriptFilesWithDiagnostics = new Set<string>();
+
+/**
+ * Index a `.js` file and publish its diagnostics.
+ *
+ * @param doc Script file to index.
+ * @param role Role the script file plays in the project.
+ */
+function indexScriptFile(doc: TextDocument, role: ScriptFileRole): void {
+    updateScriptFileIndex(doc, role, ParseLevel.Full, projectIndex);
+    const diagnostics = [...projectIndex.getParseErrors(doc.uri)];
+    if (diagnostics.length > 0 || scriptFilesWithDiagnostics.has(doc.uri)) {
+        void connection.sendDiagnostics({ uri: doc.uri, diagnostics });
+    }
+    if (diagnostics.length > 0) scriptFilesWithDiagnostics.add(doc.uri);
+    else scriptFilesWithDiagnostics.delete(doc.uri);
+}
+
+/**
+ * Clear published diagnostics for `.js` files that are no longer script files.
+ */
+function clearRemovedScriptDiagnostics(): void {
+    const current = new Set(projectIndex.getScriptFileUris());
+    for (const uri of scriptFilesWithDiagnostics) {
+        if (current.has(uri)) continue;
+        void connection.sendDiagnostics({ uri, diagnostics: [] });
+        scriptFilesWithDiagnostics.delete(uri);
+    }
+}
 
 const indexingQueue: IndexingQueue = new IndexingQueue({
     index: projectIndex,
@@ -94,8 +124,7 @@ const indexingQueue: IndexingQueue = new IndexingQueue({
     findFiles: (glob) => connection.sendRequest(FindFilesRequest, glob),
     indexStoryData: (doc) =>
         updateProjectIndex(doc, ParseLevel.StoryData, projectIndex),
-    indexScriptFile: (doc, role) =>
-        updateScriptFileIndex(doc, role, ParseLevel.Full, projectIndex),
+    indexScriptFile,
     parseDocument: (doc, level, reindex) =>
         parseTextDocument(doc, level, reindex),
     validateDocument: (doc) => validateTextDocument(doc),
@@ -111,6 +140,7 @@ const indexingQueue: IndexingQueue = new IndexingQueue({
     indexingComplete: () => {
         void connection.sendNotification(CustomMessages.IndexingComplete);
         void scriptRegistrar?.update(projectIndex.getScriptFileUris());
+        clearRemovedScriptDiagnostics();
     },
     logError: (message) => connection.console.error(message),
 });
@@ -128,10 +158,12 @@ const fileTracker: WorkspaceFileTracker = new WorkspaceFileTracker({
     isOpen: (uri) => documents.get(uri) !== undefined,
     parseMacroFile: (uri) => parseT3LTMacroFile(uri),
     onMacroChanges: () => onSCMacroChanges(),
-    indexScriptFile: (doc, role) =>
-        updateScriptFileIndex(doc, role, ParseLevel.Full, projectIndex),
+    indexScriptFile,
     readDocument: (uri) => readDocument(uri),
-    scriptFilesChanged: (uris) => void scriptRegistrar?.update(uris),
+    scriptFilesChanged: (uris) => {
+        void scriptRegistrar?.update(uris);
+        clearRemovedScriptDiagnostics();
+    },
     revalidateOpenTweeDocuments: () => revalidateOpenTweeDocuments(),
     logError: (message) => connection.console.error(message),
     stat: (uri) => connection.sendRequest(StatFileRequest, { uri }),
