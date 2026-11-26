@@ -126,6 +126,11 @@ variable; it matters only when it matches a script-local declaration that no
 global export or included script makes global. _Avoid_: "bare variable",
 "global reference".
 
+In Chapbook, a bare name in passage code (an insert, a vars section or a
+`[JavaScript]` block) can be a story variable (ADR-0005), so Chapbook has no
+separate unbound name. Such a name is checked against script-local
+declarations only when the project never sets a story variable with that name.
+
 **Story property**: a member reached from a story variable, carried with the full
 dotted path that reaches it (`prefix` + name). A property whose path can't be
 spelled isn't a story property at all.

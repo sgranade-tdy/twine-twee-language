@@ -197,7 +197,21 @@ export const OChapbookSymbolKind = {
     // A root-level declaration in a story script file or `script` passage, which disqualifies
     // conditional references to the same name
     RootDeclaration: TwineSymbolKind._end + 10,
+    // A `window.<name>` or `globalThis.<name>` write in a story script file,
+    // `script` passage or included script, which makes the name a real global.
+    // It's recorded only for the script-local declaration check, so rename and
+    // find-references skip it
+    GlobalExport: TwineSymbolKind._end + 11,
 };
+
+/**
+ * Kinds for names in script code that are never story variables, so they
+ * can't be renamed.
+ */
+export const nonVariableScriptKinds: readonly number[] = [
+    OChapbookSymbolKind.RootDeclaration,
+    OChapbookSymbolKind.GlobalExport,
+];
 export type ChapbookSymbolKind =
     (typeof OChapbookSymbolKind)[keyof typeof OChapbookSymbolKind];
 

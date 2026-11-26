@@ -156,7 +156,7 @@ export function generateDiagnostics(
         ...generateScriptLocalDeclarationDiagnostics(document.uri, index, {
             declarationKind: OSugarCubeSymbolKind.ScriptRootDeclaration,
             globalExportKind: OSugarCubeSymbolKind.GlobalExport,
-            useKind: OSugarCubeSymbolKind.UnboundName,
+            useKinds: [OSugarCubeSymbolKind.UnboundName],
             assignTo: ["window", "setup"],
         }),
     );

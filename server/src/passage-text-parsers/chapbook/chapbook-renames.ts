@@ -17,7 +17,7 @@ import {
     isDisqualifiedConditionalAt,
 } from "./chapbook-references";
 import { excludedBareName } from "./chapbook-script-symbols";
-import { OChapbookSymbolKind } from "./types";
+import { nonVariableScriptKinds, OChapbookSymbolKind } from "./types";
 
 const variableKinds: readonly number[] = [
     OChapbookSymbolKind.Variable,
@@ -60,9 +60,9 @@ function describeDeclarationSite(location: Location, index: ProjectIndex) {
 }
 
 /**
- * Can the symbol at a position be renamed? Declarations are never story
- * variables, and a conditional reference that doesn't currently count isn't
- * a reference to one.
+ * Can the symbol at a position be renamed? Declarations and `window` writes
+ * are never story variables, and a conditional reference that doesn't
+ * currently count isn't a reference to one.
  *
  * @param documentUri Document URI.
  * @param position Cursor position.
@@ -73,9 +73,9 @@ export function isRenamableAt(
     position: Position,
     index: ProjectIndex,
 ): boolean {
+    const kind = index.getAllReferencesAt(documentUri, position)?.kind;
     return (
-        index.getAllReferencesAt(documentUri, position)?.kind !==
-            OChapbookSymbolKind.RootDeclaration &&
+        (kind === undefined || !nonVariableScriptKinds.includes(kind)) &&
         !isDisqualifiedConditionalAt(documentUri, position, index)
     );
 }

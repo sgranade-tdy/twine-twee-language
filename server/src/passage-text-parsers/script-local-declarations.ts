@@ -25,7 +25,9 @@ import { ProjectIndex } from "../project-index";
  * @param options.declarationKind Kind for root-level declarations in script
  * code, from Story JavaScript and included scripts alike.
  * @param options.globalExportKind Kind for `window`/`globalThis` writes.
- * @param options.useKind Kind for bare names at use sites.
+ * @param options.useKinds Kinds for bare names at use sites.
+ * @param options.isUse Whether a bare name of a use kind is a use site, for
+ * kinds that also cover names that aren't. Every one is by default.
  * @param options.assignTo Objects the message suggests assigning the name to,
  * in order (`["window", "setup"]`).
  * @returns The warnings.
@@ -36,17 +38,21 @@ export function generateScriptLocalDeclarationDiagnostics(
     {
         declarationKind,
         globalExportKind,
-        useKind,
+        useKinds,
+        isUse = () => true,
         assignTo,
     }: {
         declarationKind: number;
         globalExportKind: number;
-        useKind: number;
+        useKinds: readonly number[];
+        isUse?: (name: string, location: Location) => boolean;
         assignTo: readonly string[];
     },
 ): Diagnostic[] {
-    const uses = index.getReferences(uri, useKind);
-    if (!uses?.length) return [];
+    const uses = useKinds.flatMap(
+        (kind) => index.getReferences(uri, kind) ?? [],
+    );
+    if (uses.length === 0) return [];
 
     const isIncludedScript = (u: string) =>
         index.getScriptFileRole(u) === "included-script";
@@ -75,7 +81,11 @@ export function generateScriptLocalDeclarationDiagnostics(
             .map((object) => `\`${object}.${name}\``)
             .join(" or ");
         for (const location of use.locations) {
-            if (index.diagnosticIsDisabled(uri, code, location.range)) continue;
+            if (
+                !isUse(name, location) ||
+                index.diagnosticIsDisabled(uri, code, location.range)
+            )
+                continue;
             const diagnostic = createDiagnosticFromRange(
                 code,
                 location.range,

@@ -12,58 +12,65 @@ import { generateDiagnostics } from "../validator";
 
 const code = "script-declaration-not-global";
 
-describe("Script-local declarations (SugarCube)", () => {
-    interface ScriptFile {
-        js: string;
-        role?: ScriptFileRole;
-    }
+interface ScriptFile {
+    js: string;
+    role?: ScriptFileRole;
+}
 
-    // Index a story with one passage file and some script files
+// Index a story with one passage file and some script files
+function buildStory(
+    format: string,
+    formatVersion: string | null,
+    scripts: (string | ScriptFile)[],
+    twee: string,
+) {
+    const index = new Index();
+    const version =
+        formatVersion === null ? "" : `, "format-version": "${formatVersion}"`;
+    const tw = TextDocument.create(
+        "file:///story.tw",
+        "twee3",
+        1,
+        `:: StoryData\n{"ifid": "x", "format": "${format}"${version}}\n\n` +
+            twee,
+    );
+    updateProjectIndex(tw, ParseLevel.Full, index);
+    const docs = scripts.map((s, i) => {
+        const { js, role = "story-script" } =
+            typeof s === "string" ? { js: s } : s;
+        const doc = TextDocument.create(
+            `file:///s${i}.js`,
+            "javascript",
+            1,
+            js,
+        );
+        updateScriptFileIndex(doc, role, ParseLevel.Full, index);
+        return doc;
+    });
+    return { index, tw, scripts: docs };
+}
+
+async function warnings(
+    doc: TextDocument,
+    index: Index,
+): Promise<Diagnostic[]> {
+    return (await generateDiagnostics(doc, index)).filter(
+        (d) => d.code === code,
+    );
+}
+
+// Each warning as the text it covers
+async function warnedNames(doc: TextDocument, index: Index) {
+    return (await warnings(doc, index)).map((d) => doc.getText(d.range));
+}
+
+describe("Script-local declarations (SugarCube)", () => {
     function build(
         scripts: (string | ScriptFile)[],
         twee: string,
         { formatVersion = "2.37.3" }: { formatVersion?: string | null } = {},
     ) {
-        const index = new Index();
-        const version =
-            formatVersion === null
-                ? ""
-                : `, "format-version": "${formatVersion}"`;
-        const tw = TextDocument.create(
-            "file:///story.tw",
-            "twee3",
-            1,
-            `:: StoryData\n{"ifid": "x", "format": "SugarCube"${version}}\n\n` +
-                twee,
-        );
-        updateProjectIndex(tw, ParseLevel.Full, index);
-        const docs = scripts.map((s, i) => {
-            const { js, role = "story-script" } =
-                typeof s === "string" ? { js: s } : s;
-            const doc = TextDocument.create(
-                `file:///s${i}.js`,
-                "javascript",
-                1,
-                js,
-            );
-            updateScriptFileIndex(doc, role, ParseLevel.Full, index);
-            return doc;
-        });
-        return { index, tw, scripts: docs };
-    }
-
-    async function warnings(
-        doc: TextDocument,
-        index: Index,
-    ): Promise<Diagnostic[]> {
-        return (await generateDiagnostics(doc, index)).filter(
-            (d) => d.code === code,
-        );
-    }
-
-    // Each warning as the text it covers
-    async function warnedNames(doc: TextDocument, index: Index) {
-        return (await warnings(doc, index)).map((d) => doc.getText(d.range));
+        return buildStory("SugarCube", formatVersion, scripts, twee);
     }
 
     it("should warn on a passage's use of a function declared in a story script file", async () => {
@@ -365,6 +372,221 @@ describe("Script-local declarations (SugarCube)", () => {
 
             expect(codes).to.not.include("sugarcube-variable-never-set");
             expect(codes).to.not.include("variable-never-set");
+        });
+    });
+});
+
+describe("Script-local declarations (Chapbook)", () => {
+    function build(
+        scripts: (string | ScriptFile)[],
+        twee: string,
+        { formatVersion = "2.3.0" }: { formatVersion?: string | null } = {},
+    ) {
+        return buildStory("Chapbook", formatVersion, scripts, twee);
+    }
+
+    it("should warn on an insert's use of a function declared in a story script file", async () => {
+        const { index, tw, scripts } = build(
+            ["function helper() {}\n"],
+            ":: Start\n{helper()}\n",
+        );
+
+        const result = await generateDiagnostics(tw, index);
+
+        expect(
+            result
+                .filter((d) => d.code === code)
+                .map((d) => tw.getText(d.range)),
+        ).to.eql(["helper"]);
+        expect(
+            result.find((d) => d.code === code)?.relatedInformation?.[0]
+                .location,
+        ).to.eql({
+            uri: scripts[0].uri,
+            range: {
+                start: { line: 0, character: 9 },
+                end: { line: 0, character: 15 },
+            },
+        });
+        expect(result.map((d) => d.code)).to.not.include("variable-never-set");
+    });
+
+    for (const [where, passage] of [
+        ["a vars-section value", "x: helper()\n--\nHi\n"],
+        ["a vars-section condition", "x (helper()): 1\n--\nHi\n"],
+        ["a [JavaScript] block", "[JavaScript]\nhelper();\n"],
+        ["a modifier argument", "[if helper()]\nHi\n"],
+    ]) {
+        it(`should warn on a use in ${where}`, async () => {
+            const { index, tw } = build(
+                ["function helper() {}\n"],
+                `:: Start\n${passage}`,
+            );
+
+            const result = await generateDiagnostics(tw, index);
+
+            expect(
+                result
+                    .filter((d) => d.code === code)
+                    .map((d) => tw.getText(d.range)),
+            ).to.eql(["helper"]);
+            expect(result.map((d) => d.code)).to.not.include(
+                "variable-never-set",
+            );
+        });
+    }
+
+    it("should not report a property of a warned name as never set", async () => {
+        const { index, tw } = build(
+            ["const helper = { a: 1 };\n"],
+            ":: Start\n{helper.a}\n",
+        );
+
+        const result = await generateDiagnostics(tw, index);
+
+        expect(
+            result
+                .filter((d) => d.code === code)
+                .map((d) => tw.getText(d.range)),
+        ).to.eql(["helper"]);
+        expect(result.map((d) => d.code)).to.not.include("variable-never-set");
+    });
+
+    it("should warn on a use of a declaration in a script passage", async () => {
+        const { index, tw } = build(
+            [],
+            ":: Code [script]\nfunction helper() {}\n\n:: Start\n{helper()}\n",
+        );
+
+        const result = await warnings(tw, index);
+
+        expect(result.map((d) => tw.getText(d.range))).to.eql(["helper"]);
+        expect(
+            result[0].relatedInformation![0].location.range.start.line,
+        ).to.be.lessThan(result[0].range.start.line);
+    });
+
+    describe("suppression", () => {
+        const uses = ":: Start\n{helper()}\n";
+
+        for (const [where, setter] of [
+            ["a vars section", ":: Other\nhelper: 1\n--\nHi\n"],
+            [
+                "engine.state.set",
+                ":: Other\n[JavaScript]\nengine.state.set('helper', 1);\n",
+            ],
+        ]) {
+            it(`should not warn when ${where} sets the name as a story variable`, async () => {
+                const { index, tw } = build(
+                    ["function helper() {}\n"],
+                    `${uses}\n${setter}`,
+                );
+
+                expect(await warnedNames(tw, index)).to.eql([]);
+            });
+        }
+
+        for (const write of [
+            "window.helper = helper;",
+            "globalThis.helper = helper;",
+        ]) {
+            it(`should not warn when the same file has \`${write}\``, async () => {
+                const { index, tw } = build(
+                    [`function helper() {}\n${write}\n`],
+                    uses,
+                );
+
+                expect(await warnedNames(tw, index)).to.eql([]);
+            });
+        }
+
+        it("should not warn when an included script writes `window.helper`", async () => {
+            const { index, tw } = build(
+                [
+                    "function helper() {}\n",
+                    { js: "window.helper = 1;\n", role: "included-script" },
+                ],
+                uses,
+            );
+
+            expect(await warnedNames(tw, index)).to.eql([]);
+        });
+
+        it("should not warn when a script passage writes `window.helper`", async () => {
+            const { index, tw } = build(
+                ["function helper() {}\n"],
+                ":: Code [script]\nwindow.helper = 1;\n\n" + uses,
+            );
+
+            expect(await warnedNames(tw, index)).to.eql([]);
+        });
+
+        it("should not warn when an included script also declares the name", async () => {
+            const { index, tw } = build(
+                [
+                    "function helper() {}\n",
+                    { js: "function helper() {}\n", role: "included-script" },
+                ],
+                uses,
+            );
+
+            expect(await warnedNames(tw, index)).to.eql([]);
+        });
+    });
+
+    it("should not warn on a bare use in another story script file", async () => {
+        const { index, scripts } = build(
+            ["function helper() {}\n", "helper();\n"],
+            ":: Start\nHi\n",
+        );
+
+        expect(await warnedNames(scripts[1], index)).to.eql([]);
+    });
+
+    it("should not warn on a bare use in a script passage", async () => {
+        const { index, tw } = build(
+            ["function helper() {}\n"],
+            ":: Code [script]\nhelper();\n",
+        );
+
+        expect(await warnedNames(tw, index)).to.eql([]);
+    });
+
+    it("should suggest only `window` in the message", async () => {
+        const { index, tw } = build(
+            ["function helper() {}\n"],
+            ":: Start\n{helper()}\n",
+        );
+
+        expect((await warnings(tw, index))[0].message).to.equal(
+            "`helper` is declared in Story JavaScript, so passages can't see it; assign it to `window.helper` instead",
+        );
+    });
+
+    describe("indexing", () => {
+        it("should find no references from a `window` write", () => {
+            const { index, scripts } = build(
+                ["window.helper = 1;\n"],
+                ":: Start\nHi\n",
+            );
+            const at = scripts[0].positionAt(
+                scripts[0].getText().indexOf("helper"),
+            );
+
+            expect(getReferencesToSymbolAt(scripts[0].uri, at, index, true)).to
+                .be.undefined;
+        });
+
+        it("should not rename a `window` write", () => {
+            const { index, scripts } = build(
+                ["window.helper = 1;\n"],
+                ":: Start\nHi\n",
+            );
+            const at = scripts[0].positionAt(
+                scripts[0].getText().indexOf("helper"),
+            );
+
+            expect(prepareRename(scripts[0].uri, at, index)).to.be.undefined;
         });
     });
 });

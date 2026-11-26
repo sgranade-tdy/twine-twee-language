@@ -1,10 +1,11 @@
-import { Diagnostic } from "vscode-languageserver";
+import { Diagnostic, Location } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { DiagnosticCodes } from "@tt3/shared";
 import { referencesToDiagnostics } from "../../diagnostics";
 import { ProjectIndex } from "../../project-index";
 import { generateNeverSetDiagnostics } from "../assignments";
+import { generateScriptLocalDeclarationDiagnostics } from "../script-local-declarations";
 import {
     findEndOfPartialInsert,
     findEndOfPartialModifier,
@@ -173,6 +174,45 @@ function generateCustomModifierDiagnostics(
 }
 
 /**
+ * Generate warnings for passage uses of script-local declarations.
+ *
+ * Bare names in expression code (inserts, vars sections) and `[JavaScript]`
+ * blocks are use sites. Script code in story script files and `script`
+ * passages shares the declarations' scope, so it never is. A name the
+ * project sets as a story variable isn't a use site either, since Chapbook's
+ * `window` state proxy makes it visible at runtime.
+ *
+ * @param uri URI of the document to check.
+ * @param index Project index.
+ * @returns The warnings.
+ */
+function generateScriptLocalDiagnostics(
+    uri: string,
+    index: ProjectIndex,
+): Diagnostic[] {
+    const storyVariables = new Set([
+        ...chapbookPropertyRoots,
+        ...index
+            .getProjectReferences([OChapbookSymbolKind.VariableSet])
+            .map((ref) => ref.contents),
+    ]);
+    const isInScriptCode = (location: Location) =>
+        index.isScriptFile(location.uri) ||
+        !!index.getPassageAt(location.uri, location.range.start)?.isScript;
+    return generateScriptLocalDeclarationDiagnostics(uri, index, {
+        declarationKind: OChapbookSymbolKind.RootDeclaration,
+        globalExportKind: OChapbookSymbolKind.GlobalExport,
+        useKinds: [
+            OChapbookSymbolKind.Variable,
+            OChapbookSymbolKind.ConditionalReference,
+        ],
+        isUse: (name, location) =>
+            !storyVariables.has(name) && !isInScriptCode(location),
+        assignTo: ["window"],
+    });
+}
+
+/**
  * Generate Chapbook-specific diagnostics.
  *
  * @param document Document to validate and generate diagnostics against.
@@ -186,7 +226,27 @@ export function generateDiagnostics(
     const diagnostics: Diagnostic[] = [];
     const text = document.getText();
 
-    // Check for variables and properties that don't have a matching set statement in a vars section
+    // Check for passage uses of names that Story JavaScript only declares
+    // locally
+    const scriptLocal = generateScriptLocalDiagnostics(document.uri, index);
+    diagnostics.push(...scriptLocal);
+    const scriptLocalNames = new Set(
+        scriptLocal.map((d) => document.getText(d.range)),
+    );
+    // Where this document uses a script-local name or one of its properties
+    const scriptLocalStarts = new Set(
+        [OChapbookSymbolKind.Variable, OChapbookSymbolKind.Property]
+            .flatMap((kind) => index.getReferences(document.uri, kind) ?? [])
+            .filter((ref) =>
+                scriptLocalNames.has(ref.contents.split(".", 1)[0]),
+            )
+            .flatMap((ref) => ref.locations)
+            .map((loc) => document.offsetAt(loc.range.start)),
+    );
+
+    // Check for variables and properties that don't have a matching set
+    // statement in a vars section. A script-local name already has a warning
+    // that says what's wrong, which covers its properties too.
     diagnostics.push(
         ...generateNeverSetDiagnostics(document.uri, index, {
             variableKind: OChapbookSymbolKind.Variable,
@@ -197,7 +257,9 @@ export function generateDiagnostics(
             builtInProperties: chapbookProperties,
             message:
                 "This isn't set in any vars or JavaScript section; make sure it's spelled correctly",
-        }),
+        }).filter(
+            (d) => !scriptLocalStarts.has(document.offsetAt(d.range.start)),
+        ),
     );
 
     // Check for unrecognized custom inserts (if that option is set) and

@@ -145,6 +145,8 @@ function createVariableAndPropertyReferences(
             kind = OChapbookSymbolKind.ConditionalReference;
         } else if (v.role === "root-declaration") {
             kind = OChapbookSymbolKind.RootDeclaration;
+        } else if (v.role === "global-export") {
+            kind = OChapbookSymbolKind.GlobalExport;
         } else if (isSet || v.assigned) {
             kind = OChapbookSymbolKind.VariableSet;
         } else {
@@ -1586,7 +1588,8 @@ function parseInsertOrVariable(
  * @param state Parsing state.
  * @param chapbookState Chapbook-specific parsing state.
  * @param options Options.
- * @param options.isScriptPassage True if the text is a `script` passage.
+ * @param options.isScriptPassage True if the text is a `script` passage or a
+ * script file, which is parsed as one.
  */
 function parseScript(
     text: string,
@@ -1613,7 +1616,7 @@ function parseScript(
             {
                 isAssignmentContext: true,
                 extractScriptSymbols: createChapbookScriptExtractor({
-                    recordRootDeclarations: isScriptPassage,
+                    isScriptPassage,
                 }),
                 isWholeFile: state.isWholeFile,
             },
