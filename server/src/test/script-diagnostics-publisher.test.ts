@@ -1,10 +1,10 @@
 import { expect } from "chai";
 import { Diagnostic } from "vscode-languageserver";
-import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { DiagnosticCodes } from "@tt3/shared";
 import { Index } from "../project-index";
 import { ScriptDiagnosticsPublisher } from "../script-diagnostics-publisher";
+import { buildDocument } from "./builders";
 
 const uri = "file:///s.js";
 const broken = "engine.extend('abc', () => {});";
@@ -17,7 +17,7 @@ function harness() {
         publisher: undefined as unknown as ScriptDiagnosticsPublisher,
         indexFile(content: string) {
             h.publisher.indexScriptFile(
-                TextDocument.create(uri, "javascript", 1, content),
+                buildDocument({ uri, languageId: "javascript", content }),
                 "story-script",
             );
         },

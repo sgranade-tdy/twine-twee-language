@@ -9,6 +9,19 @@ import { Passage, ProjSymbol, StoryData } from "../project-index";
 import { SemanticToken } from "../semantic-tokens";
 import { Label } from "../types";
 
+/**
+ * Build a text document. Defaults suit tests that don't care about the
+ * document's URI, language, or version.
+ */
+export function buildDocument({
+    uri = "fake-uri",
+    languageId = "twee3",
+    version = 1,
+    content = "",
+}): TextDocument {
+    return TextDocument.create(uri, languageId, version, content);
+}
+
 export function buildPassage({
     label = "Passage",
     location = {
