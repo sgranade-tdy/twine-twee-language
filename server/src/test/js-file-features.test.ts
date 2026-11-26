@@ -248,7 +248,12 @@ describe("Working from .js files", () => {
             const at = tw.positionAt(tw.getText().indexOf("hp"));
 
             const refs = getReferencesToSymbolAt(tw.uri, at, index, true);
-            const edits = generateRenames(tw.uri, at, "health", index);
+            const edits = generateRenames(
+                tw.uri,
+                at,
+                "health",
+                index,
+            ) as WorkspaceEdit;
 
             expect(refs?.map((r) => tw.getText(r.range))).to.eql(["hp", "hp"]);
             expect(
@@ -979,6 +984,19 @@ describe("Working from .js files", () => {
                     .getParseErrors(script.uri)
                     .map((d) => [d.code, script.getText(d.range)]),
             ).to.eql([["api-not-available", "addValue"]]);
+        });
+
+        it("should report a built-in used through SugarCube that isn't exported in a .js file", () => {
+            const { index, script } = build(
+                'SugarCube.Template.add("t", f);\n',
+                "",
+            );
+
+            expect(
+                index
+                    .getParseErrors(script.uri)
+                    .map((d) => [d.code, script.getText(d.range)]),
+            ).to.eql([["not-exported", "Template"]]);
         });
 
         it("should count a .js Setting.addToggle and still warn on a typo", async () => {

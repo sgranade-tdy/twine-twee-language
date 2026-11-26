@@ -240,6 +240,80 @@ const apiObjectIntroducedIn: ReadonlyMap<string, string> = new Map([
     ["Save.base64", "2.37.0"],
 ]);
 
+// SugarCube exports: the members of `window.SugarCube` that are story-format
+// built-ins, from `src/sugarcube.js` in SugarCube 2.38.0-alpha.10 (commit
+// ba17b12). One list serves every version: from 2.30.0 on, only Fullscreen
+// was added (2.31.0, with the global), and earlier membership is unknown.
+// `WikifierUtil` joins in unreleased 2.38.0, so it's left out until then.
+const sugarCubeExports: ReadonlySet<string> = new Set([
+    "Browser",
+    "Config",
+    "Dialog",
+    "Engine",
+    "Fullscreen",
+    "Has",
+    "L10n",
+    "Macro",
+    "Passage",
+    "Save",
+    "Scripting",
+    "Setting",
+    "SimpleAudio",
+    "State",
+    "Story",
+    "UI",
+    "UIBar",
+    "DebugBar",
+    "Visibility",
+    "Wikifier",
+    "session",
+    "settings",
+    "setup",
+    "storage",
+    "version",
+    "Util",
+]);
+
+/**
+ * SugarCube's story-format built-in functions, from SugarCube
+ * 2.38.0-alpha.10's `docs/core/functions.md`. A called identifier with one of
+ * these names would otherwise index as a story variable in TwineScript. None
+ * is a SugarCube export.
+ */
+export const sugarCubeBuiltInFunctions: ReadonlySet<string> = new Set([
+    "clone",
+    "either",
+    "forget",
+    "hasVisited",
+    "importScripts",
+    "importStyles",
+    "lastVisited",
+    "memorize",
+    "passage",
+    "previous",
+    "random",
+    "randomFloat",
+    "recall",
+    "setPageElement",
+    "tags",
+    "temporary",
+    "time",
+    "triggerEvent",
+    "turns",
+    "variables",
+    "visited",
+    "visitedTags",
+]);
+
+// Story-format built-ins that aren't SugarCube exports, so `SugarCube.<name>`
+// is always `undefined`
+const nonExportedBuiltIns: ReadonlySet<string> = new Set([
+    "LoadScreen",
+    "Serial",
+    "Template",
+    ...sugarCubeBuiltInFunctions,
+]);
+
 type RootTracer = ReturnType<typeof createRootTracer>;
 
 /**
@@ -264,8 +338,8 @@ function createRootTracer(
         objectAssignCall,
     } = createScriptAnalysis(text, scopeManager);
 
-    // A SugarCube global: `name`, `SugarCube.name`, or
-    // `window.SugarCube.name`
+    // A SugarCube global: `name`, or, if `name` is a SugarCube export,
+    // `SugarCube.name` or `window.SugarCube.name`
     const isSugarCubeGlobal = (node: acorn.Node, name: string): boolean => {
         if (node.type === "Identifier") {
             return (node as acorn.Identifier).name === name && isUnbound(node);
@@ -273,6 +347,7 @@ function createRootTracer(
         if (node.type !== "MemberExpression") return false;
         const member = node as acorn.MemberExpression;
         return (
+            sugarCubeExports.has(name) &&
             memberName(member)?.name === name &&
             isSugarCubeObject(member.object)
         );
@@ -455,6 +530,7 @@ function createRootTracer(
     return {
         isUnbound,
         isSugarCubeGlobal,
+        isSugarCubeObject,
         sugarCubeApiChain,
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
@@ -571,6 +647,86 @@ function findUnavailableApiCalls(
 }
 
 /**
+ * Find uses of story-format built-ins that aren't SugarCube exports through
+ * the `SugarCube` object, such as `SugarCube.Template.add(…)` or
+ * `SugarCube.recall(…)`. `SugarCube.<name>` is `undefined` for these in every
+ * version, so they throw whatever the project's format version is.
+ *
+ * Only a static member read from the name or a call of it is reported. A
+ * bare read (`if (SugarCube.Template)`) doesn't throw. Neither does a read or
+ * call that an optional link right after the name guards
+ * (`SugarCube.Template?.add()`).
+ *
+ * @param ast Parsed code.
+ * @param tracer Root helpers for the code.
+ * @returns Diagnostics for the uses, located on the built-in's name.
+ */
+function findNonExportedAccesses(
+    ast: acorn.Node,
+    { isSugarCubeObject, memberName }: RootTracer,
+): ScriptDiagnosticOccurrence[] {
+    const diagnostics: ScriptDiagnosticOccurrence[] = [];
+
+    // Does the parent of an `undefined` value throw on it?
+    const throwsOn = (node: acorn.Node, parent: acorn.Node | undefined) => {
+        if (parent?.type === "MemberExpression") {
+            const member = parent as acorn.MemberExpression;
+            return (
+                member.object === node &&
+                !member.optional &&
+                memberName(member) !== undefined
+            );
+        }
+        if (parent?.type === "CallExpression") {
+            const call = parent as acorn.CallExpression;
+            return call.callee === node && !call.optional;
+        }
+        return false;
+    };
+
+    acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
+        const node = rawNode as acorn.AnyNode;
+        if (node.type !== "MemberExpression") return;
+        const name = memberName(node);
+        if (
+            !name ||
+            !nonExportedBuiltIns.has(name.name) ||
+            !isSugarCubeObject(node.object) ||
+            !throwsOn(node, ancestors[ancestors.length - 2])
+        )
+            return;
+        diagnostics.push({
+            code: DiagnosticCodes.SugarCubeNotExported,
+            message: `\`${name.name}\` isn't on the \`SugarCube\` object; use \`${name.name}\` directly`,
+            text: name.name,
+            at: name.start,
+        });
+    });
+    return diagnostics;
+}
+
+/**
+ * Find the diagnostics SugarCube script code raises: API calls the format
+ * version doesn't have, and built-ins used through `SugarCube` that it
+ * doesn't export.
+ *
+ * @param ast Parsed code.
+ * @param tracer Root helpers for the code.
+ * @param formatVersion The project's SugarCube version, if known.
+ * @returns Diagnostics, in ascending order of position.
+ */
+function findScriptDiagnostics(
+    ast: acorn.Node,
+    tracer: RootTracer,
+    formatVersion: string | undefined,
+): ScriptDiagnosticOccurrence[] {
+    return [
+        ...findUnavailableApiCalls(ast, tracer, formatVersion),
+        ...findNonExportedAccesses(ast, tracer),
+    ].sort((a, b) => a.at - b.at);
+}
+
+/**
  * Create an extractor of story variables and properties from SugarCube script
  * code, per ADR-0005, setup properties, per ADR-0007, and settings, per
  * ADR-0008. It also reports calls to SugarCube API-object methods and global
@@ -604,7 +760,7 @@ export function createSugarCubeScriptExtractor({
                 ...stateRooted.properties,
                 ...extractObjectRootAndAssignedProperties(ast, tracer, pathOf),
             ].sort((a, b) => a.at - b.at),
-            diagnostics: findUnavailableApiCalls(ast, tracer, formatVersion),
+            diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
     };
 }
@@ -773,7 +929,7 @@ export function createTwineScriptExtractor({
             properties: [...sigiled.properties, ...stateRooted.properties].sort(
                 (a, b) => a.at - b.at,
             ),
-            diagnostics: findUnavailableApiCalls(ast, tracer, formatVersion),
+            diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
     };
 }

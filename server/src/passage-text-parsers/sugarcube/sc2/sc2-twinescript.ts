@@ -13,37 +13,11 @@ import {
     collisionProneBrowserGlobals,
     jQueryGlobals,
 } from "../../host-globals";
-import { createTwineScriptExtractor } from "../sugarcube-script-symbols";
+import {
+    createTwineScriptExtractor,
+    sugarCubeBuiltInFunctions,
+} from "../sugarcube-script-symbols";
 import { StoryFormatParsingState, tokenizeWithScratchState } from "../../types";
-
-/**
- * SugarCube's story-format built-in functions, which a called identifier
- * would otherwise index as a story variable.
- */
-const sugarCubeBuiltInFunctions: ReadonlySet<string> = new Set([
-    "clone",
-    "either",
-    "forget",
-    "hasVisited",
-    "importScripts",
-    "importStyles",
-    "lastVisited",
-    "memorize",
-    "passage",
-    "previous",
-    "random",
-    "randomFloat",
-    "recall",
-    "setPageElement",
-    "tags",
-    "temporary",
-    "time",
-    "triggerEvent",
-    "turns",
-    "variables",
-    "visited",
-    "visitedTags",
-]);
 
 /**
  * Globals that are never SugarCube story variables.

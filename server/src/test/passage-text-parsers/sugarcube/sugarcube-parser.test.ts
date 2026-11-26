@@ -4074,9 +4074,7 @@ describe("SugarCube Parser", () => {
             }
 
             it("should capture only a variable reference for a variable link target", () => {
-                const references = referencesFor(
-                    "<<link [[x|$q]]>><</link>>",
-                );
+                const references = referencesFor("<<link [[x|$q]]>><</link>>");
 
                 expect(references).to.eql([
                     {
@@ -4159,9 +4157,7 @@ describe("SugarCube Parser", () => {
             it(`should read every statement in ${passage}`, () => {
                 const { references, errors } = parse(passage);
 
-                expect(
-                    references.map((r) => [r.contents, r.kind]),
-                ).to.eql([
+                expect(references.map((r) => [r.contents, r.kind])).to.eql([
                     ["$a", OSugarCubeSymbolKind.Variable],
                     ["$b", OSugarCubeSymbolKind.Variable],
                 ]);
@@ -4257,9 +4253,7 @@ describe("SugarCube Parser", () => {
         });
 
         it("should report text after the expression in an expression-only site as a syntax error", () => {
-            const { errors } = parse(
-                "<<for _v range {a: 1} $b + 1 >><</for>>",
-            );
+            const { errors } = parse("<<for _v range {a: 1} $b + 1 >><</for>>");
 
             expect(errors.length).to.equal(1);
             expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
@@ -4329,9 +4323,9 @@ describe("SugarCube Parser", () => {
                 const b = passage.endsWith("_b>>") ? "_b" : "$b";
 
                 expect(references.map((r) => r.contents)).to.eql(["$a", b]);
-                expect(
-                    references[1].location.range.start.character,
-                ).to.equal(passage.indexOf(b));
+                expect(references[1].location.range.start.character).to.equal(
+                    passage.indexOf(b),
+                );
                 expect(errors).to.be.empty;
             });
         }
@@ -5587,6 +5581,18 @@ describe("SugarCube Parser", () => {
                 parser?.parsePassageText(passage, header.length, state);
                 return callbacks.errors;
             };
+
+            it("should error on a built-in used through SugarCube that it doesn't export in a <<run>> macro", () => {
+                const errors = errorsFor(
+                    '<<run SugarCube.recall("k")>>\n',
+                    "2.37.3",
+                );
+
+                expect(errors.length).to.equal(1);
+                expect(errors[0].code).to.equal("not-exported");
+                expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
+                expect(errors[0].range).to.eql(Range.create(1, 16, 1, 22));
+            });
 
             it("should error on a too-new Setting call in a <<run>> macro", () => {
                 const errors = errorsFor(
