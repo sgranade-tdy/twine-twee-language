@@ -115,10 +115,12 @@ declaration in an included script isn't one, because the browser runs that file
 as an ordinary script and the name becomes a global. _Avoid_: "global
 declaration", "story global".
 
-**Global export**: a static member write to `window` or `globalThis` in script
-code (`window.helper = helper`), which makes the name a real global that
-passages can see. Writes with a computed key or through `Object.assign` don't
-count. _Avoid_: "re-export", "window assignment".
+**Global export**: a static member write to `window` or `globalThis` in a story
+script file, `script` passage or included script (`window.helper = helper`),
+which makes the name a real global that passages can see. A write in a
+Chapbook `[JavaScript]` block isn't one, since whether it has run depends on
+which passages the reader has visited. Writes with a computed key or through
+`Object.assign` don't count. _Avoid_: "re-export", "window assignment".
 
 **Unbound name**: a bare name in passage code (SugarCube TwineScript or a
 `<<script>>` body) that nothing in that code binds. It's never a story

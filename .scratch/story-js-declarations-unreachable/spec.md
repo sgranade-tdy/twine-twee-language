@@ -1,6 +1,6 @@
 # Warn when a passage uses a name that Story JavaScript only declares locally
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** enhancement
 
 SugarCube runs Story JavaScript in a strict direct `eval`. Top-level `var`,
