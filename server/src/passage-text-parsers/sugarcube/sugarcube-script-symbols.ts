@@ -341,7 +341,8 @@ export function createSugarCubeScriptExtractor({
  * script code.
  *
  * TwineScript doesn't need this: its default extractor already finds
- * `setup.*` and `settings.*`, and `Setting` calls don't occur there.
+ * `setup.*` and `settings.*`, and `Setting` calls that name settings don't
+ * occur there.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
@@ -460,40 +461,45 @@ function extractObjectRootProperties(
 }
 
 /**
- * Extract story variables and properties from desugared TwineScript, per ADR-0006.
+ * Create an extractor of story variables and properties from desugared
+ * TwineScript, per ADR-0006.
  *
  * A story variable is either a sigiled name, found by the default extractor,
  * or reached through a state root, as in script code. Copies through either
  * kind record their story path as a shape source: a state root's path is
  * sigiled (`$a`), and a sigiled name's is left desugared (`Xa`) for the
- * caller to resugar.
+ * caller to resugar. It also reports calls to `Setting` methods that the
+ * project's SugarCube version doesn't have, located in the desugared text.
+ *
+ * @param options Extractor options.
+ * @param options.formatVersion The project's SugarCube version, if known.
+ * @returns The extractor.
  */
-export const extractTwineScriptSymbols: ScriptSymbolExtractor = ({
-    ast,
-    text,
-    scopeManager,
-    isGlobalName,
-    isAssignmentContext,
-}) => {
-    const tracer = createRootTracer(text, scopeManager);
-    const defaultPathOf = storyPathOf(isGlobalName);
-    const pathOf: StaticPathOf = (node) =>
-        tracer.statePathOf(node) ??
-        tracer.objectPathOf(node) ??
-        defaultPathOf(node);
-    const sigiled = extractSymbols(ast, isGlobalName, isAssignmentContext, {
-        pathOf,
-    });
-    const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
-    return {
-        variables: [...sigiled.variables, ...stateRooted.variables].sort(
-            (a, b) => a.at - b.at,
-        ),
-        properties: [...sigiled.properties, ...stateRooted.properties].sort(
-            (a, b) => a.at - b.at,
-        ),
+export function createTwineScriptExtractor({
+    formatVersion,
+}: { formatVersion?: string } = {}): ScriptSymbolExtractor {
+    return ({ ast, text, scopeManager, isGlobalName, isAssignmentContext }) => {
+        const tracer = createRootTracer(text, scopeManager);
+        const defaultPathOf = storyPathOf(isGlobalName);
+        const pathOf: StaticPathOf = (node) =>
+            tracer.statePathOf(node) ??
+            tracer.objectPathOf(node) ??
+            defaultPathOf(node);
+        const sigiled = extractSymbols(ast, isGlobalName, isAssignmentContext, {
+            pathOf,
+        });
+        const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        return {
+            variables: [...sigiled.variables, ...stateRooted.variables].sort(
+                (a, b) => a.at - b.at,
+            ),
+            properties: [...sigiled.properties, ...stateRooted.properties].sort(
+                (a, b) => a.at - b.at,
+            ),
+            diagnostics: findUnavailableApiCalls(ast, tracer, formatVersion),
+        };
     };
-};
+}
 
 /**
  * Extract story variables and properties reached through state roots.

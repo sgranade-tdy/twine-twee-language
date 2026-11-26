@@ -6,7 +6,7 @@ import {
     ParsingState,
     tokenizeWithScratchState,
 } from "../types";
-import { createDiagnostic, createDiagnosticFromRange } from "../../diagnostics";
+import { createDiagnosticFromRange } from "../../diagnostics";
 import { EmbeddedDocument } from "../../embedded-languages";
 import {
     markWritesOpaque,
@@ -142,24 +142,12 @@ function parseAsJavaScript(
         {
             isAssignmentContext: true,
             extractScriptSymbols: createSugarCubeScriptExtractor({
-                formatVersion: state.storyFormat?.formatVersion,
+                formatVersion: sugarcubeState.formatVersion,
             }),
             isWholeFile: state.isWholeFile,
         },
     );
     createVariableAndPropertyReferences(tokens, state, sugarcubeState);
-    for (const diagnostic of tokens.diagnostics ?? []) {
-        logRawDiagnostic(
-            createDiagnostic(
-                diagnostic.code,
-                diagnostic.start,
-                diagnostic.end,
-                state.textDocument,
-                diagnostic.message,
-            ),
-            state,
-        );
-    }
     state.callbacks.onEmbeddedDocument(
         EmbeddedDocument.create(
             "script",
@@ -1568,6 +1556,7 @@ export function parsePassageText(
     const sugarcubeState: SugarCubeParsingState = {
         passageTokens: {},
         hostGlobals: sugarCubeExcludedGlobals,
+        formatVersion: state.storyFormat?.formatVersion,
         unclosedMacros: [],
         widgetMacroRanges: [],
         api: api,
