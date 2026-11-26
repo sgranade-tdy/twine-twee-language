@@ -1,6 +1,6 @@
 # Diagnostics in `.js` files: suppression and Chapbook coverage
 
-**Status:** ready-for-agent
+**Status:** done
 
 Since commit 8d63d2a, a `.js` script file keeps the diagnostics its story
 format's parser raises, except JavaScript syntax errors (`IncorrectJavaScript`,
@@ -42,10 +42,13 @@ file's parse errors. Add tests next to the SugarCube one in
 
 ## Open questions
 
-- Which suppression mechanism, if any?
+- Which suppression mechanism, if any? *Answered: the project-wide
+  `tt3.disabledDiagnostics` setting, offered by the "Disable globally" quick
+  fix (ticket 02); no local directive.*
 - Should the server code that publishes and clears `.js` diagnostics
   (`indexScriptFile`, `clearRemovedScriptDiagnostics` in `server.ts`) get a
-  test with a stubbed connection?
+  test with a stubbed connection? *Answered: yes; it moved into
+  `ScriptDiagnosticsPublisher`, tested with a fake `sendDiagnostics` (ticket 03).*
 
 ## Comments
 
