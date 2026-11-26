@@ -9,18 +9,18 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] With `format-version` 2.36.1, `Save.browser.slot.save(1)` in Story JavaScript gives one `SugarCubeApiNotAvailable` Error whose range covers `save` and whose message names `Save.browser.slot.save`, 2.37.0 and 2.36.1.
-- [ ] `Story.filter(…)` at 2.36.1, `State.metadata.get("k")` at 2.28.0 and `Save.browser.auto.load()` at 2.36.1 are each reported. None is reported at exactly its introduced version.
-- [ ] `Fullscreen.request()` at 2.30.0 and `Template.add(…)` at 2.28.0 are reported.
-- [ ] `SugarCube.Save.browser.slot.save()` and `window.SugarCube.Story.filter()` are reported.
-- [ ] `const Save = {…}; Save.browser.slot.save()` isn't reported.
-- [ ] `Save.browser.slot.save?.()` and `if (Fullscreen.request)` aren't reported.
-- [ ] `Story.get(…)`, `Save.slots.save()`, `State.random()` and `Save.browser.slot.foo()` are never reported.
-- [ ] `<<run Save.browser.slot.save(0)>>` at 2.36.1 is reported, with the range on `save` in the passage text, including when desugaring shifts positions (`<<set $x to $y and Story.filter(f)>>`).
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] The existing `Setting` version tests and `State.getVar`/`setVar` and `Setting` indexing tests pass unchanged.
-- [ ] `npm test` is green.
+- [x] With `format-version` 2.36.1, `Save.browser.slot.save(1)` in Story JavaScript gives one `SugarCubeApiNotAvailable` Error whose range covers `save` and whose message names `Save.browser.slot.save`, 2.37.0 and 2.36.1.
+- [x] `Story.filter(…)` at 2.36.1, `State.metadata.get("k")` at 2.28.0 and `Save.browser.auto.load()` at 2.36.1 are each reported. None is reported at exactly its introduced version.
+- [x] `Fullscreen.request()` at 2.30.0 and `Template.add(…)` at 2.28.0 are reported.
+- [x] `SugarCube.Save.browser.slot.save()` and `window.SugarCube.Story.filter()` are reported.
+- [x] `const Save = {…}; Save.browser.slot.save()` isn't reported.
+- [x] `Save.browser.slot.save?.()` and `if (Fullscreen.request)` aren't reported.
+- [x] `Story.get(…)`, `Save.slots.save()`, `State.random()` and `Save.browser.slot.foo()` are never reported.
+- [x] `<<run Save.browser.slot.save(0)>>` at 2.36.1 is reported, with the range on `save` in the passage text, including when desugaring shifts positions (`<<set $x to $y and Story.filter(f)>>`).
+- [x] Nothing is reported without a usable `format-version`.
+- [x] The existing `Setting` version tests and `State.getVar`/`setVar` and `Setting` indexing tests pass unchanged.
+- [x] `npm test` is green.
 
 ## Comments
