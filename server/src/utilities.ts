@@ -104,9 +104,7 @@ export function isVersionAtLeast(
  * @returns True if every dotted part of the version starts with a number.
  */
 export function isNumericVersion(version: string): boolean {
-    return version
-        .split(".")
-        .every((n) => !Number.isNaN(parseInt(n, 10)));
+    return version.split(".").every((n) => !Number.isNaN(parseInt(n, 10)));
 }
 
 /** TYPE NARROWING HELPERS **/

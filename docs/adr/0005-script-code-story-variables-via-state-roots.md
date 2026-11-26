@@ -1,6 +1,6 @@
 # In script code, story variables are reached through state roots, not by being unbound
 
-Status: accepted; ADR-0006 extends its SugarCube state roots to TwineScript; ADR-0007 adds SugarCube's `setup` as a root for setup properties
+Status: accepted; ADR-0006 extends its SugarCube state roots to TwineScript; ADR-0007 adds SugarCube's `setup` as a root for setup properties; Chapbook global exports exempt from never-set, amended 2026-11-26
 
 ADR-0003 treats any identifier left unbound in its snippet as a story variable.
 That is right for expression code, such as SugarCube macro arguments and
@@ -48,3 +48,11 @@ consequence.
   It is no longer a property of one snippet.
 - SugarCube aliases are recognized only within one file. A cross-file alias is
   dropped, which loses a reference but never misindexes one.
+- Since 2026-11-26, a Chapbook bare name that script code makes global isn't
+  reported as never set, and neither are its properties (amended for
+  `.scratch/story-js-declarations-unreachable/`, ticket 03). Script code makes
+  a name global through a global export, or by declaring it at the root of an
+  included script. Only the never-set check changes: rename, find-references
+  and conditional references still treat the name as before. A `window` write
+  in a `[JavaScript]` block isn't a global export, since whether it has run
+  depends on which passages the reader has visited.

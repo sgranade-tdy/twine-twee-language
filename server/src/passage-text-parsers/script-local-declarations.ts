@@ -8,6 +8,35 @@ import { DiagnosticCodes } from "@tt3/shared";
 import { createDiagnosticFromRange } from "../diagnostics";
 import { ProjectIndex } from "../project-index";
 
+function isIncludedScript(index: ProjectIndex, uri: string): boolean {
+    return index.getScriptFileRole(uri) === "included-script";
+}
+
+/**
+ * Find the names script code makes global: names an included script declares
+ * at its root, which the browser makes real globals, and names in global
+ * exports.
+ *
+ * @param index Project index.
+ * @param declarationKind Kind for root-level declarations in script code.
+ * @param globalExportKind Kind for `window`/`globalThis` writes.
+ * @returns The names.
+ */
+export function findScriptGlobals(
+    index: ProjectIndex,
+    declarationKind: number,
+    globalExportKind: number,
+): Set<string> {
+    return new Set(
+        [
+            ...index.getProjectReferences([declarationKind], (u) =>
+                isIncludedScript(index, u),
+            ),
+            ...index.getProjectReferences([globalExportKind]),
+        ].map((ref) => ref.contents),
+    );
+}
+
 /**
  * Generate warnings for a document's uses of script-local declarations: bare
  * names in passage code that only a root-level declaration in Story
@@ -54,18 +83,11 @@ export function generateScriptLocalDeclarationDiagnostics(
     );
     if (uses.length === 0) return [];
 
-    const isIncludedScript = (u: string) =>
-        index.getScriptFileRole(u) === "included-script";
-    const globals = new Set(
-        [
-            ...index.getProjectReferences([declarationKind], isIncludedScript),
-            ...index.getProjectReferences([globalExportKind]),
-        ].map((ref) => ref.contents),
-    );
+    const globals = findScriptGlobals(index, declarationKind, globalExportKind);
     const declarations = new Map<string, Location>();
     for (const ref of index.getProjectReferences(
         [declarationKind],
-        (u) => !isIncludedScript(u),
+        (u) => !isIncludedScript(index, u),
     )) {
         if (!declarations.has(ref.contents) && ref.locations.length > 0)
             declarations.set(ref.contents, ref.locations[0]);

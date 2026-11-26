@@ -563,6 +563,95 @@ describe("Script-local declarations (Chapbook)", () => {
         );
     });
 
+    describe("names script code makes global", () => {
+        // Codes the passage gets that this check cares about
+        async function codes(doc: TextDocument, index: Index) {
+            return (await generateDiagnostics(doc, index))
+                .map((d) => d.code)
+                .filter(
+                    (c) => c === code || c === "variable-never-set",
+                ) as string[];
+        }
+
+        it("should not report a name a story script file assigns to `window` as never set", async () => {
+            const { index, tw } = build(
+                ["function helper() {}\nwindow.helper = helper;\n"],
+                ":: Start\n{helper()}\n",
+            );
+
+            expect(await codes(tw, index)).to.eql([]);
+        });
+
+        for (const [where, scripts, passages] of [
+            [
+                "`globalThis.helper` in a story script file",
+                ["function helper() {}\nglobalThis.helper = helper;\n"],
+                "",
+            ],
+            [
+                "`window.helper` in a script passage",
+                [],
+                ":: Code [script]\nfunction helper() {}\nwindow.helper = helper;\n\n",
+            ],
+            [
+                "`window.helper` in an included script",
+                [{ js: "window.helper = 1;\n", role: "included-script" }],
+                "",
+            ],
+            [
+                "a root declaration in an included script",
+                [{ js: "function helper() {}\n", role: "included-script" }],
+                "",
+            ],
+        ] as [string, ScriptFile[] | string[], string][]) {
+            it(`should not report a name made global by ${where} as never set`, async () => {
+                const { index, tw } = build(
+                    scripts,
+                    `${passages}:: Start\n{helper()}\n`,
+                );
+
+                expect(await codes(tw, index)).to.eql([]);
+            });
+        }
+
+        it("should not report a property of a name made global as never set", async () => {
+            const { index, tw } = build(
+                ["window.helper = { a: 1 };\n"],
+                ":: Start\n{helper.a}\n",
+            );
+
+            expect(await codes(tw, index)).to.eql([]);
+        });
+
+        it("should still report a name a [JavaScript] block assigns to `window` as never set", async () => {
+            const { index, tw } = build(
+                [],
+                ":: Setup\n[JavaScript]\nwindow.helper = 1;\n\n:: Start\n{helper}\n",
+            );
+
+            expect(await codes(tw, index)).to.eql(["variable-never-set"]);
+        });
+
+        it("should still report a name that's never set", async () => {
+            const { index, tw } = build([], ":: Start\n{helper}\n");
+
+            expect(await codes(tw, index)).to.eql(["variable-never-set"]);
+        });
+
+        it("should still find references to and rename a name made global", () => {
+            const { index, tw } = build(
+                ["window.helper = 1;\n"],
+                ":: Start\n{helper}\n\n:: Other\n{helper}\n",
+            );
+            const at = tw.positionAt(tw.getText().indexOf("helper"));
+
+            expect(
+                getReferencesToSymbolAt(tw.uri, at, index, true)?.length,
+            ).to.equal(2);
+            expect(prepareRename(tw.uri, at, index)).to.not.be.undefined;
+        });
+    });
+
     describe("indexing", () => {
         it("should find no references from a `window` write", () => {
             const { index, scripts } = build(

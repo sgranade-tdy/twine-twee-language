@@ -5,7 +5,10 @@ import { DiagnosticCodes } from "@tt3/shared";
 import { referencesToDiagnostics } from "../../diagnostics";
 import { ProjectIndex } from "../../project-index";
 import { generateNeverSetDiagnostics } from "../assignments";
-import { generateScriptLocalDeclarationDiagnostics } from "../script-local-declarations";
+import {
+    findScriptGlobals,
+    generateScriptLocalDeclarationDiagnostics,
+} from "../script-local-declarations";
 import {
     findEndOfPartialInsert,
     findEndOfPartialModifier,
@@ -230,23 +233,29 @@ export function generateDiagnostics(
     // locally
     const scriptLocal = generateScriptLocalDiagnostics(document.uri, index);
     diagnostics.push(...scriptLocal);
-    const scriptLocalNames = new Set(
-        scriptLocal.map((d) => document.getText(d.range)),
-    );
-    // Where this document uses a script-local name or one of its properties
-    const scriptLocalStarts = new Set(
+    // Names that never-set skips, along with their properties: a script-local
+    // name already has a warning that says what's wrong, and a name script
+    // code makes global is set, just not as a story variable
+    const neverSetExemptNames = new Set([
+        ...scriptLocal.map((d) => document.getText(d.range)),
+        ...findScriptGlobals(
+            index,
+            OChapbookSymbolKind.RootDeclaration,
+            OChapbookSymbolKind.GlobalExport,
+        ),
+    ]);
+    const neverSetExemptStarts = new Set(
         [OChapbookSymbolKind.Variable, OChapbookSymbolKind.Property]
             .flatMap((kind) => index.getReferences(document.uri, kind) ?? [])
             .filter((ref) =>
-                scriptLocalNames.has(ref.contents.split(".", 1)[0]),
+                neverSetExemptNames.has(ref.contents.split(".", 1)[0]),
             )
             .flatMap((ref) => ref.locations)
             .map((loc) => document.offsetAt(loc.range.start)),
     );
 
     // Check for variables and properties that don't have a matching set
-    // statement in a vars section. A script-local name already has a warning
-    // that says what's wrong, which covers its properties too.
+    // statement in a vars section
     diagnostics.push(
         ...generateNeverSetDiagnostics(document.uri, index, {
             variableKind: OChapbookSymbolKind.Variable,
@@ -258,7 +267,7 @@ export function generateDiagnostics(
             message:
                 "This isn't set in any vars or JavaScript section; make sure it's spelled correctly",
         }).filter(
-            (d) => !scriptLocalStarts.has(document.offsetAt(d.range.start)),
+            (d) => !neverSetExemptStarts.has(document.offsetAt(d.range.start)),
         ),
     );
 
