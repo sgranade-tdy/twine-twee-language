@@ -106,6 +106,12 @@ something loads it at runtime, such as SugarCube's `importScripts()`. _Avoid_:
 dotted path that reaches it (`prefix` + name). A property whose path can't be
 spelled isn't a story property at all.
 
+**Setup property**: a member of SugarCube's `setup` object, carried with its full
+dotted path (`setup.items.sword`). Indexed like a story property, but it isn't
+story state: SugarCube never saves it, and script code rebuilds it on every
+page load. See ADR-0007. _Avoid_: "setup variable",
+which suggests it's a story variable.
+
 **Occurrence**: one appearance of a story variable or property at one location.
 Every occurrence is indexed; the same name occurring five times is five
 occurrences, because rename must rewrite all of them.
@@ -163,9 +169,9 @@ are not opaque, so `$x.foo` after `$x = 5` still warns. A branch that is the
 assigned path itself (`$inv = $inv || {}`) is ignored. _Avoid_: "untyped",
 "any", which imply a type system the parser doesn't have.
 
-**Shape source**: a story variable or property whose shape another path copies,
-by plain assignment (`_p = $player`), `clone()`, or object spread
-(`{...$base, a: 1}`). A path can have several shape sources; a property beneath
+**Shape source**: a story variable, story property or setup property whose
+shape another path copies, by plain assignment (`_p = $player`), `clone()`, or
+object spread (`{...$base, a: 1}`). A path can have several shape sources; a property beneath
 it counts as set if any source sets it, and the path is opaque if any source is.
 It only affects never-set warnings: it doesn't make the two paths the same
 symbol, so find-references and rename never follow it. _Avoid_: "alias", which

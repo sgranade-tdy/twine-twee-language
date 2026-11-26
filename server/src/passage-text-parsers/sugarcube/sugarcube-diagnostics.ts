@@ -142,6 +142,8 @@ export function generateDiagnostics(
             propertySetKind: OSugarCubeSymbolKind.PropertySet,
             builtInVariables: builtinVars,
             builtInProperties: builtInVarsAndProperties,
+            // Setup properties are indexed (ADR-0007)
+            indexedBuiltInVariables: ["setup"],
             message:
                 "This isn't set in any <<set>> macro, setter link, or JavaScript section; make sure you've spelled it correctly.",
         }),

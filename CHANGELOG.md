@@ -48,6 +48,7 @@ Three big changes:
 - Renaming or deleting files now properly updates all diagnostics.
 - SugarCube: Improved syntax highlighting of twee links.
 - Chapbook: Keys of an object literal in a vars section (`player: {hp: 3}`) now count as setting those properties, so they no longer raise never-set warnings and are found by find-references, rename and go to definition.
+- SugarCube: Properties of `setup` assigned in JavaScript (`setup.maxHp = 10` in Story JavaScript, a `.js` file or a `<<script>>` macro) no longer raise never-set warnings when passages read them, and find-references, rename and go to definition now reach them in JavaScript. A copy of a `setup` property (`<<set $x to setup.items.sword>>`) is now checked against what's set on the original, so a misspelled property on the copy is reported.
 - SugarCube: Fixed parsing of special variables in `<<script>>` macros.
 - SugarCube: Now includes variables and properties only assigned to in e.g. `<<set>>` macros in completions.
 - SugarCube: No longer incorrectly indexes apparent variables in non-data HTML attributes.
