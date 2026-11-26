@@ -50,8 +50,10 @@ const storyVariableNames: ReadonlySet<string> = new Set(["config"]);
  * never-reassigned alias of `engine.state`) yield story variables and
  * properties, and static member accesses off a `get` call continue its path
  * (`get('p').a` is `p.a`). A `set`/`setDefault` whose value could be an object of unknown
- * shape marks its path opaque. An unbound bare `config` is a story variable, and every other
- * unbound bare name yields a conditional reference, which is never an
+ * shape marks its path opaque. The keys of a literal `Object.assign` source
+ * are written to a target with such a path. An unbound bare `config` is a
+ * story variable, and every other unbound bare name yields a conditional
+ * reference, which is never an
  * assignment. Escaped spellings (`g\u006Fld`) yield nothing. Declarations
  * are never story variables.
  *
@@ -69,8 +71,13 @@ export function createChapbookScriptExtractor({
     return ({ ast, text, scopeManager, isGlobalName }) => {
         const variables: ScriptVariableOccurrence[] = [];
         const properties: ScriptPropertyOccurrence[] = [];
-        const { isUnbound, staticKeyName, memberName, aliasRoot } =
-            createScriptAnalysis(text, scopeManager);
+        const {
+            isUnbound,
+            staticKeyName,
+            memberName,
+            aliasRoot,
+            objectAssignCall,
+        } = createScriptAnalysis(text, scopeManager);
 
         // `engine.state`, or a never-reassigned alias of it
         const isEngineState = (node: acorn.Node): boolean => {
@@ -126,6 +133,27 @@ export function createChapbookScriptExtractor({
 
         acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
             const node = rawNode as acorn.AnyNode;
+            // A literal source's keys are written to a target with a story
+            // path (ADR-0007). A bare name has none, since it's only a
+            // conditional reference.
+            const assign =
+                node.type === "CallExpression"
+                    ? objectAssignCall(node)
+                    : undefined;
+            const assignPath = assign && statePathOf(assign.target);
+            if (assignPath) {
+                for (const source of assign.sources) {
+                    properties.push(
+                        ...objectLiteralProperties(
+                            source,
+                            assignPath,
+                            statePathOf,
+                            { assigned: true },
+                        ),
+                    );
+                }
+            }
+
             const call = engineStateCall(node);
             if (!call) return;
             const { method, key } = call;

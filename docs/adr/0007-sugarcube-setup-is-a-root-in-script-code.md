@@ -1,6 +1,6 @@
 # In SugarCube script code, `setup` is a root for setup properties
 
-Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008
+Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008; literal `Object.assign` rule widened 2026-11-26
 
 SugarCube authors put constants and helpers on `setup` in Story JavaScript and
 read them from passages (`<<set $hp to setup.maxHp>>`). ADR-0006 indexes
@@ -40,6 +40,17 @@ alias (`const s = setup`) is followed, as aliases of state roots are.
   because `setup` itself is never indexed and an escape isn't a definition.
 
 ## Consequences
+
+- The literal `Object.assign` rule isn't specific to `setup` (amended
+  2026-11-26). Each key of an object-literal source is a named write of
+  `<target>.<key>` wherever a static member write to that target would count:
+  setup properties and story variables, in script code and TwineScript, in
+  SugarCube and Chapbook. So `Object.assign($inv, { sword: 1 })`,
+  `Object.assign(State.variables.inv, { sword: 1 })` and
+  `Object.assign(engine.state.get('inv'), { sword: 1 })` all set `inv.sword`.
+  A target that a member write wouldn't index (a Chapbook bare name in script
+  code, which is only a conditional reference per ADR-0005) still sets
+  nothing, and non-literal sources still set nothing.
 
 - Bare JavaScript globals stay unindexed in TwineScript (ADR-0006). The same
   spike showed SugarCube resolves them as ordinary JS globals and never puts

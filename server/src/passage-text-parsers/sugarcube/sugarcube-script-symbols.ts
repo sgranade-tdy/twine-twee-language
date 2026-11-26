@@ -329,7 +329,7 @@ export function createSugarCubeScriptExtractor({
             variables: stateRooted.variables,
             properties: [
                 ...stateRooted.properties,
-                ...extractObjectRootProperties(ast, tracer, pathOf),
+                ...extractObjectRootAndAssignedProperties(ast, tracer, pathOf),
             ].sort((a, b) => a.at - b.at),
             diagnostics: findUnavailableApiCalls(ast, tracer, formatVersion),
         };
@@ -338,11 +338,12 @@ export function createSugarCubeScriptExtractor({
 
 /**
  * Extract setup properties (ADR-0007) and settings (ADR-0008) from SugarCube
- * script code.
+ * script code, along with the keys of literal `Object.assign` sources, which
+ * can also be written to a story variable.
  *
  * TwineScript doesn't need this: its default extractor already finds
- * `setup.*` and `settings.*`, and `Setting` calls that name settings don't
- * occur there.
+ * `setup.*`, `settings.*` and `Object.assign` writes, and `Setting` calls
+ * that name settings don't occur there.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
@@ -350,7 +351,7 @@ export function createSugarCubeScriptExtractor({
  * shape sources and recognize a self-reference.
  * @returns Property occurrences.
  */
-function extractObjectRootProperties(
+function extractObjectRootAndAssignedProperties(
     ast: acorn.Node,
     {
         objectRootPath,
@@ -433,8 +434,10 @@ function extractObjectRootProperties(
                     }
                     break;
                 }
+                // A literal source's keys are written to any target with a
+                // story, setup or settings path (ADR-0007)
                 const assign = objectAssignCall(node);
-                const path = assign && objectPathOf(assign.target);
+                const path = assign && pathOf(assign.target);
                 if (!assign || !path) break;
                 for (const source of assign.sources) {
                     properties.push(
@@ -486,6 +489,7 @@ export function createTwineScriptExtractor({
             tracer.objectPathOf(node) ??
             defaultPathOf(node);
         const sigiled = extractSymbols(ast, isGlobalName, isAssignmentContext, {
+            objectAssignCall: tracer.objectAssignCall,
             pathOf,
         });
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
