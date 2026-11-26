@@ -132,7 +132,10 @@ export interface MacroInfo {
 }
 
 /**
- * Utility function for macros who parse their arguments as a TwineScript expression.
+ * Utility function for macros who parse their arguments as TwineScript.
+ *
+ * SugarCube runs the arguments through a bare `eval`, so they're parsed as a
+ * program: `;`-separated statements are legal and every one of them runs.
  *
  * @param args Unparsed arguments.
  * @param argsIndex Index of the unparsed arguments in the larger document (zero-based).
@@ -143,7 +146,7 @@ export interface MacroInfo {
  * so write-shaped syntax counts as assignment.
  * @returns True to indicate that parsing is complete, or false to let parsing continue.
  */
-export function parseArgsAsTwineScriptExpression(
+export function parseArgsAsTwineScript(
     args: string | undefined,
     argsIndex: number,
     state: ParsingState,
@@ -157,7 +160,7 @@ export function parseArgsAsTwineScriptExpression(
                 argsIndex,
                 state.textDocument,
                 sugarcubeState,
-                options,
+                { ...options, isProgram: true },
             ),
             state,
             sugarcubeState,

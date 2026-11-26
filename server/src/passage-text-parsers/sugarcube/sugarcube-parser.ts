@@ -291,7 +291,7 @@ function parseAndRemoveTwineLinks(
     // Twine links in SugarCube can include TwineScript, which can have all
     // kinds of array reference shenanigans, so we can't do a simple regex
     // search. Instead, iterate over all possible link-opening sigils
-    for (const m of passageText.matchAll(/\[\[[^]/g)) {
+    for (const m of passageText.matchAll(/\[(?:[<>]?img)?\[[^]/gi)) {
         const markupData = parseSugarCubeTwineLink(
             passageText,
             m.index,
@@ -301,8 +301,8 @@ function parseAndRemoveTwineLinks(
         );
         if (
             markupData.error === undefined &&
-            markupData.isLink &&
-            markupData.link !== undefined
+            (markupData.isImage ||
+                (markupData.isLink && markupData.link !== undefined))
         ) {
             // Blank out the link so any variables in it aren't re-parsed
             passageText =
@@ -550,6 +550,7 @@ function parseMacroArgs(
                         receiverAt,
                         state.textDocument,
                         sugarcubeState,
+                        { isProgram: true },
                     );
                     createVariableAndPropertyReferences(
                         tokens,
@@ -609,6 +610,8 @@ function parseMacroArgs(
                         sc2Token.at + 1,
                         state.textDocument,
                         sugarcubeState,
+                        // SugarCube runs back-ticked code through a bare `eval`
+                        { isProgram: true },
                     ),
                     state,
                     sugarcubeState,
@@ -706,6 +709,8 @@ function parseMacroArgs(
                     arg.at + 1,
                     state.textDocument,
                     sugarcubeState,
+                    // SugarCube runs back-ticked code through a bare `eval`
+                    { isProgram: true },
                 ),
                 state,
                 sugarcubeState,
@@ -838,6 +843,7 @@ function parseScriptMacro(
                 contentsIndex,
                 state.textDocument,
                 sugarcubeState,
+                { isProgram: true },
             ),
             state,
             sugarcubeState,
@@ -1303,12 +1309,14 @@ function parseHtmlAttributesAndDirectives(
             } else {
                 const isDataSetter = attrName.endsWith("data-setter");
 
+                // SugarCube runs these through a bare `eval`, so they're programs
                 createVariableAndPropertyReferences(
                     tokenizeTwineScriptExpression(
                         attrContents,
                         textIndex + attrContentsIndex,
                         state.textDocument,
                         sugarcubeState,
+                        { isProgram: true },
                     ),
                     state,
                     sugarcubeState,

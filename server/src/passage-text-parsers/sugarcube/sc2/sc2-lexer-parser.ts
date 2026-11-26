@@ -58,6 +58,37 @@ export function parseSugarCubePassageRefOrTwinescriptExpr(
 }
 
 /**
+ * Parse a link's setter, if any.
+ *
+ * SugarCube runs the setter through a bare `eval`, so it's parsed as a program.
+ *
+ * @param markupData Markup data about the link.
+ * @param textIndex Index of the text the markup data's positions are relative to (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ */
+function parseLinkSetter(
+    markupData: LinkMarkupData,
+    textIndex: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): void {
+    if (!markupData.setter?.text) return;
+    createVariableAndPropertyReferences(
+        tokenizeTwineScriptExpression(
+            markupData.setter.text,
+            markupData.setter.at + textIndex,
+            state.textDocument,
+            sugarcubeState,
+            // Link setters define variables on assignment
+            { isSetterContext: true, isProgram: true },
+        ),
+        state,
+        sugarcubeState,
+    );
+}
+
+/**
  * Parse an SC2 Twine link.
  *
  * @param text Text to parse.
@@ -121,19 +152,7 @@ export function parseSugarCubeTwineLink(
                 sugarcubeState,
             );
         }
-        if (markupData.setter !== undefined && markupData.setter.text) {
-            createVariableAndPropertyReferences(
-                tokenizeTwineScriptExpression(
-                    markupData.setter.text,
-                    markupData.setter.at + textIndex,
-                    state.textDocument,
-                    sugarcubeState,
-                    { isSetterContext: true }, // Link setters define variables on assignment
-                ),
-                state,
-                sugarcubeState,
-            );
-        }
+        parseLinkSetter(markupData, textIndex, state, sugarcubeState);
         if (markupData.innerMeta !== undefined) {
             capturePreSemanticTokenFor(
                 markupData.innerMeta.text,
@@ -143,6 +162,33 @@ export function parseSugarCubeTwineLink(
                 sugarcubeState,
             );
         }
+    } else if (error === undefined && markupData.isImage) {
+        // SugarCube evaluates an image source as TwineScript if it can
+        if (
+            markupData.source !== undefined &&
+            isTwineScriptExpression(markupData.source.text)
+        ) {
+            createVariableAndPropertyReferences(
+                tokenizeTwineScriptExpression(
+                    markupData.source.text,
+                    markupData.source.at + textIndex,
+                    state.textDocument,
+                    sugarcubeState,
+                ),
+                state,
+                sugarcubeState,
+            );
+        }
+        // An image's link and setter work like a regular link's
+        if (markupData.link !== undefined) {
+            parseSugarCubePassageRefOrTwinescriptExpr(
+                markupData.link.text,
+                markupData.link.at + textIndex,
+                state,
+                sugarcubeState,
+            );
+        }
+        parseLinkSetter(markupData, textIndex, state, sugarcubeState);
     } else if (error !== undefined) {
         logDiagnosticFor(
             DiagnosticCodes.SugarCubeIncorrectTwineLink,
