@@ -10,17 +10,17 @@
 
 **Blocked by:** 01 (Report too-new SugarCube API-object methods)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `triggerEvent("x")` at 2.36.1, `recall("k")` at 2.28.0 and `hasVisited("p")` at 2.6.0 in Story JavaScript are each reported as `SugarCubeApiNotAvailable` Errors with the range on the function name.
-- [ ] None is reported at exactly its introduced version.
-- [ ] `function recall() {}` followed by `recall("k")` isn't reported.
-- [ ] `recall?.("k")` at 2.28.0 is reported, with the range on `recall`.
-- [ ] `typeof triggerEvent` and `window.recall("k")` aren't reported.
-- [ ] `<<if hasVisited("p")>>` at 2.6.0 is reported, with the range on `hasVisited` in the passage text.
-- [ ] `temporary().x` at 2.18.0 is reported, and still indexes `_x` as it does today.
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] `npm test` is green.
+- [x] `triggerEvent("x")` at 2.36.1, `recall("k")` at 2.28.0 and `hasVisited("p")` at 2.6.0 in Story JavaScript are each reported as `SugarCubeApiNotAvailable` Errors with the range on the function name.
+- [x] None is reported at exactly its introduced version.
+- [x] `function recall() {}` followed by `recall("k")` isn't reported.
+- [x] `recall?.("k")` at 2.28.0 is reported, with the range on `recall`.
+- [x] `typeof triggerEvent` and `window.recall("k")` aren't reported.
+- [x] `<<if hasVisited("p")>>` at 2.6.0 is reported, with the range on `hasVisited` in the passage text.
+- [x] `temporary().x` at 2.18.0 is reported, and still indexes `_x` as it does today.
+- [x] Nothing is reported without a usable `format-version`.
+- [x] `npm test` is green.
 
 ## Comments
 
