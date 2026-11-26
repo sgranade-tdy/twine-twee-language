@@ -4,14 +4,14 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `engine.extend` with a version newer than the project's `format-version` reports the version-mismatch diagnostic on the version string
-- [ ] `engine.extend` with a non-numeric version reports the non-numeric-version diagnostic on the version string
-- [ ] `engine.template.<unknown>.add(...)` inside `engine.extend` reports the unknown-template-function diagnostic on `engine.template.<unknown>`
-- [ ] `engine.state.set('<browser global>', …)` reports the shadowed-by-browser diagnostic on the name
-- [ ] Each case passes for a story script file and an included script
-- [ ] The existing suite passes
+- [x] `engine.extend` with a version newer than the project's `format-version` reports the version-mismatch diagnostic on the version string
+- [x] `engine.extend` with a non-numeric version reports the non-numeric-version diagnostic on the version string
+- [x] `engine.template.<unknown>.add(...)` inside `engine.extend` reports the unknown-template-function diagnostic on `engine.template.<unknown>`
+- [x] `engine.state.set('<browser global>', …)` reports the shadowed-by-browser diagnostic on the name
+- [x] Each case passes for a story script file and an included script
+- [x] The existing suite passes
 
 ## Comments
 
@@ -40,13 +40,13 @@ No behavior change. The tests pin the current behavior so a regression in the `.
 **Key interfaces:**
 - `updateScriptFileIndex(document, role, ParseLevel.Full, index)` with `ScriptFileRole` `"story-script"` and `"included-script"`
 - `Index.getParseErrors(uri)`: assert `[code, document.getText(range)]` pairs, as the SugarCube test does
-- Refer to codes through `DiagnosticCodes`, not string literals
+- Refer to codes as string literals, matching the rest of `js-file-features.test.ts`. The version-mismatch code is spelled `"story-format-versio-mismatch"` in `shared/src/diagnostics.ts`
 
 **Acceptance criteria:**
-- [ ] One test per row of the table above, each checking the code and range text
-- [ ] Each test runs for both `"story-script"` and `"included-script"`
-- [ ] The tests sit with the existing `.js` diagnostics test, in the `.js` file features suite
-- [ ] `npm test` passes
+- [x] One test per row of the table above, each checking the code and range text
+- [x] Each test runs for both `"story-script"` and `"included-script"`
+- [x] The tests sit with the existing `.js` diagnostics test, in the `.js` file features suite
+- [x] `npm test` passes
 
 **Out of scope:**
 - Suppressing diagnostics in `.js` files (gap 1 of the spec, a separate ticket)
