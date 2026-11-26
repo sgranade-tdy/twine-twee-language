@@ -29,7 +29,8 @@ import {
     isIdentifierName,
     StaticName,
 } from "../../script-analysis";
-import { isVersionBefore } from "../../utilities";
+import { isVersionAtLeast, isVersionBefore } from "../../utilities";
+import { deprecatedApis } from "./sugarcube-deprecations";
 
 type Sigil = "$" | "_";
 
@@ -360,16 +361,14 @@ function createRootTracer(
     const isStateObject = (node: acorn.Node): boolean =>
         isSugarCubeGlobal(node, "State");
 
-    const isSugarCubeObject = (node: acorn.Node): boolean => {
+    // A browser global: `name` or `window.name`, with the root unbound
+    const isWindowGlobal = (node: acorn.Node, name: string): boolean => {
         if (node.type === "Identifier") {
-            return (
-                (node as acorn.Identifier).name === "SugarCube" &&
-                isUnbound(node)
-            );
+            return (node as acorn.Identifier).name === name && isUnbound(node);
         }
         if (node.type !== "MemberExpression") return false;
         const member = node as acorn.MemberExpression;
-        if (memberName(member)?.name !== "SugarCube") return false;
+        if (memberName(member)?.name !== name) return false;
         const object = member.object;
         return (
             object.type === "Identifier" &&
@@ -377,6 +376,9 @@ function createRootTracer(
             isUnbound(object)
         );
     };
+
+    const isSugarCubeObject = (node: acorn.Node): boolean =>
+        isWindowGlobal(node, "SugarCube");
 
     // Sigil of the state root an expression is, if it is one
     const rootSigil = (node: acorn.Node): Sigil | undefined => {
@@ -535,6 +537,7 @@ function createRootTracer(
         isUnbound,
         isSugarCubeGlobal,
         isSugarCubeObject,
+        isWindowGlobal,
         sugarCubeApiChain,
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
@@ -651,6 +654,66 @@ function findUnavailableApiCalls(
 }
 
 /**
+ * Find calls to deprecated SugarCube API methods, such as
+ * `Save.slots.save(…)` from 2.37.0 on.
+ *
+ * A method's callee must be a static member path rooted at a SugarCube
+ * global (`Save`, `SugarCube.Save` or `window.SugarCube.Save`), or, for
+ * `JSON.reviveWrapper`, at `JSON` or `window.JSON`. Optional calls are
+ * reported, since a deprecated method exists and `?.` doesn't stop it from
+ * running. Bare member reads aren't.
+ *
+ * @param ast Parsed code.
+ * @param tracer Root helpers for the code.
+ * @param formatVersion The project's SugarCube version. If it's missing or
+ * doesn't parse, nothing is reported.
+ * @returns Diagnostics for the calls, located on the method names.
+ */
+function findDeprecatedApiCalls(
+    ast: acorn.Node,
+    { sugarCubeApiChain, memberName, isWindowGlobal }: RootTracer,
+    formatVersion: string | undefined,
+): ScriptDiagnosticOccurrence[] {
+    const diagnostics: ScriptDiagnosticOccurrence[] = [];
+    if (formatVersion === undefined) return diagnostics;
+
+    // The API path a method callee names, if it has one
+    const methodPath = (
+        callee: acorn.MemberExpression,
+        name: StaticName,
+    ): string | undefined => {
+        if (isWindowGlobal(callee.object, "JSON")) return `JSON.${name.name}`;
+        return sugarCubeApiChain(callee)?.names.join(".");
+    };
+
+    acornWalk.full(ast, (rawNode) => {
+        const node = rawNode as acorn.AnyNode;
+        if (node.type !== "CallExpression") return;
+        const callee = node.callee;
+        if (callee.type !== "MemberExpression") return;
+        const name = memberName(callee);
+        const path = name && methodPath(callee, name);
+        const deprecated = path && deprecatedApis.get(path);
+        if (
+            !deprecated ||
+            deprecated.kind !== "method" ||
+            !isVersionAtLeast(formatVersion, deprecated.since)
+        )
+            return;
+        const replacement = deprecated.replacement
+            ? `; use ${deprecated.replacement} instead`
+            : "";
+        diagnostics.push({
+            code: DiagnosticCodes.SugarCubeDeprecatedApi,
+            message: `\`${path}\` is deprecated as of SugarCube version ${deprecated.since}${replacement}`,
+            text: name.name,
+            at: name.start,
+        });
+    });
+    return diagnostics;
+}
+
+/**
  * Find uses of story-format built-ins that aren't SugarCube exports through
  * the `SugarCube` object, such as `SugarCube.Template.add(…)` or
  * `SugarCube.recall(…)`. `SugarCube.<name>` is `undefined` for these in every
@@ -711,8 +774,8 @@ function findNonExportedAccesses(
 
 /**
  * Find the diagnostics SugarCube script code raises: API calls the format
- * version doesn't have, and built-ins used through `SugarCube` that it
- * doesn't export.
+ * version doesn't have, calls to deprecated API methods, and built-ins used
+ * through `SugarCube` that it doesn't export.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
@@ -726,6 +789,7 @@ function findScriptDiagnostics(
 ): ScriptDiagnosticOccurrence[] {
     return [
         ...findUnavailableApiCalls(ast, tracer, formatVersion),
+        ...findDeprecatedApiCalls(ast, tracer, formatVersion),
         ...findNonExportedAccesses(ast, tracer),
     ].sort((a, b) => a.at - b.at);
 }

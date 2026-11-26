@@ -10,17 +10,17 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] At `format-version` 2.37.0, `Save.slots.save(1)` in Story JavaScript gives one `deprecated-api` Warning, tagged `Deprecated`, whose range covers `save` and whose message is `` `Save.slots.save` is deprecated as of SugarCube version 2.37.0; use `Save.browser.slot.save` instead ``.
-- [ ] At 2.36.1, `Save.slots.save(1)` gives nothing.
-- [ ] `UI.jumpto()` at 2.37.0 gives `` `UI.jumpto` is deprecated as of SugarCube version 2.37.0 ``, with no replacement clause.
-- [ ] `Save.slots.save?.(1)` is reported. `if (Save.slots.save) {}` and `typeof UI.jumpto` aren't.
-- [ ] `SugarCube.Save.slots.save(1)`, `window.SugarCube.Story.lookup("tags", "x")` and `Save["slots"].save(1)` are reported. `const Save = {…}; Save.slots.save()` isn't.
-- [ ] `JSON.reviveWrapper("c")` and `window.JSON.reviveWrapper("c")` at 2.37.0 are reported. `const JSON = {…}; JSON.reviveWrapper("c")` isn't.
-- [ ] `<<run Save.slots.save(0)>>` at 2.37.0 is reported, with the range on `save` in the passage text, including when desugaring shifts positions.
-- [ ] A `.js` story script file with `UIBar.update()` at 2.37.0 gets `deprecated-api`.
-- [ ] Property, `Config` and task-object rows aren't reported yet (`Story.title`, `Config.saves.slots = 4`, `prerender.x = f` give nothing).
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] `deprecated-api` can be disabled with a `tt3-disable` tag and in `tt3.config.json`.
-- [ ] Existing introduced-in and indexing tests pass unchanged, and `npm test` is green.
+- [x] At `format-version` 2.37.0, `Save.slots.save(1)` in Story JavaScript gives one `deprecated-api` Warning, tagged `Deprecated`, whose range covers `save` and whose message is `` `Save.slots.save` is deprecated as of SugarCube version 2.37.0; use `Save.browser.slot.save` instead ``.
+- [x] At 2.36.1, `Save.slots.save(1)` gives nothing.
+- [x] `UI.jumpto()` at 2.37.0 gives `` `UI.jumpto` is deprecated as of SugarCube version 2.37.0 ``, with no replacement clause.
+- [x] `Save.slots.save?.(1)` is reported. `if (Save.slots.save) {}` and `typeof UI.jumpto` aren't.
+- [x] `SugarCube.Save.slots.save(1)`, `window.SugarCube.Story.lookup("tags", "x")` and `Save["slots"].save(1)` are reported. `const Save = {…}; Save.slots.save()` isn't.
+- [x] `JSON.reviveWrapper("c")` and `window.JSON.reviveWrapper("c")` at 2.37.0 are reported. `const JSON = {…}; JSON.reviveWrapper("c")` isn't.
+- [x] `<<run Save.slots.save(0)>>` at 2.37.0 is reported, with the range on `save` in the passage text, including when desugaring shifts positions.
+- [x] A `.js` story script file with `UIBar.update()` at 2.37.0 gets `deprecated-api`.
+- [x] Property, `Config` and task-object rows aren't reported yet (`Story.title`, `Config.saves.slots = 4`, `prerender.x = f` give nothing).
+- [x] Nothing is reported without a usable `format-version`.
+- [x] `deprecated-api` can be disabled with a `tt3-disable` tag and in `tt3.config.json`.
+- [x] Existing introduced-in and indexing tests pass unchanged, and `npm test` is green.

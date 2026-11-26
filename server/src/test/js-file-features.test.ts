@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import "mocha";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import { WorkspaceEdit } from "vscode-languageserver";
+import { DiagnosticTag, WorkspaceEdit } from "vscode-languageserver";
 
 import { updateProjectIndex, updateScriptFileIndex } from "../indexer";
 import { ParseLevel } from "../parser-types";
@@ -984,6 +984,20 @@ describe("Working from .js files", () => {
                     .getParseErrors(script.uri)
                     .map((d) => [d.code, script.getText(d.range)]),
             ).to.eql([["api-not-available", "addValue"]]);
+        });
+
+        it("should report a deprecated method call in a .js file", () => {
+            const { index, script } = build("UIBar.update();\n", "", {
+                formatVersion: "2.37.0",
+            });
+
+            expect(
+                index
+                    .getParseErrors(script.uri)
+                    .map((d) => [d.code, script.getText(d.range), d.tags]),
+            ).to.eql([
+                ["deprecated-api", "update", [DiagnosticTag.Deprecated]],
+            ]);
         });
 
         it("should report a built-in used through SugarCube that isn't exported in a .js file", () => {

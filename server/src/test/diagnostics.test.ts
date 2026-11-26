@@ -1,7 +1,13 @@
 import "mocha";
 import { expect } from "chai";
 
-import { Range, Location } from "vscode-languageserver";
+import {
+    DiagnosticSeverity,
+    DiagnosticTag,
+    Location,
+    Range,
+} from "vscode-languageserver";
+import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { Label } from "../types";
 
@@ -61,6 +67,31 @@ describe("Diagnostics", () => {
             expect(badCodes).to.eql([]);
         });
 
+        it("should accept deprecated-api as a code to disable", () => {
+            const tags: Label[] = [
+                {
+                    contents: "tt3-disable",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(1, 1, 1, 11),
+                    ),
+                },
+                {
+                    contents: "deprecated-api",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(1, 13, 1, 27),
+                    ),
+                },
+            ];
+
+            const [disabledCodes, badCodes] =
+                uut.disabledDiagnosticsFromPassageTagLabels(tags);
+
+            expect(disabledCodes).to.eql(new Set(["deprecated-api"]));
+            expect(badCodes).to.eql([]);
+        });
+
         it("should return unrecognized diagnostics from tag labels", () => {
             const tags: Label[] = [
                 {
@@ -94,6 +125,25 @@ describe("Diagnostics", () => {
                     ),
                 },
             ]);
+        });
+    });
+
+    describe("Creating", () => {
+        it("should make deprecated-api a Warning tagged deprecated", () => {
+            const doc = TextDocument.create("fake-uri", "", 0, "UI.jumpto()");
+
+            const result = uut.createDiagnostic("deprecated-api", 3, 9, doc);
+
+            expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+            expect(result.tags).to.eql([DiagnosticTag.Deprecated]);
+        });
+
+        it("should leave tags off diagnostics whose code has none", () => {
+            const doc = TextDocument.create("fake-uri", "", 0, "UI.jumpto()");
+
+            const result = uut.createDiagnostic("api-not-available", 3, 9, doc);
+
+            expect(result).not.to.have.property("tags");
         });
     });
 });
