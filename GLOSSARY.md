@@ -220,6 +220,15 @@ already names a binding to a state root.
 severity and tags (such as `Deprecated`) in `DiagnosticMetadata` (`server/src/diagnostics.ts`). User-facing and
 individually disableable — which is why codes stay coarse.
 
+**Fix**: an edit a diagnostic carries in its `data` field (`DiagnosticData`),
+offered as a "Replace with" quick fix. Built as an `OffsetFix` and turned into
+a `TextEdit` when the diagnostic is created.
+
+**Drop-in replacement**: a SugarCube API path that can replace a deprecated
+one without changing behavior (`Save.browser.slot.save` for
+`Save.slots.save`). Only deprecations with one get a fix; for a `Config`
+setting, only an assignment does.
+
 ## Workspace files
 
 **Resolved file sets**: the three URI lists the client resolves from the

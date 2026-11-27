@@ -15,14 +15,20 @@ Code actions are built from the diagnostics the client sends back, so the diagno
 
 **Blocked by:** 01 (Report deprecated SugarCube method calls), 02 (Report deprecated property reads and task-object references), 03 (Report deprecated `Config` settings)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Save.slots.save(1)` at 2.37.0 offers "Replace with `Save.browser.slot.save`", which produces `Save.browser.slot.save(1)`.
-- [ ] `Story.title`, `UIBar.update()`, `Save.slots.length` and `Config.saves.slots = 4` get fixes producing `Story.name`, `UI.update()`, `Save.browser.slot.size` and `Config.saves.maxSlotSaves = 4`.
-- [ ] `SugarCube.Save.slots.save(1)` becomes `SugarCube.Save.browser.slot.save(1)`. `Save.slots.save?.(1)` becomes `Save.browser.slot.save?.(1)`.
-- [ ] `window.JSON.reviveWrapper("c", d)` becomes `Serial.createReviver("c", d)`.
-- [ ] `Story.lookup(…)`, `Save.slots.load(0)`, `Save.autosave.has()`, `const n = Config.saves.slots;`, `Save["slots"].save(1)` and `Save?.slots.save(1)` get no fix.
-- [ ] `<<run Save.slots.save(0)>>` gets a fix whose edit lands on the right passage text, including when desugaring shifts positions.
-- [ ] A `.js` story script file gets the fix.
-- [ ] The existing "disable" code actions are still offered alongside the fix.
-- [ ] `npm test` is green.
+- [x] `Save.slots.save(1)` at 2.37.0 offers "Replace with `Save.browser.slot.save`", which produces `Save.browser.slot.save(1)`.
+- [x] `Story.title`, `UIBar.update()`, `Save.slots.length` and `Config.saves.slots = 4` get fixes producing `Story.name`, `UI.update()`, `Save.browser.slot.size` and `Config.saves.maxSlotSaves = 4`.
+- [x] `SugarCube.Save.slots.save(1)` becomes `SugarCube.Save.browser.slot.save(1)`. `Save.slots.save?.(1)` becomes `Save.browser.slot.save?.(1)`.
+- [x] `window.JSON.reviveWrapper("c", d)` becomes `Serial.createReviver("c", d)`.
+- [x] `Story.lookup(…)`, `Save.slots.load(0)`, `Save.autosave.has()`, `const n = Config.saves.slots;`, `Save["slots"].save(1)` and `Save?.slots.save(1)` get no fix.
+- [x] `<<run Save.slots.save(0)>>` gets a fix whose edit lands on the right passage text, including when desugaring shifts positions.
+- [x] A `.js` story script file gets the fix.
+- [x] The existing "disable" code actions are still offered alongside the fix.
+- [x] `npm test` is green.
+
+## Comments
+
+The fix travels as `data.fix` (an LSP `TextEdit`) on the published diagnostic, and `getCodeActionsAt` turns any Twine diagnostic carrying one into a "Replace with `<newText>`" action. Fix actions are offered outside passages too, so `.js` story script files get them; the "disable" actions are still passage-only.
+
+`delete Config.saves.slots` gets no fix, since a `Config` row is drop-in only for an assignment. `Config.saves.slots ??= 4` reads first, so it gets none either. `SugarCube?.Save.slots.save(1)` keeps its fix: the `?.` sits in the prefix that stays as written. `window?.JSON.reviveWrapper(…)` and `window["JSON"].reviveWrapper(…)` get none, since the whole `window.JSON.reviveWrapper` path is replaced.
