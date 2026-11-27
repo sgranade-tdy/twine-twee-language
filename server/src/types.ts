@@ -11,6 +11,17 @@ export interface Label {
 }
 
 /**
+ * A fix for a diagnostic, located by offsets: replace the text from `start`
+ * to `end` with `newText`. Whether the offsets are into a document or into
+ * tokenized text depends on who holds it.
+ */
+export interface OffsetFix {
+    start: number;
+    end: number;
+    newText: string;
+}
+
+/**
  * Twine diagnostic.
  */
 export interface TwineDiagnostic extends Diagnostic {

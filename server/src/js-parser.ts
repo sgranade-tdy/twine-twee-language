@@ -34,7 +34,7 @@ import {
     StaticName,
 } from "./script-analysis";
 import { ETokenType, TokenModifier, TokenType } from "./semantic-tokens";
-import { Label } from "./types";
+import { Label, OffsetFix } from "./types";
 
 /**
  * Conversion from Javascript typeof string to semantic token type.
@@ -189,6 +189,11 @@ export interface ScriptDiagnosticOccurrence {
     text: string;
     /** Offset of the range's start in the tokenized text. */
     at: number;
+    /**
+     * A quick fix that replaces the tokenized text from `start` to `end`
+     * with `newText`, if the diagnostic has one.
+     */
+    fix?: OffsetFix;
 }
 
 /**
@@ -221,6 +226,11 @@ export interface TokenizedJSDiagnostic {
     start: number;
     /** Offset of the range's end in the document. */
     end: number;
+    /**
+     * A quick fix that replaces the document text from `start` to `end`
+     * with `newText`, if the diagnostic has one.
+     */
+    fix?: OffsetFix;
 }
 
 /**
@@ -2135,6 +2145,15 @@ export function tokenizeJavaScript(
                 message: d.message,
                 start: offset + d.at,
                 end: offset + d.at + d.text.length,
+                ...(d.fix
+                    ? {
+                          fix: {
+                              start: offset + d.fix.start,
+                              end: offset + d.fix.end,
+                              newText: d.fix.newText,
+                          },
+                      }
+                    : {}),
             }));
         }
     }

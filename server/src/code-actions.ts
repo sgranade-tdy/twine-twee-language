@@ -7,6 +7,7 @@ import {
 } from "vscode-languageserver";
 
 import { DisableDiagnosticTag, isTwineDiagnostic } from "@tt3/shared";
+import { diagnosticFix } from "./diagnostics";
 import { Passage, ProjectIndex } from "./project-index";
 import { Label } from "./types";
 
@@ -87,10 +88,37 @@ function generateCodeActions(
 }
 
 /**
+ * Generate actions that apply the fixes diagnostics carry, such as replacing
+ * a deprecated API with its drop-in replacement.
+ * @param uri Document URI.
+ * @param diagnostics Diagnostics.
+ * @returns Code actions.
+ */
+function generateFixActions(
+    uri: string,
+    diagnostics: Diagnostic[],
+): CodeAction[] {
+    const actions: CodeAction[] = [];
+    for (const d of diagnostics.filter(isTwineDiagnostic)) {
+        const fix = diagnosticFix(d);
+        if (fix === undefined) continue;
+        const action = CodeAction.create(
+            `Replace with \`${fix.newText}\``,
+            { changes: { [uri]: [fix] } },
+            CodeActionKind.QuickFix,
+        );
+        action.diagnostics = [d];
+        actions.push(action);
+    }
+    return actions;
+}
+
+/**
  * Generate code actions for diagnostics at a position in a document.
  *
- * Only positions inside a passage get actions. A story script file or
- * included script holds no passages, so its diagnostics get none.
+ * Diagnostics that carry a fix get an action that applies it anywhere.
+ * Actions that disable a diagnostic for a passage are offered only inside a
+ * passage: a story script file or included script holds no passages.
  * @param uri Document URI.
  * @param position Position the actions were requested at.
  * @param diagnostics Diagnostics at that position.
@@ -103,9 +131,10 @@ export function getCodeActionsAt(
     diagnostics: Diagnostic[],
     projectIndex: ProjectIndex,
 ): CodeAction[] {
+    const actions = generateFixActions(uri, diagnostics);
     const passage = projectIndex.getPassageAt(uri, position);
-    if (passage === undefined) {
-        return [];
+    if (passage !== undefined) {
+        actions.push(...generateCodeActions(uri, passage, diagnostics));
     }
-    return generateCodeActions(uri, passage, diagnostics);
+    return actions;
 }

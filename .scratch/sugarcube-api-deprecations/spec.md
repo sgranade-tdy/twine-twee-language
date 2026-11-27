@@ -1,6 +1,6 @@
 # Warn on deprecated SugarCube script APIs
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** enhancement
 
 Split out of `.scratch/sugarcube-api-version-diagnostics/spec.md` (2026-11-26), which reports SugarCube APIs that are newer than the project's `format-version` but leaves deprecated and removed APIs alone.
