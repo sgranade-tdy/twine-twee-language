@@ -54,7 +54,7 @@ What counts as a use, by kind:
 | Kind | Reported | Not reported |
 | --- | --- | --- |
 | Method | A call, plain or optional (`Save.slots.save(1)`, `Save.slots.save?.(1)`) | A bare read (`if (Save.slots.save)`, `typeof UI.jumpto`) |
-| Property | Any read (`Story.title`, `if (Story.title)`) | |
+| Property | Any reference, read or write (`Story.title`, `if (Story.title)`, `Story.title = "x"`) | |
 | `Config` setting | An assignment (`Config.saves.slots = 4`): `deprecated-api`. A read, including a compound assignment (`+=`): `deprecated-api-removed` if the entry throws on read, otherwise `deprecated-api` | |
 | Task object | Any reference to the bare name (`prerender["x"] = f`, `delete prerender.x`) | `SugarCube.prerender`, `window.prerender` (not exports, and not on `window`) |
 
