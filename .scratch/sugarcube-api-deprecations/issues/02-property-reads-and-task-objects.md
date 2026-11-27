@@ -22,4 +22,4 @@
 
 Ticket 01's "should not report property, Config or task-object rows yet" test asserted the behavior this ticket changes, so it now covers only `Config` rows (ticket 03). Its other tests are unchanged.
 
-A write to a deprecated property (`Story.title = "x"`) is also reported: the detector reports any reference to a property path, not only reads. The spec's use table says "Any read"; its Property row should say "Any reference" if that's the intended behavior.
+A write to a deprecated property (`Story.title = "x"`) is also reported: the detector reports any reference to a property path, not only reads. The spec's Property row now says "Any reference, read or write" (decided 2026-11-26).
