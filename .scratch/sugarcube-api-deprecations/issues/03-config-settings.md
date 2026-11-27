@@ -12,15 +12,21 @@
 
 **Blocked by:** 01 (Report deprecated SugarCube method calls)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `Config.saves.slots = 4` at 2.37.0 gives one `deprecated-api` Warning on `slots`, tagged `Deprecated`, naming `Config.saves.maxSlotSaves`.
-- [ ] `const n = Config.saves.slots;` and `Config.saves.slots += 1` at 2.37.0 each give one `deprecated-api-removed` Error on `slots` with the message above.
-- [ ] `const a = Config.saves.autoload;` at 2.37.0 gives a `deprecated-api` Warning, not an Error.
-- [ ] `Config.saves.onLoad = f` at 2.36.0 gives `deprecated-api`. At 2.35.0 it gives nothing.
-- [ ] `SugarCube.Config.saves.slots = 4` is reported. `const Config = {…}; Config.saves.slots = 4` isn't.
-- [ ] `<<set Config.saves.slots to 4>>` (or `<<run Config.saves.slots = 4>>`) at 2.37.0 is reported in the passage text.
-- [ ] A `.js` story script file with `Config.saves.slots = 4` at 2.37.0 gets `deprecated-api`.
-- [ ] Nothing is reported without a usable `format-version`.
-- [ ] `deprecated-api-removed` can be disabled with a `tt3-disable` tag and in `tt3.config.json`, independently of `deprecated-api`.
-- [ ] Ticket 01's tests pass unchanged, and `npm test` is green.
+- [x] `Config.saves.slots = 4` at 2.37.0 gives one `deprecated-api` Warning on `slots`, tagged `Deprecated`, naming `Config.saves.maxSlotSaves`.
+- [x] `const n = Config.saves.slots;` and `Config.saves.slots += 1` at 2.37.0 each give one `deprecated-api-removed` Error on `slots` with the message above.
+- [x] `const a = Config.saves.autoload;` at 2.37.0 gives a `deprecated-api` Warning, not an Error.
+- [x] `Config.saves.onLoad = f` at 2.36.0 gives `deprecated-api`. At 2.35.0 it gives nothing.
+- [x] `SugarCube.Config.saves.slots = 4` is reported. `const Config = {…}; Config.saves.slots = 4` isn't.
+- [x] `<<set Config.saves.slots to 4>>` (or `<<run Config.saves.slots = 4>>`) at 2.37.0 is reported in the passage text.
+- [x] A `.js` story script file with `Config.saves.slots = 4` at 2.37.0 gets `deprecated-api`.
+- [x] Nothing is reported without a usable `format-version`.
+- [x] `deprecated-api-removed` can be disabled with a `tt3-disable` tag and in `tt3.config.json`, independently of `deprecated-api`.
+- [x] Ticket 01's tests pass unchanged (except its "not reported yet" test, removed; see Comments), and `npm test` is green.
+
+## Comments
+
+Ticket 01's "should not report Config rows yet" test asserted the behavior this ticket changes, so it's removed. Its other tests are unchanged.
+
+`delete Config.saves.slots` is a `deprecated-api` Warning, not a `deprecated-api-removed` Error: `delete` doesn't call the setting's getter, so it doesn't throw. Logical assignments (`||=`, `??=`) and updates (`++`) read first, so they're Errors for a throwing row, like `+=`. Destructuring and `for…of`/`for…in` targets are assignments.

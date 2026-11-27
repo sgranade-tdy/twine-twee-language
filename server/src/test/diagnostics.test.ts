@@ -92,6 +92,31 @@ describe("Diagnostics", () => {
             expect(badCodes).to.eql([]);
         });
 
+        it("should accept deprecated-api-removed as a code to disable, apart from deprecated-api", () => {
+            const tags: Label[] = [
+                {
+                    contents: "tt3-disable",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(1, 1, 1, 11),
+                    ),
+                },
+                {
+                    contents: "deprecated-api-removed",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(1, 13, 1, 35),
+                    ),
+                },
+            ];
+
+            const [disabledCodes, badCodes] =
+                uut.disabledDiagnosticsFromPassageTagLabels(tags);
+
+            expect(disabledCodes).to.eql(new Set(["deprecated-api-removed"]));
+            expect(badCodes).to.eql([]);
+        });
+
         it("should return unrecognized diagnostics from tag labels", () => {
             const tags: Label[] = [
                 {
@@ -136,6 +161,25 @@ describe("Diagnostics", () => {
 
             expect(result.severity).to.eql(DiagnosticSeverity.Warning);
             expect(result.tags).to.eql([DiagnosticTag.Deprecated]);
+        });
+
+        it("should make deprecated-api-removed an untagged Error", () => {
+            const doc = TextDocument.create(
+                "fake-uri",
+                "",
+                0,
+                "Config.saves.slots",
+            );
+
+            const result = uut.createDiagnostic(
+                "deprecated-api-removed",
+                13,
+                18,
+                doc,
+            );
+
+            expect(result.severity).to.eql(DiagnosticSeverity.Error);
+            expect(result).not.to.have.property("tags");
         });
 
         it("should leave tags off diagnostics whose code has none", () => {

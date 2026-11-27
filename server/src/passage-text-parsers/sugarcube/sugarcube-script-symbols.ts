@@ -11,6 +11,7 @@ import {
     assignmentShape,
     isWriteTarget,
     memberChainProperties,
+    parentOf,
     objectLiteralProperties,
     roleOccurrences,
     ScriptDiagnosticOccurrence,
@@ -666,6 +667,10 @@ function findUnavailableApiCalls(
  *   `JSON.reviveWrapper`, at `JSON` or `window.JSON`.
  * - A property's use is any reference to a static member path rooted at a
  *   SugarCube global, including a feature-detection read.
+ * - A `Config` setting's use is an assignment or a read, matched as for a
+ *   property. A read of a setting that throws on read, including the read
+ *   half of a compound assignment (`+=`, `++`), is a
+ *   `deprecated-api-removed` Error instead of a `deprecated-api` Warning.
  * - A task object's use is any reference to its bare, unbound name. The task
  *   objects aren't SugarCube exports and aren't on `window`, so
  *   `SugarCube.prerender` and `window.prerender` aren't matched.
@@ -685,11 +690,13 @@ function findDeprecatedApiUses(
     if (formatVersion === undefined) return diagnostics;
 
     // Report a use of `path`, located on `name`, if it's a deprecated API of
-    // the given kind that the format version has deprecated
+    // the given kind that the format version has deprecated. A read of a
+    // setting that throws on read is reported as removed.
     const report = (
         path: string,
         kind: DeprecatedApiKind,
         name: StaticName,
+        read = false,
     ): void => {
         const deprecated = deprecatedApis.get(path);
         if (
@@ -700,35 +707,60 @@ function findDeprecatedApiUses(
         const replacement = deprecated.replacement
             ? `; use ${deprecated.replacement} instead`
             : "";
+        const removed = read && deprecated.throwsOnRead === true;
+        const status = removed ? "can't be read" : "is deprecated";
         diagnostics.push({
-            code: DiagnosticCodes.SugarCubeDeprecatedApi,
-            message: `\`${path}\` is deprecated as of SugarCube version ${deprecated.since}${replacement}`,
+            code: removed
+                ? DiagnosticCodes.SugarCubeDeprecatedApiRemoved
+                : DiagnosticCodes.SugarCubeDeprecatedApi,
+            message: `\`${path}\` ${status} as of SugarCube version ${deprecated.since}${replacement}`,
             text: name.name,
             at: name.start,
         });
     };
 
-    // Report a member expression as a use of the deprecated API of the
-    // given kind its path names, if it names one
-    const reportMember = (
+    // The path a member expression names, if it's rooted at a SugarCube global
+    // or at `JSON`, with its final name
+    const memberPath = (
         node: acorn.MemberExpression,
-        kind: DeprecatedApiKind,
-    ): void => {
+    ): { path: string; name: StaticName } | undefined => {
         const name = memberName(node);
-        if (!name) return;
+        if (!name) return undefined;
         const path = isWindowGlobal(node.object, "JSON")
             ? `JSON.${name.name}`
             : sugarCubeApiChain(node)?.names.join(".");
-        if (path) report(path, kind, name);
+        return path ? { path, name } : undefined;
     };
 
-    acornWalk.full(ast, (rawNode) => {
+    // Is a member expression read? Only the target of a plain assignment
+    // or a `delete` isn't: a compound assignment or update reads before it
+    // writes.
+    const isRead = (
+        node: acorn.MemberExpression,
+        ancestors: acorn.Node[],
+    ): boolean => {
+        const parent = parentOf(ancestors);
+        if (parent?.type === "UnaryExpression" && parent.operator === "delete")
+            return false;
+        if (!isWriteTarget(node, ancestors, true)) return true;
+        return (
+            parent?.type === "UpdateExpression" ||
+            (parent?.type === "AssignmentExpression" &&
+                parent.operator !== "=")
+        );
+    };
+
+    acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
         const node = rawNode as acorn.AnyNode;
         if (node.type === "CallExpression") {
-            if (node.callee.type === "MemberExpression")
-                reportMember(node.callee, "method");
+            if (node.callee.type !== "MemberExpression") return;
+            const use = memberPath(node.callee);
+            if (use) report(use.path, "method", use.name);
         } else if (node.type === "MemberExpression") {
-            reportMember(node, "property");
+            const use = memberPath(node);
+            if (!use) return;
+            report(use.path, "property", use.name);
+            report(use.path, "config", use.name, isRead(node, ancestors));
         } else if (node.type === "Identifier") {
             if (isUnbound(node)) report(node.name, "task-object", node);
         }
