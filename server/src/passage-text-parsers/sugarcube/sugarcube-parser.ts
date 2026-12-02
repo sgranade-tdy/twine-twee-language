@@ -103,14 +103,16 @@ export function getSugarCubeDefinitions(
  * The accessor variable uses `twineScriptVariable`, since SugarCube
  * desugars the whole match as TwineScript, so `$o[$$k]` uses `$$k`.
  *
- * Unlike SugarCube, a sigil can't follow a letter or digit, even with a
- * run of sigils between them, so `snake_case` and `a$$$x` aren't variables.
- * An unset variable prints as its own text, so this guard keeps ordinary
- * words from becoming temporary variables.
+ * Unlike SugarCube, a sigil can't come right after a word character, so
+ * `snake_case` and `a$x` aren't variables. An unset variable prints as its
+ * own text, so this guard keeps ordinary words from becoming temporary
+ * variables. Markup between the word and the sigil (`$$` or `__` pairs)
+ * lifts the guard, as SugarCube would: `a$$$x` and `a___x` have the
+ * variables `$x` and `_x`.
  */
 const nakedVariableRegex = new RegExp(
     [
-        `(?:(?<![^\\W_][$_]*)${SC2Patterns.nakedVariable})`, // variable
+        `(?:(?:(?<!\\w)|(?<=(?<!_)(?:__)+))${SC2Patterns.nakedVariable})`, // variable
         `(?:`,
         [
             `(?:\\.(?:${SC2Patterns.identifier}))`, // property

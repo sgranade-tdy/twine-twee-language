@@ -1033,9 +1033,59 @@ describe("SugarCube Parser", () => {
             ]);
         });
 
-        it("should not capture a variable reference for escaped $ sigils right after a word", () => {
+        it("should capture a variable reference for a naked variable after escaped $ sigils right after a word", () => {
             const header = ":: Passage\n";
-            const passage = "Some content.\n" + "This is not a$$$price.\n";
+            const passage = "Some content.\n" + "This is a$$$price.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "$price",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 11, 2, 17),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
+        it("should capture a variable reference for a temporary variable starting underline markup right after a word", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is a___name here__.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "_name",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 11, 2, 16),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
+        it("should not capture a variable reference for a $ sigil after a lone underscore", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is not word_$price.\n";
             const callbacks = new MockCallbacks();
             const state = buildParsingState({
                 content: header + passage,
