@@ -315,7 +315,7 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeUnquotedReceiver]: {
-        message: "Non-string receivers are okay, but are often a mistake",
+        message: "Receivers take a variable's name as a quoted string",
         severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeUnexpectedWidgetVariable]: {

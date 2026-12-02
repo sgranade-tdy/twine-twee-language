@@ -543,8 +543,9 @@ function parseMacroArgs(
                             sc2Token.text,
                             sc2Token.at,
                             state,
-                            "Do you mean for this receiver's value to name the variable? " +
-                                `If so, consider surrounding it with back-ticks: \`${sc2Token.text}\``,
+                            `Receivers take a variable's name as a quoted string, like "${sc2Token.text}". ` +
+                                `If you mean for ${sc2Token.text}'s value to be the variable's name, ` +
+                                `surround it with back-ticks: \`${sc2Token.text}\``,
                         );
                     }
                     // The expression's value names the receiver at runtime,

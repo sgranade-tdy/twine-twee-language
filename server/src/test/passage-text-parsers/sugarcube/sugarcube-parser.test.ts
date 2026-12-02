@@ -6580,8 +6580,9 @@ describe("SugarCube Parser", () => {
                     expect(result.severity).to.eql(DiagnosticSeverity.Warning);
                     expect(result.code).to.equal("unquoted-receiver");
                     expect(result.message).to.equal(
-                        "Do you mean for this receiver's value to name the variable? " +
-                            "If so, consider surrounding it with back-ticks: `$testy`",
+                        'Receivers take a variable\'s name as a quoted string, like "$testy". ' +
+                            "If you mean for $testy's value to be the variable's name, " +
+                            "surround it with back-ticks: `$testy`",
                     );
                     expect(result.range).to.eql(Range.create(1, 19, 1, 25));
                 });
