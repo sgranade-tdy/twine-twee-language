@@ -1,0 +1,3 @@
+interface:
+  display_name: "Sync Agent Docs"
+  short_description: "Replay agent docs from a working branch onto setup"
