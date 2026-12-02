@@ -17,9 +17,9 @@
  * Not covered: `MacroContext` (`this.name`, `this.args`) and `Passage` (`id`,
  * `name`, `tags`, `text`) members. The parser doesn't emit properties rooted
  * in `this` or a call result like `passage()`, so such entries would never
- * match, and exempting those names on any story variable would hide typoes in
- * e.g. `$player.name`. If I ever re-write the parser to trace those roots,
- * they'll need root-keyed entries. See
+ * match, and exempting those names on any story variable would hide typos in
+ * e.g. `$player.name`. If the parser ever traces those roots, they'll need
+ * root-keyed entries. See
  * `.scratch/sugarcube-macro-context-passage-roots/spec.md`.
  */
 
@@ -104,11 +104,11 @@ const property = (fields: Fields = {}): ApiNode => ({
     kind: "property",
     ...fields,
 });
-const setting = (fields: Fields = {}): ApiNode => ({
+const config = (fields: Fields = {}): ApiNode => ({
     kind: "config",
     ...fields,
 });
-const fn = (fields: Fields = {}): ApiNode => ({
+const globalFunction = (fields: Fields = {}): ApiNode => ({
     kind: "function",
     exported: false,
     ...fields,
@@ -144,24 +144,19 @@ const inlineCode = (path: string) => `\`${path}\``;
  * different values. So far, nothing in 2.x is removed outright.
  */
 
-// Deprecated in favor of a drop-in path
-const dropIn = (
-    since: string,
-    path: string,
-    extra: Partial<ApiDeprecation> = {},
-): ApiDeprecation => ({
-    since,
-    replacement: inlineCode(path),
-    dropIn: path,
-    ...extra,
-});
-
 // Deprecated in favor of a path that isn't a drop-in
 const replacedBy = (
     since: string,
     path: string,
     extra: Partial<ApiDeprecation> = {},
 ): ApiDeprecation => ({ since, replacement: inlineCode(path), ...extra });
+
+// Deprecated in favor of a drop-in path
+const dropIn = (
+    since: string,
+    path: string,
+    extra: Partial<ApiDeprecation> = {},
+): ApiDeprecation => replacedBy(since, path, { dropIn: path, ...extra });
 
 // Methods of `SimpleAudio.tracks`, `.groups` and `.lists`
 const audioCollectionMembers = {
@@ -209,82 +204,83 @@ const deprecatedTaskObject = taskObject({ deprecated: { since: "2.31.0" } });
 const catalog: Readonly<Record<string, ApiNode>> = {
     Browser: object(),
     Config: object({
-        addVisitedLinkClass: setting(),
-        cleanupWikifierOutput: setting(),
-        debug: setting({ since: "2.2.0" }),
-        enableOptionalDebugging: setting({ since: "2.37.0" }),
-        loadDelay: setting(),
+        addVisitedLinkClass: config(),
+        cleanupWikifierOutput: config(),
+        debug: config({ since: "2.2.0" }),
+        enableOptionalDebugging: config({ since: "2.37.0" }),
+        loadDelay: config(),
         audio: object({
-            pauseOnFadeToZero: setting({ since: "2.28.0" }),
-            preloadMetadata: setting({ since: "2.28.0" }),
+            pauseOnFadeToZero: config({ since: "2.28.0" }),
+            preloadMetadata: config({ since: "2.28.0" }),
         }),
         history: object({
-            controls: setting(),
-            maxStates: setting(),
+            controls: config(),
+            maxStates: config(),
         }),
         macros: object({
-            ifAssignmentError: setting({
+            ifAssignmentError: config({
                 deprecated: dropIn("2.37.0", "Config.enableOptionalDebugging", {
                     throwsOnRead: true,
                 }),
             }),
-            maxLoopIterations: setting(),
-            typeSkipKey: setting({ since: "2.33.1" }),
-            typeVisitedPassages: setting({ since: "2.32.0" }),
+            maxLoopIterations: config(),
+            typeSkipKey: config({ since: "2.33.1" }),
+            typeVisitedPassages: config({ since: "2.32.0" }),
         }),
         navigation: object({
-            override: setting({ since: "2.13.0" }),
+            override: config({ since: "2.13.0" }),
         }),
         passages: object({
-            descriptions: setting({
+            descriptions: config({
                 deprecated: replacedBy("2.37.0", "Config.saves.descriptions", {
                     throwsOnRead: true,
                 }),
             }),
-            displayTitles: setting(),
-            nobr: setting({ since: "2.19.0" }),
-            onProcess: setting({ since: "2.30.0" }),
-            start: setting(),
-            transitionOut: setting(),
+            displayTitles: config(),
+            nobr: config({ since: "2.19.0" }),
+            onProcess: config({ since: "2.30.0" }),
+            start: config(),
+            transitionOut: config(),
         }),
         saves: object({
-            autoload: setting({ deprecated: { since: "2.37.0" } }),
-            autosave: setting({
+            autoload: config({ deprecated: { since: "2.37.0" } }),
+            autosave: config({
                 deprecated: { since: "2.37.0", throwsOnRead: true },
             }),
-            descriptions: setting({ since: "2.37.0" }),
-            id: setting(),
-            isAllowed: setting(),
-            maxAutoSaves: setting({ since: "2.37.0" }),
-            maxSlotSaves: setting({ since: "2.37.0" }),
-            onLoad: setting({
+            descriptions: config({ since: "2.37.0" }),
+            id: config(),
+            isAllowed: config(),
+            maxAutoSaves: config({ since: "2.37.0" }),
+            maxSlotSaves: config({ since: "2.37.0" }),
+            metadata: config({ since: "2.37.0" }),
+            onLoad: config({
                 deprecated: {
                     since: "2.36.0",
                     replacement: "the `Save.onLoad` API",
                     throwsOnRead: true,
                 },
             }),
-            onSave: setting({
+            onSave: config({
                 deprecated: {
                     since: "2.36.0",
                     replacement: "the `Save.onSave` API",
                     throwsOnRead: true,
                 },
             }),
-            slots: setting({
+            slots: config({
                 deprecated: dropIn("2.37.0", "Config.saves.maxSlotSaves", {
                     throwsOnRead: true,
                 }),
             }),
-            tryDiskOnMobile: setting({
+            tryDiskOnMobile: config({
                 since: "2.34.0",
                 deprecated: { since: "2.37.0" },
             }),
-            version: setting(),
+            version: config(),
         }),
         ui: object({
-            stowBarInitially: setting({ since: "2.11.0" }),
-            updateStoryElements: setting(),
+            stowBarInitially: config({ since: "2.11.0" }),
+            updateStoryElements: config(),
         }),
     }),
     DebugBar: object(),
@@ -302,7 +298,16 @@ const catalog: Readonly<Record<string, ApiNode>> = {
     }),
     Engine: object({
         lastPlay: property(),
-        state: property(),
+        state: property({ since: "2.7.0" }),
+        // Internal since 2.0.0; a public API as of 2.37.0
+        State: object(
+            {
+                Idle: property(),
+                Playing: property(),
+                Rendering: property(),
+            },
+            { since: "2.37.0" },
+        ),
         backward: method(),
         forward: method(),
         go: method(),
@@ -562,28 +567,28 @@ const catalog: Readonly<Record<string, ApiNode>> = {
     ),
 
     // Global functions
-    clone: fn(),
-    either: fn(),
-    forget: fn({ since: "2.29.0" }),
-    hasVisited: fn({ since: "2.7.0" }),
-    importScripts: fn({ since: "2.16.0" }),
-    importStyles: fn({ since: "2.16.0" }),
-    lastVisited: fn(),
-    memorize: fn({ since: "2.29.0" }),
-    passage: fn(),
-    previous: fn(),
-    random: fn(),
-    randomFloat: fn(),
-    recall: fn({ since: "2.29.0" }),
-    setPageElement: fn(),
-    tags: fn(),
-    temporary: fn({ since: "2.19.0" }),
-    time: fn(),
-    triggerEvent: fn({ since: "2.37.0" }),
-    turns: fn(),
-    variables: fn(),
-    visited: fn(),
-    visitedTags: fn(),
+    clone: globalFunction(),
+    either: globalFunction(),
+    forget: globalFunction({ since: "2.29.0" }),
+    hasVisited: globalFunction({ since: "2.7.0" }),
+    importScripts: globalFunction({ since: "2.16.0" }),
+    importStyles: globalFunction({ since: "2.16.0" }),
+    lastVisited: globalFunction(),
+    memorize: globalFunction({ since: "2.29.0" }),
+    passage: globalFunction(),
+    previous: globalFunction(),
+    random: globalFunction(),
+    randomFloat: globalFunction(),
+    recall: globalFunction({ since: "2.29.0" }),
+    setPageElement: globalFunction(),
+    tags: globalFunction(),
+    temporary: globalFunction({ since: "2.19.0" }),
+    time: globalFunction(),
+    triggerEvent: globalFunction({ since: "2.37.0" }),
+    turns: globalFunction(),
+    variables: globalFunction(),
+    visited: globalFunction(),
+    visitedTags: globalFunction(),
 
     // Task objects
     postdisplay: deprecatedTaskObject,
@@ -640,7 +645,11 @@ function flatten(
 
 const apis: readonly SugarCubeApi[] = flatten(catalog);
 
-const topLevelApis = apis.filter((api) => api.topLevel && !api.host);
+// SugarCube's own APIs, without host objects and their members. Only the
+// deprecations need those (`JSON.reviveWrapper`).
+const sugarCubeApis = apis.filter((api) => !api.host);
+
+const topLevelApis = sugarCubeApis.filter((api) => api.topLevel);
 
 // Kinds that a call, assignment or read names directly
 const memberKinds: ReadonlySet<SugarCubeApiKind> = new Set([
@@ -656,8 +665,8 @@ const memberKinds: ReadonlySet<SugarCubeApiKind> = new Set([
  * `triggerEvent`).
  */
 export const apiIntroducedIn: ReadonlyMap<string, string> = new Map(
-    apis
-        .filter((api) => memberKinds.has(api.kind) && !api.host)
+    sugarCubeApis
+        .filter((api) => memberKinds.has(api.kind))
         .map((api) => [api.path, api.since]),
 );
 
@@ -666,11 +675,8 @@ export const apiIntroducedIn: ReadonlyMap<string, string> = new Map(
  * those introduced after 2.0.0, keyed by full path (`Save.browser.slot`).
  */
 export const apiObjectIntroducedIn: ReadonlyMap<string, string> = new Map(
-    apis
-        .filter(
-            (api) =>
-                api.kind === "object" && !api.host && api.since !== "2.0.0",
-        )
+    sugarCubeApis
+        .filter((api) => api.kind === "object" && api.since !== "2.0.0")
         .map((api) => [api.path, api.since]),
 );
 
@@ -731,7 +737,7 @@ export const deprecatedApis: ReadonlyMap<string, DeprecatedApi> = new Map(
  * story property.
  */
 export const builtInVarsAndProperties: ReadonlySet<string> = new Set(
-    apis.filter((api) => !(api.topLevel && api.host)).map((api) => api.path),
+    sugarCubeApis.map((api) => api.path),
 );
 
 /**

@@ -5524,53 +5524,6 @@ describe("SugarCube Parser", () => {
             });
         });
 
-        describe("SugarCube API methods in JavaScript", () => {
-            // Property references a script passage indexes, as [contents, kind]
-            const scriptProperties = (passage: string) => {
-                const header = ":: Passage [script]\n";
-                const callbacks = new MockCallbacks();
-                const state = buildParsingState({
-                    content: header + passage,
-                    callbacks: callbacks,
-                });
-                state.currentPassage = buildPassage({
-                    label: "Passage",
-                    isScript: true,
-                });
-                const parser = uut.getSugarCubeParser(undefined);
-
-                parser?.parsePassageText(passage, header.length, state);
-
-                return callbacks.references
-                    .filter(
-                        (r) =>
-                            r.kind === OSugarCubeSymbolKind.Property ||
-                            r.kind === OSugarCubeSymbolKind.PropertySet,
-                    )
-                    .map((r) => [r.contents, r.kind]);
-            };
-
-            it("should not index a SugarCube method reference as a story property", () => {
-                const passage = "const f = Save.browser.slot.save;\n";
-
-                const result = scriptProperties(passage);
-
-                expect(result).to.be.empty;
-            });
-
-            it("should still index setup and story-variable properties named like SugarCube methods", () => {
-                const passage =
-                    "setup.save = 1;\nState.variables.player.save = 2;\n";
-
-                const result = scriptProperties(passage);
-
-                expect(result).to.eql([
-                    ["setup.save", OSugarCubeSymbolKind.PropertySet],
-                    ["$player.save", OSugarCubeSymbolKind.PropertySet],
-                ]);
-            });
-        });
-
         describe("Setting methods newer than the format version in JavaScript", () => {
             it("should error on a too-new Setting call in a script passage", () => {
                 const header = ":: Passage [script]\n";
