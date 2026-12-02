@@ -1,6 +1,6 @@
 # Lexer and desugarer disagree on `$$x`
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Category:** bug
 
 Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02).
@@ -14,3 +14,9 @@ Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02).
 - If the fix lands in `sc2-patterns.ts`, it's a T3LT change: record it under `## T3LT changes` per AGENTS.md.
 
 ## Comments
+
+- 2026-12-02: Triaged and split into `issues/01` to `issues/05`. Answers to the open questions, from SugarCube at ba17b12:
+  - **What SugarCube does.** TwineScript (`src/markup/scripting.js`): code splits into barewords (runs of anything but whitespace, quotes and `=+-*/%<>&|^~!?:,;()[]{}`). A bareword matching `Patterns.variable` (`[$_][$A-Za-z_][\w$]*`) has only its first character desugared, so `$$x` is `State.variables.$x` and `$_x` is `State.variables._x`. Word operators are replaced only as whole barewords, so the `to` in `$p.to` stays. Markup (`src/markup/parserlib.js`): `formatByChar` (`__` underline) and `doubleDollarSign` (`$$` prints `$`) run before `nakedVariable`, so `$$x` and `__x` aren't variables but `$$$x` is `$x`. `<<for>>` desugars its arguments and then matches `State.(variables|temporary).<identifier>`, so `<<for __i, $$v range …>>` is valid.
+  - **Which regex is wrong.** Both, each in its own context. The desugarer indexes `<<set $$x to 1>>` as `$Xx` and `<<set $_x to 1>>` as `$Yx`, and `<<set $o to $p.to>>` gets a false parse error. The markup pattern misses `$$$x`, indexes `__Warning__` as a temporary variable, and, reused for `<<for>>` ranges, gives `<<for __i, $$v range $list>>` a false range-format error.
+  - **Decisions.** Follow SugarCube per context. In TwineScript, `$$x` is indexed as `$$x`, the name script code already gives `State.variables.$x`. Rename `variableWithSigil` to `nakedVariable` (markup only) and add `twineScriptVariable` for `<<for>>` ranges, completions, and naked-variable `[$var]` accessors. Add **Naked variable** to the glossary and drop "bare variable" from the code now, including renaming the unreleased diagnostic code `unexpected-bare-variable` to `unquoted-receiver`. No diagnostic for `$$x` in markup. Template literals are split out to `../sugarcube-template-literal-desugar/spec.md`.
+  - **T3LT.** Tickets 01, 02 and 05 change `sc2-patterns.ts` and record it under `## T3LT changes`.
