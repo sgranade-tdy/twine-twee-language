@@ -137,13 +137,19 @@ declarations only when the project never sets a story variable with that name.
 dotted path that reaches it (`prefix` + name). A property whose path can't be
 spelled isn't a story property at all.
 
-**Setup property**: a member of SugarCube's `setup` object, carried with its full
+**Story data object**: a SugarCube story-format built-in whose members the author
+defines and every passage shares: `setup` and `settings`. Its paths keep its name
+as their root (`setup.items.sword`), unlike a state root's, which become sigiled
+names. SugarCube's API objects (`Config`, `Save`) aren't story data objects, since
+SugarCube fixes their members. _Avoid_: "object root", "indexed built-in variable".
+
+**Setup property**: a member of the `setup` story data object, carried with its full
 dotted path (`setup.items.sword`). Indexed like a story property, but it isn't
 story state: SugarCube never saves it, and script code rebuilds it on every
 page load. See ADR-0007. _Avoid_: "setup variable",
 which suggests it's a story variable.
 
-**Setting**: a member of SugarCube's `settings` object (`settings.music`),
+**Setting**: a member of the `settings` story data object (`settings.music`),
 created in script code by a `Setting` call with a literal name
 (`Setting.addToggle("music", …)`). The call is the setting's write, located on
 the name inside the quotes. Indexed like a setup property. See ADR-0008.
