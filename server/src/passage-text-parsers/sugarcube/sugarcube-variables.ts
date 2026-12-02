@@ -1,3 +1,5 @@
+import { jQueryGlobals } from "../host-globals";
+
 export const builtInVarsAndProperties: ReadonlySet<string> = new Set([
     "Config.addVisitedLinkClass",
     "Config.cleanupWikifierOutput",
@@ -70,15 +72,14 @@ export const builtInVarsAndProperties: ReadonlySet<string> = new Set([
     "Template.size",
     "UI",
     "UIBar",
-    "$", // JQuery
-    "jQuery",
     "l10nStrings",
     "setup",
 ]);
 
-export const builtinVars: ReadonlySet<string> = new Set(
-    [...builtInVarsAndProperties].map((x) => x.split(".", 1)[0]),
-);
+export const builtinVars: ReadonlySet<string> = new Set([
+    ...[...builtInVarsAndProperties].map((x) => x.split(".", 1)[0]),
+    ...jQueryGlobals,
+]);
 
 // I'm skipping `MacroContext` (`this.name`, `this.args`) and `Passage` (`id`,
 // `name`, `tags`, `text`) members. The parser doesn't emit properties rooted in
