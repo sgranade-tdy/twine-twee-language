@@ -14,3 +14,5 @@ Our TwineScript desugarer (`sugarcube/sc2/sc2-twinescript.ts`) skips quoted stri
 - Do any other passes (semantic tokens, `isTwineScriptExpression`) see template text as code today?
 
 ## Comments
+
+- 2026-12-02: Also a template literal's boundaries, not just its contents. Since ticket 03 (sigils) and ticket 04 (word operators) of `../sugarcube-sigil-lexer-desugar-mismatch/`, sugar is replaced only where the neighboring characters aren't bareword characters (`barewordChar` in `sc2-twinescript.ts`), and a backtick counts as one. SugarCube reads a whole template literal as its own token, so the bareword after or before it is desugared. So ours leaves the `is` in `` `a`is $x `` alone where SugarCube desugars it, and the same goes for a sigil right after a closing backtick (`` `a`+$x `` is fine, `` `a`$x `` isn't valid code anyway). Before ticket 04 the word-operator branch used `\b` and did desugar `` `a`is ``. A fix that reads template literals as tokens should cover these cases.
