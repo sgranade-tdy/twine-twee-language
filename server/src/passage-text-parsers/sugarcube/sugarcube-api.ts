@@ -726,19 +726,12 @@ export const deprecatedApis: ReadonlyMap<string, DeprecatedApi> = new Map(
 );
 
 /**
- * SugarCube's built-in variables and properties: full paths that aren't
- * story variables or story properties. Methods and functions aren't
- * included.
+ * SugarCube's built-in variables and properties: every catalog path,
+ * methods and functions included, since none of them is a story variable or
+ * story property.
  */
 export const builtInVarsAndProperties: ReadonlySet<string> = new Set(
-    apis
-        .filter(
-            (api) =>
-                !(api.topLevel && api.host) &&
-                api.kind !== "method" &&
-                api.kind !== "function",
-        )
-        .map((api) => api.path),
+    apis.filter((api) => !(api.topLevel && api.host)).map((api) => api.path),
 );
 
 /**
