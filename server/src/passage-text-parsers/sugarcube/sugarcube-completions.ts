@@ -27,8 +27,11 @@ import {
 } from "./types";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 
+// The completion trigger can't tell markup from TwineScript, so it uses the
+// looser TwineScript pattern. At worst, it offers completions after `$$` in
+// markup, where `$$` is a literal-`$` escape.
 const sigiledVarOrStoryDataObjectRegex = new RegExp(
-    `^(?:(?:${SC2Patterns.nakedVariable})|${storyDataObjects.join("|")})`,
+    `^(?:(?:${SC2Patterns.twineScriptVariable})|${storyDataObjects.join("|")})`,
 );
 
 /**
