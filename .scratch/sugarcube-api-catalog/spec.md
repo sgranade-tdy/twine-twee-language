@@ -1,6 +1,6 @@
 # Consolidate SugarCube API data into one catalog
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** refactor
 
 The SugarCube passage-text code spells the same facts in several places, and the copies have drifted.
