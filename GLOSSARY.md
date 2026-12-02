@@ -69,6 +69,14 @@ passage. The sigil picks the store, so it's part of the variable's identity, not
 its spelling. Script code reaches the same stores through different state roots
 and doesn't write the sigil (except inside `getVar`/`setVar` strings).
 
+**Naked variable**: a sigiled SugarCube variable (`$x`, `_x`, with optional
+`.prop`, `[0]`, `["key"]` or `[$var]` accessors) written in passage markup,
+not TwineScript. SugarCube prints its value. The name is SugarCube's own (its
+markup parser is `nakedVariable`). Sigils follow different rules in markup and
+TwineScript: in markup `$$` is an escape that prints a literal `$`, so `$$x` is
+no variable, but in TwineScript `$$x` is the story variable `$x`. _Avoid_:
+"bare variable", since "bare" means an unbound name.
+
 **Conditional reference**: a bare name in Chapbook script code that refers to a
 story variable only when the project sets that variable elsewhere and no
 root-level declaration in Story JavaScript binds it. Whether it counts can change
