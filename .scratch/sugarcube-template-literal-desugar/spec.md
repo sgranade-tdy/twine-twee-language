@@ -1,6 +1,6 @@
 # TwineScript desugaring ignores template literals
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** bug
 
 Split out of `../sugarcube-sigil-lexer-desugar-mismatch/spec.md` (2026-12-02).

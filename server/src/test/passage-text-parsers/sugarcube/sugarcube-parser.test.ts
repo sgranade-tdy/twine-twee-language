@@ -4741,6 +4741,83 @@ describe("SugarCube Parser", () => {
             });
         });
 
+        describe("template literals", () => {
+            it("should desugar code in a template literal whose text has a quote", () => {
+                const { references, tokens, errors } = parse(
+                    "<<set $m to `it's ${$x to 1}` + 'a'>>",
+                );
+
+                expect(errors).to.be.empty;
+                expect(
+                    references
+                        .filter((r) => r.contents === "$x")
+                        .map((r) => r.location.range),
+                ).to.eql([Range.create(1, 20, 1, 22)]);
+                expect(
+                    tokens
+                        .filter((t) => t.tokenType === ETokenType.operator)
+                        .map((t) => [t.char, t.length]),
+                ).to.deep.include([23, 2]); // to
+            });
+
+            for (const passage of [
+                "<<set $m to `a`is $z>>",
+                "<<set $m to `a ${$x} b`is 1>>",
+            ]) {
+                it(`should desugar a word operator after a template literal in ${passage}`, () => {
+                    const { references, tokens, errors } = parse(passage);
+
+                    expect(errors).to.be.empty;
+                    expect(references.map((r) => r.contents)).not.to.include(
+                        "is",
+                    );
+                    expect(
+                        tokens
+                            .filter((t) => t.tokenType === ETokenType.operator)
+                            .map((t) => [t.char, t.length]),
+                    ).to.deep.include([passage.indexOf("is"), 2]);
+                });
+            }
+
+            for (const [passage, name] of [
+                ["<<set $m to `a ${`b ${$y is 1}`}`>>", "$y"],
+                ["<<set $m to `${ {a: '}'}.a } ${$x}`>>", "$x"],
+            ]) {
+                it(`should reference ${name} inside the template literal in ${passage}`, () => {
+                    const { references, errors } = parse(passage);
+
+                    expect(errors).to.be.empty;
+                    expect(
+                        references
+                            .filter((r) => r.contents === name)
+                            .map((r) => r.location.range),
+                    ).to.eql([
+                        Range.create(
+                            1,
+                            passage.indexOf(name),
+                            1,
+                            passage.indexOf(name) + name.length,
+                        ),
+                    ]);
+                });
+            }
+
+            it("should map an error inside a template literal's code to the sugared text", () => {
+                const { errors } = parse("<<set $m to `it's ${$x to}`>>");
+
+                // The error covers the `to` that has no right-hand side
+                expect(errors.map((e) => e.range)).to.eql([
+                    Range.create(1, 23, 1, 25),
+                ]);
+            });
+
+            it("should not throw on an unterminated template literal", () => {
+                const { errors } = parse("<<set $m to `a ${$x>>");
+
+                expect(errors).not.to.be.empty;
+            });
+        });
+
         for (const passage of [
             "<<unset $a $b>>",
             "<<unset $a; $b>>",
