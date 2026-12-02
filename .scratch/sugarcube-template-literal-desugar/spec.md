@@ -1,0 +1,16 @@
+# TwineScript desugaring ignores template literals
+
+**Status:** needs-triage
+**Category:** bug
+
+Split out of `../sugarcube-sigil-lexer-desugar-mismatch/spec.md` (2026-12-02).
+
+Our TwineScript desugarer (`sugarcube/sc2/sc2-twinescript.ts`) skips quoted strings but doesn't treat backticks specially. It desugars sigils and word operators in a template literal's plain text, so `` <<set $msg to `costs $x`>> `` indexes a variable `$x`. SugarCube (`src/markup/scripting.js` at ba17b12, `desugarTemplate`) leaves a template literal's text alone and desugars only the code inside each `${…}`, recursively.
+
+## Open questions
+
+- How should the desugarer skip template text while still desugaring `${…}` groups, including nested template literals and braces inside them?
+- Does the position mapping (and sigil restoration) need changes for code inside `${…}`?
+- Do any other passes (semantic tokens, `isTwineScriptExpression`) see template text as code today?
+
+## Comments
