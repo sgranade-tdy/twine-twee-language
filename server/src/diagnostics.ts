@@ -314,7 +314,7 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
             "This special passage isn't supported in this version of SugarCube",
         severity: DiagnosticSeverity.Warning,
     },
-    [DiagnosticCodes.SugarCubeUnexpectedBareVariable]: {
+    [DiagnosticCodes.SugarCubeUnquotedReceiver]: {
         message: "Non-string receivers are okay, but are often a mistake",
         severity: DiagnosticSeverity.Warning,
     },

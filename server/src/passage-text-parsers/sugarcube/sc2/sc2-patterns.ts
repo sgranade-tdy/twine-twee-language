@@ -32,10 +32,19 @@ const lineTerminator = "[\\n\\r\\u2028\\u2029]";
  */
 const anyChar = `(?:.|${lineTerminator})`;
 /**
- * TwineScript variables with a single `$` (with no `$` before it) or `_` sigil.
- * Separate from the `variable` pattern b/c we don't accept `$$var` but do accept `_$var`.
+ * A naked variable: a variable with a single `$` (with no `$` before it) or
+ * `_` sigil, written in passage markup outside of TwineScript.
+ *
+ * Accepts `_$var` but not `$$var`.
+ *
+ * For passage markup only. Follows SugarCube's `nakedVariable` markup parser
+ * (`src/markup/parserlib.js` at ba17b12), where `$$` is a literal-`$` escape,
+ * though it doesn't yet match it exactly (it misses `$$$x`). TwineScript
+ * treats sigils differently (`$$x` is the story variable `$x`) and needs its
+ * own pattern; until it has one, `forMacroRangeFormat` and SugarCube
+ * completions still use this.
  */
-export const variableWithSigil = "(?:(?<!\\$)\\$[A-Za-z_]|_[A-Za-z$_])[\\w$]*";
+export const nakedVariable = "(?:(?<!\\$)\\$[A-Za-z_]|_[A-Za-z$_])[\\w$]*";
 /**
  * TwineScript variable identifier.
  */
@@ -137,7 +146,7 @@ export const forMacroIsRange = `^(?:\\S${anyChar}*?\\s+)?range\\s+\\S${anyChar}*
 /**
  * The separated internals of a for macro that's using the range format.
  */
-export const forMacroRangeFormat = `^(?:(?:(${variableWithSigil})\\s*,\\s*)?(${variableWithSigil})\\s+)?range\\s+(\\S.*?)$`;
+export const forMacroRangeFormat = `^(?:(?:(${nakedVariable})\\s*,\\s*)?(${nakedVariable})\\s+)?range\\s+(\\S.*?)$`;
 
 // Most of the macro regexes are in `client-server.ts` because the client
 // needs access to them

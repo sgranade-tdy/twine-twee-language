@@ -43,7 +43,7 @@ export const sugarCubeExcludedGlobals: ReadonlySet<string> = new Set([
  *
  * This filters labels the JavaScript tokenizer has already found in
  * desugared TwineScript, after their sigils are restored. It isn't
- * `variableWithSigil` (`sc2-patterns.ts`), which finds variables in raw
+ * `nakedVariable` (`sc2-patterns.ts`), which finds variables in raw
  * twee text: that one has to judge where a variable starts and ends, while
  * this only checks how a known label begins, and also takes the story data
  * objects.
