@@ -17,6 +17,8 @@ import {
 import { StoryFormatParsingState, tokenizeWithScratchState } from "../../types";
 import {
     createTwineScriptExtractor,
+    isStoryDataObject,
+    storyDataObjects,
     sugarCubeBuiltInFunctions,
 } from "../sugarcube-script-symbols";
 
@@ -35,10 +37,20 @@ export const sugarCubeExcludedGlobals: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether a bit of text starts with a variable sigil ($, _) or
- * is a settings or setup variable, and thus is a SugarCube variable.
+ * Whether a bit of text starts with a variable sigil ($, _) or is a member
+ * of a story data object (`setup.x`, `settings["x"]`), and thus is a
+ * SugarCube variable.
+ *
+ * This filters labels the JavaScript tokenizer has already found in
+ * desugared TwineScript, after their sigils are restored. It isn't
+ * `variableWithSigil` (`sc2-patterns.ts`), which finds variables in raw
+ * twee text: that one has to judge where a variable starts and ends, while
+ * this only checks how a known label begins, and also takes the story data
+ * objects.
  */
-export const startIsVarRegexp = /^(\$|_|(set(tings|up))[.[])/;
+export const startIsVarRegexp = new RegExp(
+    `^(?:\\$|_|(?:${storyDataObjects.join("|")})[.[])`,
+);
 
 /**
  * Mapping of TwineScript sugaring to replacements.
@@ -269,13 +281,12 @@ function resugarShapeSources(
         for (const source of label.shapeSources) {
             const [root, ...rest] = source.split(".");
             // A state root's path is already sigiled, since desugaring
-            // leaves no sigil at the start of a name; the setup and
-            // settings objects need no de-sugaring
+            // leaves no sigil at the start of a name; the story data
+            // objects need no de-sugaring
             if (
                 root.startsWith("$") ||
                 root.startsWith("_") ||
-                root === "setup" ||
-                root === "settings"
+                isStoryDataObject(root)
             ) {
                 sources.push(source);
                 continue;

@@ -3,6 +3,12 @@
  *
  * Some portions of this are defined in `client-server.ts` because the client needs them
  * to do some client-side parsing.
+ *
+ * This file holds patterns adapted from twee3-language-tools (T3LT), whose
+ * fixes go back upstream. Facts sourced from SugarCube itself, such as its
+ * API objects and story data objects (`setup`, `settings`), live in
+ * `../sugarcube-script-symbols.ts` instead, and the patterns here aren't
+ * built from them.
  */
 
 import { sc2MacroBody, sc2MacroEnd, sc2MacroSelfClose } from "@tt3/shared";
