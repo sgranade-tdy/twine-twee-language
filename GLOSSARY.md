@@ -66,7 +66,8 @@ name also counts if the project already defines that variable. _Avoid_:
 **Sigil**: the leading character of a SugarCube variable name in twee: `$` for a
 story variable kept in story state, `_` for a temporary variable cleared on each
 passage. The sigil picks the store, so it's part of the variable's identity, not
-its spelling. Script code reaches the same stores through different state roots
+its spelling. In TwineScript, a `$` or `_` after the sigil is part of the name,
+so `_$x` is a temporary variable whose name is `$x`. Script code reaches the same stores through different state roots
 and doesn't write the sigil (except inside `getVar`/`setVar` strings).
 
 **Naked variable**: a sigiled SugarCube variable (`$x`, `_x`, with optional
@@ -74,7 +75,8 @@ and doesn't write the sigil (except inside `getVar`/`setVar` strings).
 not TwineScript. SugarCube prints its value. The name is SugarCube's own (its
 markup parser is `nakedVariable`). Sigils follow different rules in markup and
 TwineScript: in markup `$$` is an escape that prints a literal `$`, so `$$x` is
-no variable, but in TwineScript `$$x` is the story variable `$x`. _Avoid_:
+no variable, but in TwineScript `$$x` is a story variable of its own
+(`State.variables.$x`), not `$x`. _Avoid_:
 "bare variable", since "bare" means an unbound name.
 
 **Conditional reference**: a bare name in Chapbook script code that refers to a
