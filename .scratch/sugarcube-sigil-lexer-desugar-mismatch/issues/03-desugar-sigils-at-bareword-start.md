@@ -12,8 +12,8 @@ Probe results today:
 
 | TwineScript | Indexed today | Should be |
 | --- | --- | --- |
-| `<<set $$x to 1>>` | `$Xx` | `$$x` (story variable `$x`) |
-| `<<set $_x to 1>>` | `$Yx` | `$_x` (story variable `_x`) |
+| `<<set $$x to 1>>` | `$Xx` | `$$x` (`State.variables.$x`) |
+| `<<set $_x to 1>>` | `$Yx` | `$_x` (`State.variables._x`) |
 | `<<set $o.$x to 1>>` | property `$o.$x` | unchanged |
 
 Change the sigil branch so it only replaces a sigil that isn't preceded by a bareword character. Put that "bareword character" class somewhere ticket 04 can reuse for the word operators. Check that sigil restoration (resugaring labels and shape sources, and the sugared-position lookup) gives back the original text, so `$$x` comes back as `$$x`. `isTwineScriptExpression` uses the same desugarer and should get the fix without its own change.
