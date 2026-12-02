@@ -1,7 +1,7 @@
 # 02: One constant for the story data objects
 
 **Type:** task
-**Status:** open
+**Status:** resolved
 **Blocked by:** 01
 
 **What to build:** Make `setup` and `settings` a single constant, `storyDataObjects`, and derive the other spellings from it. Behavior doesn't change. See `../spec.md`.
@@ -20,6 +20,8 @@
 
 ## T3LT changes
 
-- `sc2/sc2-patterns.ts`: header comment only (ours). Not upstreamed.
+- `sc2/sc2-patterns.ts`: header comment only (ours): it holds T3LT-adapted patterns, SugarCube-sourced facts live elsewhere, and the patterns aren't built from them. No code change, no reproducing example. Not upstreamed.
 
 ## Comments
+
+- 2026-12-02: Done. Renames: `storyDataObjects`, `StoryDataObject`, `storyDataObjectOf` (was `objectRootPath`), `storyDataPathOf` (was `objectPathOf`), `extractStoryDataObjectAndAssignedProperties`, and `sigiledVarOrStoryDataObjectRegex` in completions. Added `isStoryDataObject()` for `resugarShapeSources`. The acceptance grep still finds two literals that name one object on purpose, so they stay: `assignTo: ["window", "setup"]` in `sugarcube-diagnostics.ts` (Story JavaScript exports to `setup` only, not `settings`) and `scope: "settings"` for `Setting` API calls in `sugarcube-script-symbols.ts`.
