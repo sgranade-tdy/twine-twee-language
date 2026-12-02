@@ -32,17 +32,25 @@ const lineTerminator = "[\\n\\r\\u2028\\u2029]";
  */
 const anyChar = `(?:.|${lineTerminator})`;
 /**
- * A naked variable: a variable with a single `$` (with no `$` before it) or
- * `_` sigil, written in passage markup outside of TwineScript.
+ * A naked variable: a variable with a `$` or `_` sigil, written in passage
+ * markup outside of TwineScript.
  *
- * Accepts `_$var` but not `$$var`.
+ * For passage markup only. Follows SugarCube's wikifier order
+ * (`src/markup/parserlib.js` at ba17b12), where `doubleDollarSign` and
+ * `formatByChar` run before `nakedVariable`:
  *
- * For passage markup only. Follows SugarCube's `nakedVariable` markup parser
- * (`src/markup/parserlib.js` at ba17b12), where `$$` is a literal-`$` escape,
- * though it doesn't yet match it exactly (it misses `$$$x`). TwineScript
- * treats sigils differently and uses `twineScriptVariable` instead.
+ * - `$$` prints a literal `$`, and pairs are consumed from the left, so a `$`
+ *   sigil counts only after an even run of `$`: `$$x` and `$$$$x` have no
+ *   variable, and `$$$x` has `$x`.
+ * - `__` is underline markup, so a `_` sigil counts only after an even run of
+ *   `_` and not before another `_`: `__x` has no variable, and `___x` has
+ *   `_x`.
+ *
+ * Accepts `_$var`. TwineScript treats sigils differently and uses
+ * `twineScriptVariable` instead.
  */
-export const nakedVariable = "(?:(?<!\\$)\\$[A-Za-z_]|_[A-Za-z$_])[\\w$]*";
+export const nakedVariable =
+    "(?:(?<=(?<!\\$)(?:\\$\\$)*)\\$[A-Za-z_]|(?<=(?<!_)(?:__)*)_[A-Za-z$])[\\w$]*";
 /**
  * A sigiled variable in TwineScript: macro arguments, `<<set>>`, `<<run>>`,
  * `<<for>>`.

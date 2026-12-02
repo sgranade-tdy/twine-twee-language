@@ -823,6 +823,39 @@ describe("SugarCube Parser", () => {
             ]);
         });
 
+        it("should capture variable references for a naked variable and a TwineScript variable used in bracket property access", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is a $obj[$$key].\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "$obj",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 10, 2, 14),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+                {
+                    contents: "$$key",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 15, 2, 20),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
         it("should not capture a variable reference for text with underscores", () => {
             const header = ":: Passage\n";
             const passage = "Some content.\n" + "This is no_variable.\n";
@@ -907,6 +940,154 @@ describe("SugarCube Parser", () => {
             const result = callbacks.references;
 
             expect(result).to.be.empty;
+        });
+
+        it("should capture a variable reference for a naked variable after an escaped $ sigil", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This costs $$$price.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "$price",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 13, 2, 19),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
+        it("should not capture a variable reference for a naked variable preceded by two escaped $ sigils", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is not $$$$price.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.be.empty;
+        });
+
+        it("should capture a variable reference for a naked temporary variable whose name starts with $", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is a _$tempVar.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "_$tempVar",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 10, 2, 19),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
+        it("should capture a variable reference for a naked variable starting underline markup", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is __$name here__.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "$name",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 10, 2, 15),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
+        });
+
+        it("should not capture a variable reference for escaped $ sigils right after a word", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is not a$$$price.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.be.empty;
+        });
+
+        it("should not capture a variable reference for underline markup", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is __Warning__.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.be.empty;
+        });
+
+        it("should capture a variable reference for a temporary variable starting underline markup", () => {
+            const header = ":: Passage\n";
+            const passage = "Some content.\n" + "This is ___name here__.\n";
+            const callbacks = new MockCallbacks();
+            const state = buildParsingState({
+                content: header + passage,
+                callbacks: callbacks,
+            });
+            const parser = uut.getSugarCubeParser(undefined);
+
+            parser?.parsePassageText(passage, header.length, state);
+            const result = callbacks.references;
+
+            expect(result).to.eql([
+                {
+                    contents: "_name",
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(2, 10, 2, 15),
+                    ),
+                    kind: OSugarCubeSymbolKind.Variable,
+                },
+            ]);
         });
 
         it("should not capture a variable reference for a naked variable in inline {{{code markup}}}", () => {
