@@ -1,6 +1,6 @@
 # Lexer and desugarer disagree on `$$x`
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** bug
 
 Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02).
@@ -20,3 +20,4 @@ Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02).
   - **Which regex is wrong.** Both, each in its own context. The desugarer indexes `<<set $$x to 1>>` as `$Xx` and `<<set $_x to 1>>` as `$Yx`, and `<<set $o to $p.to>>` gets a false parse error. The markup pattern misses `$$$x`, indexes `__Warning__` as a temporary variable, and, reused for `<<for>>` ranges, gives `<<for __i, $$v range $list>>` a false range-format error.
   - **Decisions.** Follow SugarCube per context. In TwineScript, `$$x` is indexed as `$$x`, the name script code already gives `State.variables.$x`. Rename `variableWithSigil` to `nakedVariable` (markup only) and add `twineScriptVariable` for `<<for>>` ranges, completions, and naked-variable `[$var]` accessors. Add **Naked variable** to the glossary and drop "bare variable" from the code now, including renaming the unreleased diagnostic code `unexpected-bare-variable` to `unquoted-receiver`. No diagnostic for `$$x` in markup. Template literals are split out to `../sugarcube-template-literal-desugar/spec.md`.
   - **T3LT.** Tickets 01, 02 and 05 change `sc2-patterns.ts` and record it under `## T3LT changes`.
+- 2026-12-02: Done. Tickets 01 to 05 are complete. `$$x` is the variable `$$x` in TwineScript and no variable in passage markup, where `$$$x` gives `$x` and `__Warning__` is underline. The template literal gap is tracked separately in `../sugarcube-template-literal-desugar/spec.md`.
