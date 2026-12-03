@@ -17,7 +17,7 @@ Temporary variables set in other passages (`_tmpOther`) stay. `<<include>>` and 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Property completions (`$player.na|`) leave out the partial property the same way
+- [x] Each row of the table above has a test
+- [x] Property completions (`$player.na|`) leave out the partial property the same way
