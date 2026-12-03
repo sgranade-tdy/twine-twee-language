@@ -1406,6 +1406,53 @@ describe("Completions", () => {
                 expect(labels.includes("Save")).to.equal(hasApis);
             });
         }
+
+        for (const [text, hasPassages] of [
+            ['<<goto "Ne|', true],
+            ['<<goto "|', true],
+            ['<<include "Ne|', true],
+            ['<<link "go" "Ne|', true],
+            ['<<button "go" "Ne|', true],
+            ["<<goto Ne|", true],
+            ['<a data-passage="Ne|', true],
+            ["[img[x.png][Ne|", true],
+            ["<<link [img[x.png][Ne|", true],
+            ['<<actions "A" "Ne|', true],
+            ['<<choice "Ne|', true],
+            // The second argument is link text
+            ['<<choice "Next" "te|', false],
+            // The first argument is link text
+            ['<<link "Ne|', false],
+        ] as const) {
+            it(`should ${hasPassages ? "" : "not "}suggest passage names at ${JSON.stringify(text)}`, async () => {
+                const fullText = `:: P\n${text}`;
+                const offset = fullText.indexOf("|");
+                const doc = TextDocument.create(
+                    "fake-uri",
+                    "",
+                    0,
+                    fullText.replace("|", ""),
+                );
+
+                const results = await completeInSugarCube(
+                    doc.getText(),
+                    "P",
+                    doc.positionAt(offset),
+                    {
+                        otherPassages: [
+                            buildPassage({
+                                label: "Next",
+                                scope: Range.create(5, 0, 6, 0),
+                            }),
+                        ],
+                    },
+                );
+
+                const labels = results?.items.map((i) => i.label) ?? [];
+                if (hasPassages) expect(labels).to.have.members(["P", "Next"]);
+                else expect(labels).not.to.include("Next");
+            });
+        }
     });
 
     describe("Story Formats", () => {

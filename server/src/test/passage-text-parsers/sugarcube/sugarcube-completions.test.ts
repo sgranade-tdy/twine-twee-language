@@ -14,7 +14,11 @@ import { Index } from "../../../project-index";
 import { updateProjectIndex } from "../../../indexer";
 import { ParseLevel } from "../../../parser-types";
 import { OSugarCubeSymbolKind } from "../../../passage-text-parsers/sugarcube/types";
-import { buildMacroInfo } from "./macros/macro-builders";
+import { buildPassage } from "../../builders";
+import {
+    buildMacroInfo,
+    buildMacroInfoWithArgs,
+} from "./macros/macro-builders";
 import { MacroInfo } from "../../../passage-text-parsers/sugarcube/macros";
 
 import * as uut from "../../../passage-text-parsers/sugarcube";
@@ -967,6 +971,8 @@ describe("SugarCube Completions", () => {
             // SugarCube wikifies a link's text, so a string still gets
             // variables, but a `<<` in it doesn't open a macro
             ['<<link "$x|', ["$x"]],
+            // A variable can name the passage
+            ["<<goto $x|", ["$x"]],
             ['<<= "<<se|', undefined],
         ] as const) {
             it(`should suggest ${labels?.join(", ") ?? "nothing"} at ${JSON.stringify(text)}`, () => {
@@ -1116,6 +1122,113 @@ describe("SugarCube Completions", () => {
                 ).to.have.members(labels);
             });
         }
+
+        // The text a passage name's completion inserts at the `|` in a
+        // project with that passage, with SugarCube's macros or else `macros`
+        const insertedPassageText = (
+            textWithCursor: string,
+            name: string,
+            macros?: MacroInfo[],
+        ): string | undefined => {
+            const fullText = `:: Passage\n${textWithCursor}`;
+            const offset = fullText.indexOf("|");
+            const doc = TextDocument.create(
+                "fake-uri",
+                "",
+                0,
+                fullText.replace("|", ""),
+            );
+            const index = new Index();
+            index.setStoryData(
+                {
+                    ifid: "ifid",
+                    storyFormat: {
+                        format: "SugarCube",
+                        formatVersion: "2.37.3",
+                    },
+                },
+                "file:///story.tw",
+            );
+            index.setPassages("file:///story.tw", [
+                buildPassage({ label: name }),
+            ]);
+            const parser = uut.getSugarCubeParser(
+                "2.37.3",
+                macros === undefined
+                    ? undefined
+                    : {
+                          allMacros: () =>
+                              Object.fromEntries(
+                                  macros.map((info) => [info.name, info]),
+                              ),
+                          allMacroEnums: () => ({}),
+                      },
+            );
+            const item = parser
+                ?.generateCompletions(doc, doc.positionAt(offset), [], index)
+                ?.items.find((i) => i.label === name);
+            return item?.textEdit?.newText ?? item?.textEditText;
+        };
+
+        for (const [text, name, inserted, macros] of [
+            ['<<goto "|', "Next", "Next", undefined],
+            // A string escapes its quote and backslashes
+            ['<<goto "Sa|', 'Say "hi"', 'Say \\"hi\\"', undefined],
+            ["<<goto 'Sa|", 'Say "hi"', 'Say "hi"', undefined],
+            ["<<goto 'It|", "It's", "It\\'s", undefined],
+            ['<<goto "a|', "a\\b", "a\\\\b", undefined],
+            // A bareword that isn't a plain word becomes a string
+            ["<<goto Ne|", "Next Room", '"Next Room"', undefined],
+            ["<<goto Sa|", 'Say "hi"', '"Say \\"hi\\""', undefined],
+            ["<<goto tr|", "true", '"true"', undefined],
+            // An HTML attribute escapes its quote as an entity
+            [
+                '<a data-passage="Sa|',
+                'Say "hi"',
+                "Say &quot;hi&quot;",
+                undefined,
+            ],
+            ["<a data-passage='It|", "It's", "It&#39;s", undefined],
+            // A T3LT custom macro's `passage` parameter
+            [
+                '<<mygo "go" "Ne|',
+                "Next",
+                "Next",
+                [
+                    buildMacroInfoWithArgs({
+                        name: "mygo",
+                        args: ["text &+ passage"],
+                    }),
+                ],
+            ],
+        ] as const) {
+            it(`should insert ${JSON.stringify(inserted)} for passage ${JSON.stringify(name)} at ${JSON.stringify(text)}`, () => {
+                expect(
+                    insertedPassageText(text, name, macros && [...macros]),
+                ).to.equal(inserted);
+            });
+        }
+
+        it("should replace a passage argument's text up to its closing quote", () => {
+            const doc = TextDocument.create(
+                "fake-uri",
+                "",
+                0,
+                ':: Passage\n<<goto "Nex">>',
+            );
+            const index = new Index();
+            index.setPassages("file:///story.tw", [
+                buildPassage({ label: "Next" }),
+            ]);
+
+            const results = uut
+                .getSugarCubeParser("2.37.3")
+                ?.generateCompletions(doc, Position.create(1, 9), [], index);
+
+            expect(results?.itemDefaults?.editRange).to.eql(
+                Range.create(1, 8, 1, 11),
+            );
+        });
     });
 
     describe("API", () => {
@@ -1582,7 +1695,7 @@ describe("SugarCube Completions", () => {
             // A passage header
             ":: P $x|",
             // A string or comment in a macro's arguments
-            "<<goto 'Sa|",
+            "<<print 'Sa|",
             "<<= /* Sa|",
             "<<= $x\n// Sa|\n>>",
         ]) {

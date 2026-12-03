@@ -4,12 +4,15 @@
  */
 
 import { Range } from "vscode-languageserver";
+import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { ParsingState } from "../../types";
 import { EnumRecord, SugarCubeParsingState } from "../types";
 import {
     ArgumentToken,
+    LinkMarkupData,
     MacroParse,
+    parseSquareBracketedMarkup,
     parseSugarCubeTwineLink,
 } from "./sc2-lexer-parser";
 
@@ -208,7 +211,8 @@ const settingsSetupAccessRegexp: RegExp = /^(?:set(?:tings|up))[.[]/;
 const varTestRegexp: RegExp = /^[$_][$A-Z_a-z][$0-9A-Z_a-z]*/;
 
 /**
- * Convert a lexed argument token to a T3LT macro arg.
+ * Convert a lexed argument token to a T3LT macro arg while parsing,
+ * capturing the references and semantic tokens in any link or image markup.
  *
  * @param token Lexed argument token.
  * @param state Parsing state.
@@ -220,10 +224,29 @@ export function macroArgumentTokenToT3LTArg(
     state: ParsingState,
     sugarCubeState: SugarCubeParsingState,
 ): Arg | undefined {
+    return argumentTokenToT3LTArg(token, state.textDocument, (text) =>
+        parseSugarCubeTwineLink(text, 0, token.at, state, sugarCubeState),
+    );
+}
+
+/**
+ * Convert a lexed argument token to a T3LT macro arg.
+ *
+ * @param token Lexed argument token.
+ * @param textDocument Document containing the token.
+ * @param parseMarkup Parses the token's link or image markup.
+ * @returns The macro arg, or undefined if the argument token couldn't be converted.
+ */
+export function argumentTokenToT3LTArg(
+    token: ArgumentToken,
+    textDocument: TextDocument,
+    parseMarkup: (text: string) => LinkMarkupData = (text) =>
+        parseSquareBracketedMarkup(text, 0),
+): Arg | undefined {
     let arg = token.text;
     const range = Range.create(
-        state.textDocument.positionAt(token.at),
-        state.textDocument.positionAt(token.at + token.text.length),
+        textDocument.positionAt(token.at),
+        textDocument.positionAt(token.at + token.text.length),
     );
     if (token.type === MacroParse.Item.Bareword) {
         // This imitates the parsing of Barewords in the original code
@@ -315,13 +338,7 @@ export function macroArgumentTokenToT3LTArg(
             range,
         };
     } else if (token.type === MacroParse.Item.SquareBracket) {
-        const markup = parseSugarCubeTwineLink(
-            arg,
-            0,
-            token.at,
-            state,
-            sugarCubeState,
-        );
+        const markup = parseMarkup(arg);
         if (markup.error !== undefined) {
             return undefined;
         }

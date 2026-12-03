@@ -130,6 +130,12 @@ export type CompletionSite =
            * The argument tokens before it.
            */
           earlierArguments: ArgumentToken[];
+          /**
+           * The token of the argument the position is in, up to the
+           * position, or undefined if the position starts a new argument.
+           * An unclosed string or markup is an error token.
+           */
+          currentArgument: ArgumentToken | undefined;
       }
     /** A script passage or a `<<script>>` macro's body */
     | { kind: "script"; language: "javascript" | "twinescript"; path: Path };
@@ -430,6 +436,7 @@ function classifyInMacro(
         macro: head.ref,
         argumentIndex,
         earlierArguments: tokens.slice(0, argumentIndex),
+        currentArgument: tokens.at(argumentIndex),
     };
 }
 
