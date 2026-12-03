@@ -25,17 +25,19 @@ the parse failure context, which is built _from_ it.
 
 **Rule**: a pure function from a parse failure context to an improved diagnostic,
 or `undefined` if it doesn't apply. Rules are nearly data: each recognizes one
-shape of mistake and carries a _kind_ tag naming it.
+shape of mistake and carries a **mistake kind** naming it.
 
 **Arbitration**: choosing among the rules that matched. Picks the candidate whose
 position is closest to, and not after, Acorn's reported error position, with rule
 priority as the tiebreak. _Avoid_: "priority", "ranking" — those name only the
 tiebreak, not the mechanism.
 
-**Kind**: the internal tag a rule attaches to its diagnostic
-(`unclosed-delimiter`, `incomplete-expression`, …). Internal on purpose: it is
-_not_ a `DiagnosticCode`, because diagnostic codes are user-disableable and a
+**Mistake kind**: the internal tag a rule attaches to its diagnostic
+(`unclosed-delimiter`, `incomplete-expression`, …), as `ImprovedMessageKind`
+in `acorn-errors/rules.ts`. Internal on purpose: it is _not_ a
+`DiagnosticCode`, because diagnostic codes are user-disableable and a
 per-error taxonomy would let users silence individual syntax errors.
+_Avoid_: bare "kind", which the code uses for many unrelated tags.
 
 **Repair marker**: how `acorn-loose` signals a place it had to patch over — a
 `✖` identifier, a zero-width dummy node, a synthetic token. Named here mainly so
@@ -106,6 +108,13 @@ some to `js-parser.ts` in the same exclusion set as its host globals.
 (`SugarCube.State`, `SugarCube.setup`). Not every story-format built-in is an
 export: `Template`, `LoadScreen` and `recall()` aren't, so
 `SugarCube.Template` is `undefined`.
+
+**API kind**: what sort of SugarCube API a catalog entry is (`object`,
+`method`, `property`, `config`, `function`, `task-object`,
+`story-data-object`), as `SugarCubeApiKind` in `sugarcube-api.ts`. A
+namespace in an API object (`Save.browser`) is an `object`. The API kind
+decides how a deprecated API's use is detected and which completion kind
+the API is offered with. _Avoid_: bare "kind".
 
 **Story script file**: a `.js` file matched by the project's `storySourceFiles`
 (and not by `ignores`), compiled into the built story as Story JavaScript. Treated
