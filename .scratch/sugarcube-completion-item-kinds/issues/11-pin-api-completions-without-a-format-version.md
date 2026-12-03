@@ -22,6 +22,6 @@ The same holds where other tickets add completions: macro names (13), and task o
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test with no format version in StoryData
+- [x] Each row of the table above has a test with no format version in StoryData
