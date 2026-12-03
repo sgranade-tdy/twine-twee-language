@@ -20,8 +20,26 @@ Note: until ticket 12 lands, `:: P [Twine.|` at the end of a document hangs the 
 
 **Blocked by:** 12 (Fix the tag completion hang at the end of a document)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] The special names have one source table, with versions
-- [ ] Existing tag completions (project tags, `tt3-disable` codes) are unchanged
+- [x] Each row of the table above has a test
+- [x] The special names have one source table, with versions
+- [x] Existing tag completions (project tags, `tt3-disable` codes) are unchanged
+
+## Outcome
+
+The table is `server/src/passage-text-parsers/sugarcube/sugarcube-special-names.ts`, taken from `special-names.md` at SugarCube commit ba17b12. The parser's special-passage, media-tag and `bookmark` checks now read their versions and deprecations from it. `StoryTitle` and `Start` are in the table. `StorySettings` is left out because SugarCube doesn't use it.
+
+`StoryFormatParser` has two new optional methods, `getSpecialPassageNames` and `getSpecialPassageTags`. SugarCube implements both. Chapbook and Harlowe don't implement them yet, so they get no special-name completions.
+
+Decisions agreed with the user:
+
+- A name that's deprecated at the project's version (`StoryShare` and `bookmark` at 2.37.0 or later) isn't offered. API completions already work this way. With no format version, every name is offered, as API completions do.
+- Special tags use `CompletionItemKind.Text`, like the project's other tags.
+
+Other behavior:
+
+- A passage name completion's edit range is the header's whole name. A name that another passage already has is left out. The header's own passage doesn't count, so a header that already names `StoryInit` still gets `StoryInit`.
+- If every special name is filtered out, header-name completion returns nothing and the story format's own completions get a chance to run, the same as before this change.
+- Special tags aren't added in the `tt3-disable` branch, and tags the passage already has aren't offered.
+- The deprecated-tag check now goes through every tag in the table and every tag on the passage. A passage with `bookmark` twice gets one warning for each.
