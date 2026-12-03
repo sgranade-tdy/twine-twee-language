@@ -321,7 +321,7 @@ const apiCompletionKinds: Record<
  * @param index Project index.
  * @returns Completions list.
  */
-function generateApiAndFunctionCompletions(
+function generateApiCompletions(
     document: TextDocument,
     text: string,
     textOffset: number,
@@ -458,7 +458,7 @@ export function generateCompletions(
                         index,
                     );
                     if (completions !== null) return completions;
-                    return generateApiAndFunctionCompletions(
+                    return generateApiCompletions(
                         document,
                         subLine,
                         subLineOffset,
