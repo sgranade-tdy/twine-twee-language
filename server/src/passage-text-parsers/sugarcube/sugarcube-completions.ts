@@ -18,7 +18,6 @@ import {
     apiKinds,
     deprecatedApis,
     storyDataObjects,
-    sugarCubeBuiltInFunctions,
     SugarCubeApiKind,
 } from "./sugarcube-api";
 import { isSigil } from "./sugarcube-script-symbols";
@@ -330,7 +329,7 @@ function generateApiAndFunctionCompletions(
 ): CompletionList | null {
     const completions: string[] = [];
 
-    // Get a list of available APIs that start with text
+    // Get a list of available APIs and built-in functions that start with text
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
     for (const [path, availabilityVersion] of apiIntroducedIn.entries()) {
         if (
@@ -350,10 +349,6 @@ function generateApiAndFunctionCompletions(
                 else completions.push(path.slice(0, ndx));
             }
         }
-    }
-    // Add in functions
-    for (const fn of sugarCubeBuiltInFunctions) {
-        if (fn.startsWith(text)) completions.push(fn);
     }
     // Add in SugarCube objects
     for (const o of storyDataObjects) {
