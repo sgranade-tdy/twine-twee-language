@@ -18,7 +18,7 @@ The `<</...>>` completions after `>>` (`generateMacroContainerCloseCompletions`)
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] A widget defined in the project is offered at every version
+- [x] Each row of the table above has a test
+- [x] A widget defined in the project is offered at every version
