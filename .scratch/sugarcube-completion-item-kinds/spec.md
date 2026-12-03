@@ -1,6 +1,6 @@
 # Give SugarCube API completions the right kind
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 **Category:** enhancement
 
 Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02). Was blocked by that spec's ticket 04, now done.
@@ -24,3 +24,8 @@ Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02). Was blocked by tha
   - **Deprecation tag.** Deprecated entries are filtered out once the project's version reaches their deprecation version, so `CompletionItemTag.Deprecated` would only matter if that filter changes. Treat that as a separate decision. `deprecatedApis` has the data either way.
   - **Tests.** `sugarcube-completions.test.ts` has an `apiCompletionLabels(text, formatVersion)` helper in the "API" block. It returns labels only, so kind tests need a variant that returns `[label, kind]`. One existing test depends on item order (`Save.onLoad` before `Save.onSave`), and order follows catalog order.
   - **Unrelated gap** spotted in review: no test pins that `Config.navigation` isn't completed before 2.13.0 (its only member's version). It could be added in this work.
+- 2026-12-02: Triaged and ticketed under `issues/`. Answers to the open questions:
+  - **Kind mapping.** `object` → `Module`, `method` → `Method`, `function` → `Function`, `property` and `config` → `Property`, `story-data-object` → `Variable` (ticket 02). `Module` was picked for its meaning, a namespace of members rather than something constructed with `new`. Visual contrast with passage-name completions (`Class`) doesn't matter, since the two never share a list.
+  - **Partial paths.** A completion that names a namespace (`Save.br` → `Save.browser`) takes the namespace's kind, looked up by the cut path (ticket 02).
+  - **Deprecation tag.** Out of scope. Deprecated entries keep today's filtering.
+  - **Found while triaging.** Typing a trailing dot (`Save.`) offers no members, because every member is cut back to `Save` (ticket 01, which blocks 02). API objects without members in the catalog (`Util`, `Browser`, `session`, ...) are never completed (ticket 04). Ticket 03 audits the API completions for other holes.
