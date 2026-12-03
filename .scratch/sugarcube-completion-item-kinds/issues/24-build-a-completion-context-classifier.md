@@ -200,10 +200,20 @@ Things to know:
 - **Erased text.** Macro boundaries and argument tokens come from the passage with unparsed text erased, as the parser sees it. `in` and paths come from the document text, so `/* $fo| */` in markup still offers variables, as before.
 - **Argument tokens.** `tokenizeMacroArguments` runs as is. It lexes an unclosed `/*` or `//` as a bareword, so `<<= /* Sa|` has argument index 1 with `/*` before it, and an unclosed `"` that runs onto the next line becomes one error token.
 - **A `<<` that the pattern doesn't match** (`<< set`) still opens a macro for the classifier, after the last walked macro before the cursor. A stray `<<` before that is ignored, as the parser ignores it.
-- **Header tag offsets.** `findHeaderTagList` gives each tag its true offset. The server parser still locates each tag at its first `indexOf` in the list, as it did, so its locations don't change. The two differ when a tag is a substring of an earlier one (`[ab a]` puts `a` at the `a` in `ab`) and for the empty tag a leading space makes (the parser puts it at the `[`).
 - **Header regexes left in `parser.ts`.** `/^::\s*StoryData\b.*?\r?\n/gm` and `/^::/gm` find the StoryData passage and the next passage start during a partial parse. They do different jobs from `passageHeaderRegex` and aren't defined anywhere else, so they stay.
 - **A run of `<`.** `<<<se|` opens the macro at the last two `<`, as SugarCube's pattern does, so it's still a macro name.
 - **`macro-close-name` has no `path`.** The dispatcher takes the path from the name's start with `pathEndingAt`, as `argument` sites get theirs.
+
+## Decisions after review
+
+Settled 2026-12-03, after the code review:
+
+- **The parser locates tags by the helper's offsets.** It used to place each tag at its first `indexOf` in the list, which put `a` in `:: P [ab a]` inside `ab`. Tags are rename targets, so renaming `a` there would have edited `ab`. This changes what the parser reports, which this ticket otherwise avoided: the old locations were a rename bug, not behavior to keep.
+- **A repeated tag has one reference per use.** `passage.tags` keeps one entry per distinct tag, at its first use, so renaming `a` in `[a b a]` changes both. Tags are now told apart after unescaping, so `a` and `\a` are one tag.
+- **No empty tags.** `findHeaderTagList` skips them, so `[ a ]` and `[]` no longer yield an empty tag. The server parser no longer reports one or sends it to the index's tag list (and from there to tag completions), and the client build no longer writes `tags=" a"`.
+- **The classifier keeps calling `tokenizeMacroArguments`.** Tickets 16 and 17 need `argumentIndex` and `earlierArguments`, and the cost is one lex of the body up to the cursor. Tokens come from the erased text, as the parser's do. An unclosed `/*` or `//` stays a bareword token: `in` is `comment` there, and ticket 07 stops completions inside comments, so nothing reads that index.
+
+Tests: a table of tag locations and references in `parser.test.ts` (`[ab a]`, `[a b a]`, `[ a ]`, `[]`), and rows for `[ tag-1 ]` and `[]` in the client's `twee-parser.test.ts`.
 
 ## T3LT changes
 
