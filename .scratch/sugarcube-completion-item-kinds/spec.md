@@ -41,7 +41,7 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 | F: variables | 19 → 18 → 20 → 08 | 19, 18 and 08 all edit `generateVariableAndPropertyCompletions` and its edit range. 20's examples assume 19 is done. 08 goes last: it gives the classifier's `Path` an end offset, which lanes C and E read. |
 | A: link setters | 10, after 07 | Lane A already edits `generateTwineLinkCompletions`. 21 is done. |
 
-**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged (21 has landed, but 24 changed `sugarcube-parser.ts`, so re-read the ticket first). Then 25 last.
+**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged (21 has landed, but 24 changed `sugarcube-parser.ts`, so re-read the ticket first). 29 once triaged: it changes the macro walk the parser shares, so it doesn't run in parallel with other edits to `sugarcube-macro-walk.ts`. Then 25 last.
 
 **Worktree notes:**
 
@@ -66,3 +66,4 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 - 2026-12-02: Ticket 03's audit widened past API completions at the author's request. Tickets 05–24 in `issues/` now cover SugarCube completion holes in general (macro names, passage names, keywords, variables, passage headers), a tag completion hang that affects every story format (12), a context classifier that the context tickets build on (24), and a final scrub (25).
 - 2026-12-02: Ticket 12's review found tag completions offered inside passage metadata when no tag list comes first. Ticketed as 27, in lane A between 12 and 21, since all three edit `generatePassageTagCompletions`.
 - 2026-12-03: Ticket 15's review found `<</` in a `<<script>>` body offers nothing. Ticketed as 28, in lane D after 15. Decided in grilling: offer only `script` there, count any `<</` in the body (SugarCube doesn't lex it), keep script passages at nothing, and let the `macro-close-name` site win over ticket 09's script completions.
+- 2026-12-03: Ticket 28's review found that a `<</script>>` or `<</` in a `/* */` comment in a `<<script>>` body is erased before the macro walk, so the parser and the classifier miss it. Ticketed as 29, needs triage.
