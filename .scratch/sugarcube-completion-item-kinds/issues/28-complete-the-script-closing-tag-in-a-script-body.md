@@ -17,8 +17,9 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 **Design:**
 
-- Classifier (`sugarcube-completion-context.ts`, its script branch): in a `<<script>>` body, a position after `<</` and any word characters is a `macro-close-name` site, with `nameStart` and `nameEnd` as elsewhere. `openContainers` is unchanged.
-- Generator (`generateMacroCloseNameCompletions` in `sugarcube-completions.ts`): when the innermost open container is `script`, offer only `script`. The innermost container is `script` only in a script body, since the classifier ignores every macro there except `<</script>>`.
+- Macro walk (`sugarcube-macro-walk.ts`): `MacroWalk.openScript` gives the open `<<script>>` whose body the walk is in. The walk owns the script body rule, and the classifier asks it, without looking at `openMacros` itself.
+- Classifier (`sugarcube-completion-context.ts`, its script branch): in a `<<script>>` body, a position after `<</` and any word characters is a `macro-close-name` site, with `nameStart` and `nameEnd` as elsewhere. Every `macro-close-name` site has a `closable` list: only the open `<<script>>` in its body, and all open containers elsewhere. `openContainers` is unchanged.
+- Generator (`generateMacroCloseNameCompletions` in `sugarcube-completions.ts`): offers the site's `closable` names, and knows nothing about script bodies.
 - The `macro-close-name` site wins over ticket 09's script completions: `<</s|` in a body offers `script`, not `setup`. 09 isn't a blocker. Whichever of 09 and 28 lands second adds a test row showing the other still holds.
 
 **Blocked by:** 15 (Complete the closing tag after `<</`), which supplies the generator

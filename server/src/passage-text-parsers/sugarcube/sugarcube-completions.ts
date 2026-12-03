@@ -197,13 +197,14 @@ const closingBracketsRegex = /[ \t]*>>/y;
 
 /**
  * Generate completions for a closing macro's name after `<</`: the names of
- * the open container macros, innermost first.
+ * the container macros it can close, innermost first.
  *
  * @param document Document in which to generate the completions.
  * @param nameStart Document offset of the closing macro's name.
  * @param nameEnd Document offset of the end of the closing macro's name.
  * @param position Completion position.
- * @param openContainers Open container macros, innermost first.
+ * @param closable Container macros the closing macro can close, innermost
+ * first.
  * @returns Completions, or null if there are none.
  */
 function generateMacroCloseNameCompletions(
@@ -211,7 +212,7 @@ function generateMacroCloseNameCompletions(
     nameStart: number,
     nameEnd: number,
     position: Position,
-    openContainers: readonly OpenContainer[],
+    closable: readonly OpenContainer[],
 ): GeneratedCompletions | null {
     const text = document.getText();
     const partialName = text.slice(nameStart, document.offsetAt(position));
@@ -222,12 +223,6 @@ function generateMacroCloseNameCompletions(
         document.positionAt(nameStart),
         document.positionAt(nameEnd),
     );
-    // Only `<</script>>` closes anything in a `<<script>>` body, which is
-    // always the innermost container
-    const closable =
-        openContainers[0]?.name === "script"
-            ? openContainers.slice(0, 1)
-            : openContainers;
     const names = closable
         .map((c) => c.name)
         .filter((name) => name.startsWith(partialName));
@@ -600,7 +595,7 @@ export function generateCompletions(
                 site.nameStart,
                 site.nameEnd,
                 position,
-                openContainers,
+                site.closable,
             );
             break;
         case "after-macro":
