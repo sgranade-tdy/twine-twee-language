@@ -18,7 +18,7 @@ Reproduce through the server's `generateCompletions` (`server/src/completions.ts
 
 Use the macro's parsed parameter types (`MacroInfo.arguments`, `sc2/t3lt-parameters.ts`) to decide which argument takes a passage, so T3LT custom macros with `passage` parameters work too. The edit replaces the text inside the quotes. A name with a quote in it needs escaping, or the other quote type.
 
-**Blocked by:** 07 (Respect strings and comments in macro arguments). 07 stops API completions inside strings, and this ticket puts passage names there.
+**Blocked by:** 24 (Build a completion context classifier), which supplies the argument's parameter type, and 07 (Respect strings and comments in macro arguments). 07 stops API completions inside strings, and this ticket puts passage names there.
 
 **Status:** ready-for-agent
 

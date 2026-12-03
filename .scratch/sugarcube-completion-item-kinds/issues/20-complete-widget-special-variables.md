@@ -14,7 +14,7 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 Check SugarCube's docs for the version each variable arrived in, and for when `$args` was deprecated in favor of `_args`, then gate them like other completions. Record the versions on this ticket.
 
-**Blocked by:** None (can start immediately). Ticket 19 removes the half-typed `_ar` from these lists.
+**Blocked by:** 24 (Build a completion context classifier), which says whether the position is in a widget and which kind. Ticket 19 removes the half-typed `_ar` from these lists.
 
 **Status:** ready-for-agent
 

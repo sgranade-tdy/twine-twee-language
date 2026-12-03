@@ -62,4 +62,4 @@ Follow SugarCube's actual behavior when deciding what's a hole, not the current 
     - Temporary variables set in other passages are offered. `<<include>>` and widgets share the temporaries of the passage that runs them, so they're in scope.
     - Widget names, `$player.` properties, `settings.` toggles and `setup.` properties all complete.
     - Passage names complete in `<<goto [[...` link markup.
-  - **Refactor (24, needs-triage).** The completion code finds the cursor's context by scanning characters, and most of the holes above are gaps in that scan. Ticket 24 describes the current state and recommends building a context classifier before 07 and 14–17, with a final scrub after the rest.
+  - **Refactor.** The completion code finds the cursor's context by scanning characters, and most of the holes above are gaps in that scan. Decided: build a context classifier first (24), ahead of 07 and the other tickets that add a context (09, 10, 14–17, 20), and scrub the code after everything else (25).

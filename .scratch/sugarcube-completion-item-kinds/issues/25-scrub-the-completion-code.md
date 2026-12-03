@@ -1,0 +1,18 @@
+# 25: Scrub the completion code
+
+**What to build:** a cleanup pass over the completion code once every other completion ticket in this folder has landed: `sugarcube-completions.ts`, the server-level `completions.ts`, and `chapbook-completions.ts` where it shares shape with them. Ticket 24 rebuilds SugarCube completions on a context classifier first. This pass tidies what the tickets after it leave behind.
+
+Look at:
+
+- Generators that ended up alike, and helpers that only one caller uses.
+- The server-level `generateTwineLinkCompletions` and `generatePassageTagCompletions`, which scan characters by hand (ticket 12's hang was in one). Move them onto a classifier like ticket 24's, if ticket 10 hasn't already.
+- Chapbook's own `generateVariableAndPropertyCompletions`. Compare it with SugarCube's and share what's the same.
+- Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
+- Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does.
+
+**Blocked by:** 05 through 24
+
+**Status:** ready-for-agent
+
+- [ ] Every completion test passes, with test changes limited to the shared helpers
+- [ ] No completion generator in the server scans characters to find its context

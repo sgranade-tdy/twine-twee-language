@@ -20,7 +20,7 @@ SugarCube's macro parser lexes quoted arguments, so `<<= ">>">>` prints `>>`. Th
 
 Passage-name completions inside `<<goto "` are a separate feature. This ticket only stops the API completions there.
 
-**Blocked by:** None (can start immediately)
+**Blocked by:** 24 (Build a completion context classifier), which tells strings and comments apart from expressions
 
 **Status:** ready-for-agent
 

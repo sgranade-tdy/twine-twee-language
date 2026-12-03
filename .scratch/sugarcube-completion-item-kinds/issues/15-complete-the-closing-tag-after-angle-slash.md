@@ -14,7 +14,7 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 If `>>` already follows the cursor, the completion inserts only the name. The existing completion after `>>` (`<<if>>|` offers `<</if>>`) is unchanged.
 
-**Blocked by:** None (can start immediately). Shares the open-container lookup with ticket 14.
+**Blocked by:** 24 (Build a completion context classifier), which recognizes `<</` and supplies the open containers
 
 **Status:** ready-for-agent
 
