@@ -62,9 +62,9 @@ export interface HeaderTagList {
      */
     end: number | undefined;
     /**
-     * The list's contents split on whitespace, as written. Without a closing
-     * `]`, the list runs to the end of the text. Leading or trailing
-     * whitespace yields an empty tag, as `split()` does.
+     * The list's tags, as written and in order, repeats included: its
+     * contents split on whitespace. Without a closing `]`, the list runs to
+     * the end of the text.
      */
     tags: RawHeaderTag[];
 }
@@ -97,17 +97,10 @@ export function findHeaderTagList(text: string): HeaderTagList | undefined {
     const closeMatch = closeTagListRegex.exec(text.slice(open + 1));
     const close = closeMatch === null ? undefined : open + 1 + closeMatch.index;
     const contents = text.slice(open + 1, close);
-    const tags: RawHeaderTag[] = [];
-    // Split on whitespace as `split(/\s+/)` does, keeping each tag's offset
-    let tagStart = 0;
-    for (const separator of contents.matchAll(/\s+/g)) {
-        tags.push({
-            text: contents.slice(tagStart, separator.index),
-            at: open + 1 + tagStart,
-        });
-        tagStart = separator.index + separator[0].length;
-    }
-    tags.push({ text: contents.slice(tagStart), at: open + 1 + tagStart });
+    const tags: RawHeaderTag[] = [...contents.matchAll(/\S+/g)].map((m) => ({
+        text: m[0],
+        at: open + 1 + m.index,
+    }));
     const end =
         close === undefined
             ? undefined

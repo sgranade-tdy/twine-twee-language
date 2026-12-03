@@ -546,32 +546,32 @@ function parsePassageHeader(
                 );
                 unparsedHeader = "";
             } else {
-                const tagListText = unparsedHeader.slice(0, tagList.end);
-                const rawTags = new Set(tagList.tags.map((t) => t.text));
-                tags = [...rawTags].map((tag): Label => {
-                    // Each tag is located at its first occurrence in the list
-                    const tagIndex = parsingIndex + tagListText.indexOf(tag);
-                    return {
-                        contents: unescapeHeaderText(tag),
+                // A repeated tag is one tag, at its first use, with a
+                // reference at each use
+                const tagsByContents = new Map<string, Label>();
+                for (const rawTag of tagList.tags) {
+                    const tagIndex = parsingIndex + rawTag.at;
+                    const label: Label = {
+                        contents: unescapeHeaderText(rawTag.text),
                         location: Location.create(
                             state.textDocument.uri,
                             Range.create(
                                 state.textDocument.positionAt(tagIndex),
                                 state.textDocument.positionAt(
-                                    tagIndex + tag.length,
+                                    tagIndex + rawTag.text.length,
                                 ),
                             ),
                         ),
                     };
-                });
-                // Capture the tags as symbol references
-                for (const t of tags) {
+                    if (!tagsByContents.has(label.contents))
+                        tagsByContents.set(label.contents, label);
+                    // Capture the tag as a symbol reference
                     state.callbacks.onSymbolReference({
-                        contents: t.contents,
-                        location: t.location,
+                        ...label,
                         kind: TwineSymbolKind.Tag,
                     });
                 }
+                tags = [...tagsByContents.values()];
                 // Skip the list and any whitespace after it
                 unparsedHeader = unparsedHeader.substring(tagList.end);
                 parsingIndex += tagList.end;

@@ -47,6 +47,8 @@ Four big changes:
 
 - The extension now offers to set up the workspace's directories when the extension starts instead of waiting until a `.twee` file is opened.
 - The "Run Twine game" button doesn't appear until after a game is built.
+- SugarCube: Completions now follow SugarCube's macro rules. A `>>` or `<<` inside a quoted string in a macro no longer ends or starts a macro, and a `<<` inside a comment or a `{{{ }}}`, `""" """`, `<nowiki>`, `<html>`, `<script>` or `<style>` block no longer brings up macro names.
+- SugarCube: After a macro's closing `>>`, completions offer a closing tag only for container macros like `<<if>>`, not for macros like `<<set>>`.
 
 ### Fixed
 
@@ -57,6 +59,8 @@ Four big changes:
 - Changing only the capitalization of a story format's name (e.g. `Sugarcube` to `SugarCube`) no longer re-downloads or reindexes.
 - Extraneous text after an expression now raises an error.
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
+- Renaming a passage tag no longer changes the wrong tag when its name is part of an earlier tag's name, and now renames every use of a tag repeated in one header.
+- Spaces at the start or end of a passage's tag list no longer create an empty tag, which showed up as a blank tag completion and as extra spaces in built games' passage tags.
 - SugarCube: Improved syntax highlighting of twee links.
 - SugarCube: Fixed parsing of special variables in `<<script>>` macros.
 - SugarCube: Now includes story variables and properties only assigned to in e.g. `<<set>>` macros in completions.
@@ -68,6 +72,8 @@ Four big changes:
 - SugarCube: Now properly indexes image links.
 - SugarCube: Now properly handles comma-separated lists in `<<unset>>`.
 - SugarCube: The `<<choice>>` macro is now named "choice" and not "actions", whoops.
+- SugarCube: Macro names with hyphens (such as a widget named `my-widget`) now complete.
+- SugarCube: Passage header lines, `<<script>>` macro bodies and script passages no longer get stray variable or API completions.
 
 ## [1.1.5] - 2026 04 12
 
