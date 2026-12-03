@@ -11,10 +11,10 @@ Simulating the current cut logic shows the bug:
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `Save.` completes to the next path segment of each available member (`Save.browser`, `Save.onLoad`, ...), deduplicated
-- [ ] A nested trailing dot (`Save.browser.`) completes to the next segment under that namespace
-- [ ] Version gating and the deprecation filter apply the same way they do for `Save.b`
-- [ ] Existing partial-path and top-level completions (`Sa`, `Save.b`, `Config.ui.u`) are unchanged
-- [ ] Tests cover the trailing-dot cases
+- [x] `Save.` completes to the next path segment of each available member (`Save.browser`, `Save.onLoad`, ...), deduplicated
+- [x] A nested trailing dot (`Save.browser.`) completes to the next segment under that namespace
+- [x] Version gating and the deprecation filter apply the same way they do for `Save.b`
+- [x] Existing partial-path and top-level completions (`Sa`, `Save.b`, `Config.ui.u`) are unchanged
+- [x] Tests cover the trailing-dot cases
