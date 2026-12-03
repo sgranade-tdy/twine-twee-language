@@ -21,3 +21,7 @@ The same applies in script code once ticket 09 lands, where `State.variables.` i
 
 - [ ] Each row of the table above has a test
 - [ ] `State.v|` still offers the API path `State.variables`
+
+## Comments
+
+- 2026-12-03: Also cover the `SugarCube.` and `window.SugarCube.` prefixes from ticket 05. Ticket 05 completes API paths after them, but not what the variable generator offers. `<<= setup.d|` offers the project's `setup` properties, while `<<= SugarCube.setup.d|` offers nothing, because `generateVariableAndPropertyCompletions` only recognizes a story data object at the start of the text. The same goes for `SugarCube.State.variables.` once this ticket's roots work. Labels keep the prefix, as in ticket 05.
