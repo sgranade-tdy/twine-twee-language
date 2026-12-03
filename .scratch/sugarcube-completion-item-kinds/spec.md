@@ -45,7 +45,6 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 
 **Worktree notes:**
 
-- Add each ticket's tests in a new `describe` block in `sugarcube-completions.test.ts`, so merges between lanes stay simple.
 - In a worktree, `@tt3/shared` resolves to the main checkout's `shared/` unless `client/` and `server/` get local `node_modules/@tt3/shared` symlinks. No ticket here should touch `shared/` as written. If one does (22 or 23 adding diagnostic codes), set up the links before trusting its tests.
 
 ## Comments
