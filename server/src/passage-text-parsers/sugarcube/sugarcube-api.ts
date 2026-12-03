@@ -703,6 +703,12 @@ export const apiKinds: ReadonlyMap<string, SugarCubeApiKind> = new Map(
 );
 
 /**
+ * Name of the global SugarCube exports its APIs on, reached as `SugarCube`
+ * or `window.SugarCube`.
+ */
+export const sugarCubeGlobal = "SugarCube";
+
+/**
  * SugarCube exports: the members of `window.SugarCube` that are
  * story-format built-ins.
  */

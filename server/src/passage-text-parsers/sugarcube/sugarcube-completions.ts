@@ -21,6 +21,7 @@ import {
     memberlessApiObjectIntroducedIn,
     storyDataObjects,
     sugarCubeExports,
+    sugarCubeGlobal,
     SugarCubeApiKind,
 } from "./sugarcube-api";
 import { isSigil } from "./sugarcube-script-symbols";
@@ -341,9 +342,8 @@ function generateMacroNameCompletions(
     return null;
 }
 
-// The global SugarCube exports its APIs on, and a path's prefix that names
-// it (`SugarCube.` or `window.SugarCube.`)
-const sugarCubeGlobal = "SugarCube";
+// A path's prefix that names the SugarCube global (`SugarCube.` or
+// `window.SugarCube.`)
 const sugarCubeGlobalPrefixRegex = new RegExp(
     `^(?:window\\.)?${sugarCubeGlobal}\\.`,
 );
