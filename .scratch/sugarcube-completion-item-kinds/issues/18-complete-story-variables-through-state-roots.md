@@ -15,7 +15,9 @@ Reproduce in a passage, SugarCube 2.37.3, in a project whose `StoryInit` runs `<
 
 The same applies in script code once ticket 09 lands, where `State.variables.` is the usual way to reach story variables. Labels drop the sigil, and their kind is `Variable` (`Property` past the first segment), the same as sigiled completions.
 
-**Blocked by:** None (can start immediately)
+Script sites: ticket 09 says sigiled variable completions don't belong in plain JavaScript, but these roots do. This ticket runs first (lane F), so make the variable generator work from any `Path` and leave `script` sites to 09. When 09 lands it routes `script` sites to this generator for non-sigil roots only (plus sigils in a `<<script TwineScript>>` body). Add a test for `State.variables.` in a script passage in whichever ticket lands second.
+
+**Blocked by:** None. It shares `generateVariableAndPropertyCompletions` with 19 and 08, so it runs in lane F after 19 (see `../spec.md`).
 
 **Status:** ready-for-agent
 

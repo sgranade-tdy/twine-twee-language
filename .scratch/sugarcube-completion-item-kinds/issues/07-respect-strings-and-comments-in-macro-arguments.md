@@ -13,14 +13,14 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor). The first rows go 
 | `<<goto 'Sa\|` | `Save` | no API completions |
 | `<<= /* Sa\|` | `Save` | no API completions |
 | `<<= $x` / `// Sa\|` / `>>` (a multi-line macro) | `Save` | no API completions |
-| `<<= ">>" + Sa\|>>` | nothing | `Save` |
+| `<<= ">>" + Sa\|>>` | `Save`: done by ticket 24, pinned in `sugarcube-completions.test.ts` | `Save` |
 | `` <<= `${Sa\| `` | `Save` | `Save` (template substitutions are expressions, so this one is right today) |
 
-SugarCube's macro parser lexes quoted arguments, so `<<= ">>">>` prints `>>`. That's why the `">>"` row is a hole.
+SugarCube's macro parser lexes quoted arguments, so `<<= ">>">>` prints `>>`. The classifier from ticket 24 already honors this, so the `">>"` row needs no new work. Every other row stops API completions when the classifier's `argument` site has `in` of `string` or `comment`.
 
 Passage-name completions inside `<<goto "` are a separate feature. This ticket only stops the API completions there.
 
-**Blocked by:** 24 (Build a completion context classifier), which tells strings and comments apart from expressions
+**Blocked by:** 24 (Build a completion context classifier), done
 
 **Status:** ready-for-agent
 
