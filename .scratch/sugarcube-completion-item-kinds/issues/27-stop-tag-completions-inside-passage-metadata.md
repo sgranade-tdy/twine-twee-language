@@ -1,4 +1,4 @@
-# 26: Stop tag completions inside passage metadata
+# 27: Stop tag completions inside passage metadata
 
 **What to build:** a cursor inside a passage header's metadata (`{...}`) gets no tag completions, even when the metadata contains a `[`. Today the server offers the project's tags there, and accepting one overwrites part of the metadata.
 

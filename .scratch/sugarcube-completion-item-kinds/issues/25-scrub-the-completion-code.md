@@ -11,7 +11,7 @@ Look at:
 - Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
 - Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does, and simplify tests where possible by combining `describe` blocks that were separate for ease of merging, and removing redundant rows from table-driven tests and redundant tests.
 
-**Blocked by:** 05 through 24, and 26
+**Blocked by:** 05 through 24, 26 and 27
 
 **Status:** ready-for-agent
 
