@@ -146,6 +146,9 @@ export interface CompletionContext {
 /**
  * Get the path that ends at an offset.
  *
+ * The path includes a call without arguments that a member follows, as in
+ * `variables().x`.
+ *
  * @param text Text containing the path.
  * @param offset Offset where the path ends.
  * @param floor Offset before which the path can't start.
@@ -153,7 +156,18 @@ export interface CompletionContext {
  */
 export function pathEndingAt(text: string, offset: number, floor = 0): Path {
     let start = offset;
-    while (start > floor && /[\w.$]/.test(text[start - 1])) --start;
+    for (;;) {
+        while (start > floor && /[\w.$]/.test(text[start - 1])) --start;
+        if (
+            start < offset &&
+            text[start] === "." &&
+            start - 3 >= floor &&
+            text.slice(start - 2, start) === "()" &&
+            /[\w$]/.test(text[start - 3])
+        )
+            start -= 2;
+        else break;
+    }
     return { text: text.slice(start, offset), start };
 }
 

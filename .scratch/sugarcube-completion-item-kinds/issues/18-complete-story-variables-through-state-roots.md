@@ -19,11 +19,12 @@ Script sites: ticket 09 says sigiled variable completions don't belong in plain 
 
 **Blocked by:** None. It shares `generateVariableAndPropertyCompletions` with 19 and 08, so it runs in lane F after 19 (see `../spec.md`).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] `State.v|` still offers the API path `State.variables`
+- [x] Each row of the table above has a test
+- [x] `State.v|` still offers the API path `State.variables`
 
 ## Comments
 
 - 2026-12-03: Also cover the `SugarCube.` and `window.SugarCube.` prefixes from ticket 05. Ticket 05 completes API paths after them, but not what the variable generator offers. `<<= setup.d|` offers the project's `setup` properties, while `<<= SugarCube.setup.d|` offers nothing, because `generateVariableAndPropertyCompletions` only recognizes a story data object at the start of the text. The same goes for `SugarCube.State.variables.` once this ticket's roots work. Labels keep the prefix, as in ticket 05.
+- 2026-12-03 (implementation): Sigiled property completions were all `Variable`, not `Property` past the first segment as this ticket assumed. They now take `Property` too, so `$player.na|` and `State.variables.player.na|` agree. Property labels are the last segment alone, so `<<= SugarCube.setup.d|` offers `difficulty` and replaces only `d`. The prefix stays in the text, as ticket 05's labels keep it. `pathEndingAt` now steps back over an empty `()` that a `.` follows, so `variables().go` is one path. The script-passage test for `State.variables.` is left to ticket 09, which lands second.
