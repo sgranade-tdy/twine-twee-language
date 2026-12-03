@@ -161,13 +161,51 @@ This ticket touches `shared/`, which `spec.md`'s worktree notes say no ticket di
 
 **Blocked by:** None. Ticket 12 is done.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The classifier is its own module, with tests that call it directly, not through completion lists
-- [ ] Every test in `sugarcube-completions.test.ts` passes unchanged
-- [ ] Each behavior change above has a test
-- [ ] SugarCube's `generateCompletions` no longer scans characters to find its context
-- [ ] The classifier and the parser share the code in the Reuse table, and every parser test passes unchanged
-- [ ] The server's and the client's `parsePassageHeader` and `generatePassageTagCompletions` share one header tag-list helper in `shared/`, no Twee header regex is defined twice, and every header, build-parser and tag completion test passes unchanged
-- [ ] One function builds the `CompletionList` for every SugarCube generator
-- [ ] Ticket 16 is updated once this lands: the parameter-type lookup is now its job; the classifier's `argument` site gives the macro's `MacroInfo`, `argumentIndex` and `earlierArguments`; and the type at an index depends on the variant the earlier arguments match (`MacroInfo.parsedArguments`, `Parameters.validate`)
+- [x] The classifier is its own module, with tests that call it directly, not through completion lists
+- [x] Every test in `sugarcube-completions.test.ts` passes unchanged
+- [x] Each behavior change above has a test
+- [x] SugarCube's `generateCompletions` no longer scans characters to find its context
+- [x] The classifier and the parser share the code in the Reuse table, and every parser test passes unchanged
+- [x] The server's and the client's `parsePassageHeader` and `generatePassageTagCompletions` share one header tag-list helper in `shared/`, no Twee header regex is defined twice, and every header, build-parser and tag completion test passes unchanged
+- [x] One function builds the `CompletionList` for every SugarCube generator
+- [x] Ticket 16 is updated once this lands: the parameter-type lookup is now its job; the classifier's `argument` site gives the macro's `MacroInfo`, `argumentIndex` and `earlierArguments`; and the type at an index depends on the variant the earlier arguments match (`MacroInfo.parsedArguments`, `Parameters.validate`)
+
+## Outcome
+
+`classifyCompletionContext` (`sugarcube-completion-context.ts`) lexes the cursor's passage and returns the agreed `CompletionContext`. SugarCube's `generateCompletions` dispatches on its site, and `buildCompletionList` builds every SugarCube list. `sugarcube-completion-context.test.ts` calls the classifier directly, with a table of sites and a table of open containers and widget kinds.
+
+Shared code, per the Reuse table:
+
+- `sugarcube-macro-walk.ts` holds what the parser and the classifier share: `eraseNonParsedText` (the parser's `removeNonParsedText` wraps it with comment tokens), `resolveMacroName` (`<</name>>` and `<<endname>>`), `scriptMacroLanguage`, and `MacroWalk`, which walks `fullMacro` matches, marks the ones in a `<<script>>` body, and opens and closes containers when told to. The parser calls `update()` where it used to push and splice, and passes a callback for `parseChildren`, which runs before the closed macro leaves the open list as before. The walk also hands out the macro IDs, since a parser test pins child IDs drawn from the same counter as open macros.
+- `shared/src/macros.ts` exports `sc2MacroBodyPieces`, and builds `sc2MacroBody` from them. The pattern string is unchanged (checked character for character). The classifier steps through the pieces to find the cursor's macro and what the cursor is in.
+- `splitWidgetArguments` (`macros/miscellaneous.ts`) is the widget's `parseArgs` split, which the classifier reuses for `widget`.
+- `sc2MacroNamePattern` (`sc2-patterns.ts`) is now exported for the classifier's macro head.
+- `shared/src/twee-header.ts` holds `findHeaderTagList` and the header regexes: `openMetaCharRegex`, `closeTagListRegex`, `closeMetaCharRegex`, `metadataRegex`, and `passageHeaderRegex` (`^::([^:].*?|)$`, which the server and client parsers each wrote out too). The server parser, the client build parser and tag completions call the helper. `tagRegex` had no callers left and is gone, as are the client's copies.
+
+Behavior changes, each with a test in `sugarcube-completions.test.ts`:
+
+- `>>` offers `<</name>>` only after an opening container: `<<set $x to 1>>|` gets nothing. `<<if $x>><</if>>|` and `<<if $x>><<endif>>|` have rows too, but got nothing before as well: the old scan returned null when it met the `/`, and didn't know `endif`.
+- `<<= ">>" + Sa|` offers `Save`, and `<<= "<<Sa|` offers `Save` instead of looking for macro names.
+- A `<<` in a comment (`/* */`, `/% %/`, `<!-- -->`), `{{{ }}}`, `""" """`, `<nowiki>`, `<html>`, `<script>` or `<style>` block gets nothing.
+- A `<<script>>` body and a script passage get nothing, including ticket 09's accidental `Save`.
+- `:: P $x|` gets nothing.
+- `<<my-wi|` offers `my-widget`.
+
+Things to know:
+
+- **Where the cursor's macro ends.** `fullMacro` matches a macro with no closing `>>` outside its strings by backtracking, so `<<= ">>" + Sa` matches as `<<= ">>`. The classifier checks each walked macro before the cursor by stepping through its body. If the stepping doesn't close it before the cursor, the cursor is in that macro. Without a later `>>`, a macro whose string holds a `>>` therefore runs to the end of the passage, where SugarCube would end it inside the string.
+- **Unclosed strings and comments.** Following `sc2MacroBody`, a `"` or `'` that doesn't close on its line doesn't hide a `>>`. For `in`, though, the classifier reads the body up to the cursor: an unclosed `"` or `'` on the cursor's line, an unclosed backtick string outside a `${...}`, or an unclosed `/*` or `//` holds the cursor. So `<<goto 'Sa|` is a string and `<<= /* Sa|` a comment, as ticket 07 wants.
+- **Erased text.** Macro boundaries and argument tokens come from the passage with unparsed text erased, as the parser sees it. `in` and paths come from the document text, so `/* $fo| */` in markup still offers variables, as before.
+- **Argument tokens.** `tokenizeMacroArguments` runs as is. It lexes an unclosed `/*` or `//` as a bareword, so `<<= /* Sa|` has argument index 1 with `/*` before it, and an unclosed `"` that runs onto the next line becomes one error token.
+- **A `<<` that the pattern doesn't match** (`<< set`) still opens a macro for the classifier, after the last walked macro before the cursor. A stray `<<` before that is ignored, as the parser ignores it.
+- **Header tag offsets.** `findHeaderTagList` gives each tag its true offset. The server parser still locates each tag at its first `indexOf` in the list, as it did, so its locations don't change. The two differ when a tag is a substring of an earlier one (`[ab a]` puts `a` at the `a` in `ab`) and for the empty tag a leading space makes (the parser puts it at the `[`).
+- **Header regexes left in `parser.ts`.** `/^::\s*StoryData\b.*?\r?\n/gm` and `/^::/gm` find the StoryData passage and the next passage start during a partial parse. They do different jobs from `passageHeaderRegex` and aren't defined anywhere else, so they stay.
+- **A run of `<`.** `<<<se|` opens the macro at the last two `<`, as SugarCube's pattern does, so it's still a macro name.
+- **`macro-close-name` has no `path`.** The dispatcher takes the path from the name's start with `pathEndingAt`, as `argument` sites get theirs.
+
+## T3LT changes
+
+- `shared/src/macros.ts`: `sc2MacroBody` is now built from the exported `sc2MacroBodyPieces`, so the completion classifier can step through the body's alternatives one at a time. The pattern string is unchanged, so nothing changes in behavior and there's nothing to reproduce. Upstream only if T3LT wants the pieces too.
+- `sc2/sc2-patterns.ts`: `sc2MacroNamePattern` is exported. No change in behavior.

@@ -1,7 +1,17 @@
 import { Location, Range } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
-import { DiagnosticCode, DiagnosticCodes, StoryFormat } from "@tt3/shared";
+import {
+    closeMetaCharRegex,
+    DiagnosticCode,
+    DiagnosticCodes,
+    findHeaderTagList,
+    metadataRegex,
+    openMetaCharRegex,
+    passageHeaderRegex,
+    StoryFormat,
+    unescapeHeaderText,
+} from "@tt3/shared";
 import {
     createDiagnostic,
     createDiagnosticFor,
@@ -14,12 +24,6 @@ import {
     parseJSON,
     storyDataJSONUri,
 } from "./embedded-languages";
-import {
-    closeMetaCharRegex,
-    metadataRegex,
-    openMetaCharRegex,
-    tagRegex,
-} from "./language";
 import { ParseLevel, ParserCallbacks } from "./parser-types";
 import {
     ParsingState,
@@ -531,8 +535,9 @@ function parsePassageHeader(
 
         // Handle tags (which should come before any metadata)
         if (m[0] === "[") {
-            const tagMatch = tagRegex.exec(unparsedHeader);
-            if (tagMatch === null) {
+            // unparsedHeader starts with the tag list's `[`
+            const tagList = findHeaderTagList(unparsedHeader);
+            if (tagList?.end === undefined) {
                 logDiagnosticFor(
                     DiagnosticCodes.IncorrectPassageTagFormat,
                     unparsedHeader,
@@ -541,11 +546,13 @@ function parsePassageHeader(
                 );
                 unparsedHeader = "";
             } else {
-                const rawTags = new Set(tagMatch[1].split(/\s+/));
+                const tagListText = unparsedHeader.slice(0, tagList.end);
+                const rawTags = new Set(tagList.tags.map((t) => t.text));
                 tags = [...rawTags].map((tag): Label => {
-                    const tagIndex = parsingIndex + tagMatch[0].indexOf(tag);
+                    // Each tag is located at its first occurrence in the list
+                    const tagIndex = parsingIndex + tagListText.indexOf(tag);
                     return {
-                        contents: tag.replace(/\\(.)/g, "$1"),
+                        contents: unescapeHeaderText(tag),
                         location: Location.create(
                             state.textDocument.uri,
                             Range.create(
@@ -565,8 +572,9 @@ function parsePassageHeader(
                         kind: TwineSymbolKind.Tag,
                     });
                 }
-                unparsedHeader = unparsedHeader.substring(tagMatch[0].length);
-                parsingIndex += tagMatch[0].length;
+                // Skip the list and any whitespace after it
+                unparsedHeader = unparsedHeader.substring(tagList.end);
+                parsingIndex += tagList.end;
                 m = openMetaCharRegex.exec(unparsedHeader); // Re-run to see if we have any trailing metadata
             }
         }
@@ -640,7 +648,7 @@ function parsePassageHeader(
     );
     return {
         name: {
-            contents: name.replace(/\\(.)/g, "$1").trim(), // Remove escape characters
+            contents: unescapeHeaderText(name).trim(),
             location: location,
         },
         scope: Range.create(location.range.start, location.range.end),
@@ -893,7 +901,7 @@ function parseTwee3(state: ParsingState): void {
     const text = state.textDocument.getText();
 
     // Generate all passages
-    const passages = [...text.matchAll(/^::([^:].*?|)$/gm)].map((m) =>
+    const passages = [...text.matchAll(passageHeaderRegex)].map((m) =>
         parsePassageHeader(m[1], m.index, state),
     );
 

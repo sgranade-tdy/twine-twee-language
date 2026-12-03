@@ -11,19 +11,25 @@ export interface SC2MacroInfo {
 // and is needed because the VS Code client needs to make onEnter rules specifically for macros.
 
 /**
+ * The parts of a macro body that are skipped whole, so a `>>` inside them
+ * doesn't end the macro, in the order the body tries them. Taken from
+ * SugarCube 2 `parserlib.js`.
+ */
+export const sc2MacroBodyPieces = {
+    blockComment: `/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/`,
+    lineComment: `//.*\\n`,
+    templateString: `\`(?:\\\\.|[^\`\\\\])*?\``,
+    doubleQuotedString: `"(?:\\\\.|[^"\\\\\\n])*?"`,
+    singleQuotedString: `'(?:\\\\.|[^'\\\\\\n])*?'`,
+    squareBracketed: `\\[(?:[<>]?[Ii][Mm][Gg])?\\[[^\\r\\n]*?\\]\\]+`,
+} as const;
+
+/**
  * Body of a macro (i.e. its arguments). Taken from SugarCube 2 `parserlib.js`
  */
-export const sc2MacroBody = [
-    `((?:`,
-    `(?:/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/)|`,
-    `(?://.*\\n)|`,
-    `(?:\`(?:\\\\.|[^\`\\\\])*?\`)|`,
-    `(?:"(?:\\\\.|[^"\\\\\\n])*?")|`,
-    `(?:'(?:\\\\.|[^'\\\\\\n])*?')|`,
-    `(?:\\[(?:[<>]?[Ii][Mm][Gg])?\\[[^\\r\\n]*?\\]\\]+)|[^>]|`,
-    `(?:>(?!>))`,
-    `)*?)`,
-].join("");
+export const sc2MacroBody = `((?:${Object.values(sc2MacroBodyPieces)
+    .map((piece) => `(?:${piece})|`)
+    .join("")}[^>]|(?:>(?!>)))*?)`;
 /**
  * Self-close portion of a macro (e.g. <<testy/>>)
  */
