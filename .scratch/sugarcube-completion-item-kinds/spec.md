@@ -29,3 +29,4 @@ Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02). Was blocked by tha
   - **Partial paths.** A completion that names a namespace (`Save.br` → `Save.browser`) takes the namespace's kind, looked up by the cut path (ticket 02).
   - **Deprecation tag.** Out of scope. Deprecated entries keep today's filtering.
   - **Found while triaging.** Typing a trailing dot (`Save.`) offers no members, because every member is cut back to `Save` (ticket 01, which blocks 02). API objects without members in the catalog (`Util`, `Browser`, `session`, ...) are never completed (ticket 04). Ticket 03 audits the API completions for other holes.
+- 2026-12-02: Ticket 03's audit widened past API completions at the author's request. Tickets 05–24 in `issues/` now cover SugarCube completion holes in general (macro names, passage names, keywords, variables, passage headers), a tag completion hang that affects every story format (12), and a refactor of the completion code (24).

@@ -41,3 +41,25 @@ Follow SugarCube's actual behavior when deciding what's a hole, not the current 
   - **Task objects and `JSON.reviveWrapper` are never offered.** Ticket 02 keeps task objects out, and both only make sense in script code, so they're open questions on 09, not separate tickets.
   - **Version gating of objects is correct:** `LoadScreen` from 2.15.0, `Fullscreen` from 2.31.0, `Config.navigation` from 2.13.0, `Engine.State` from 2.37.0. Version strings like `2.37` and `2.37.3-beta` work.
   - **Outside API completions, not ticketed here:** `<<goto "Ne` offers no passage names, and `State.variables.` offers no story variables. Both are gaps in other completions.
+
+- 2026-12-02: Decisions and a wider audit.
+  - **Decided.** Without a format version, completions offer everything (11 now pins that with tests). Task objects and `JSON.reviveWrapper` are offered in script code at the versions that have them, and a `<<script TwineScript>>` body completes story variables (09).
+  - **Scope widened** to any completion that would help an author, not just API completions. Each candidate was run through the server's `generateCompletions` on an indexed SugarCube 2.37.3 project.
+  - **Holes, ticketed:**
+    - 12: tag completion loops forever when the tag list is on the document's last line with no final newline (`:: P [w]` at the end of a file). The language server stops answering. Worst finding; do it first.
+    - 13: macro names ignore `since` and `deprecated` (`<<do` at 2.36.0, `<<act` offers deprecated `actions` at 2.37.3).
+    - 14: child macros are offered outside their parents (`<<els` with no `<<if>>`).
+    - 15: `<</` offers API names, not the closing tag of the open container.
+    - 16: passage names don't complete in `passage` macro arguments (`<<goto "Ne`), `data-passage`, or image links.
+    - 17: no keyword completions for macro keyword arguments (`t8n`) or TwineScript operators (`to`, `gte`).
+    - 18: `State.variables.`, `variables().`, `State.temporary.` and `temporary().` don't complete story or temporary variables.
+    - 19: the half-typed variable is offered back (`$go` offers `$gold` and `$go`).
+    - 20: widget special variables `_args` and `_contents` don't complete in widget bodies.
+    - 21: no special passage names (`StoryInit`) or special tags (`nobr`, `Twine.audio`) in passage headers.
+    - 22 (needs-triage): audio track, group and playlist IDs don't complete.
+    - 23 (needs-triage): `?name` templates from `Template.add` don't complete.
+  - **Not holes:**
+    - Temporary variables set in other passages are offered. `<<include>>` and widgets share the temporaries of the passage that runs them, so they're in scope.
+    - Widget names, `$player.` properties, `settings.` toggles and `setup.` properties all complete.
+    - Passage names complete in `<<goto [[...` link markup.
+  - **Refactor (24, needs-triage).** The completion code finds the cursor's context by scanning characters, and most of the holes above are gaps in that scan. Ticket 24 describes the current state and recommends building a context classifier before 07 and 14–17, with a final scrub after the rest.
