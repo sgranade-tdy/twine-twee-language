@@ -30,4 +30,4 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 ## Comments
 
-- `<</` inside a `/* */` comment in a script body offers nothing. `eraseNonParsedText` blanks `/* */`, `/% %/` and `<!-- -->` before the macro walk, so the classifier never sees that `<</`, and neither does the parser, which also misses a `<</script>>` there. SugarCube scans the raw body and would end it there. Fixing it means changing the shared macro walk, not this ticket's code.
+- `<</` inside a `/* */` comment in a script body offers nothing. `eraseNonParsedText` blanks `/* */`, `/% %/` and `<!-- -->` before the macro walk, so the classifier never sees that `<</`, and neither does the parser, which also misses a `<</script>>` there. SugarCube scans the raw body and would end it there. Fixing it means changing the shared macro walk, not this ticket's code. Ticketed as 29.
