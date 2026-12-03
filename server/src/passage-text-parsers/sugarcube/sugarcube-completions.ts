@@ -168,14 +168,18 @@ function generateMacroContainerCloseCompletions(
     ]);
 }
 
+// Earliest SugarCube version
+const firstSugarCubeVersion = "2.0.0";
+
 /**
  * Should macro name completions offer a macro?
  *
  * @param info Macro information.
  * @param formatVersion Project's SugarCube version.
  * @returns False if the macro isn't available yet, has been removed, or is
- * deprecated in `formatVersion`; true otherwise, including when
- * `formatVersion` is missing or doesn't parse.
+ * deprecated in `formatVersion`, or is deprecated in every SugarCube version;
+ * true otherwise. A missing or unparseable `formatVersion` drops only macros
+ * deprecated in every version.
  */
 function isMacroOffered(
     info: MacroInfo,
@@ -190,7 +194,10 @@ function isMacroOffered(
         return false;
     if (
         info.deprecated !== undefined &&
-        isVersionAtLeast(formatVersion, info.deprecated)
+        (isVersionAtLeast(formatVersion, info.deprecated) ||
+            // Deprecated in every SugarCube version, as a T3LT custom macro
+            // marked `deprecated: true` is, so drop it even without a version
+            isVersionAtLeast(firstSugarCubeVersion, info.deprecated))
     )
         return false;
     return true;

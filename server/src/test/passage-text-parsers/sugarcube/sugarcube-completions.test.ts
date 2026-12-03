@@ -756,6 +756,7 @@ describe("SugarCube Completions", () => {
             ["act", "2.37.3", undefined],
             ["act", "2.36.0", ["actions"]],
             ["do", undefined, ["do", "done"]],
+            ["act", undefined, ["actions"]],
         ] as const) {
             it(`should suggest ${labels?.join(", ") ?? "no macros"} for <<${text} at ${version ?? "no format version"}`, () => {
                 const results = macroNameLabels(text, version);
@@ -772,7 +773,9 @@ describe("SugarCube Completions", () => {
             });
         }
 
-        // T3LT custom macros, with `deprecated: true` read in as "0.1"
+        // T3LT custom macros, with `deprecated: true` read in as "0.1". That
+        // makes it deprecated at every version, so it's dropped even without
+        // a format version.
         const customMacros: MacroInfo[] = [
             buildMacroInfo({ name: "customPlain" }),
             { ...buildMacroInfo({ name: "customSince" }), since: "2.37.0" },
@@ -786,15 +789,7 @@ describe("SugarCube Completions", () => {
         for (const [version, labels] of [
             ["2.36.0", ["customPlain", "customRemoved"]],
             ["2.37.0", ["customPlain", "customSince"]],
-            [
-                undefined,
-                [
-                    "customPlain",
-                    "customSince",
-                    "customRemoved",
-                    "customDeprecated",
-                ],
-            ],
+            [undefined, ["customPlain", "customSince", "customRemoved"]],
         ] as const) {
             it(`should suggest the custom macros ${labels.join(", ")} at ${version ?? "no format version"}`, () => {
                 expect(
