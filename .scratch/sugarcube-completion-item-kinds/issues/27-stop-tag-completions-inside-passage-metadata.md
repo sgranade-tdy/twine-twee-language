@@ -21,7 +21,21 @@ Ticket 12's tests are in the `Tags` block of `server/src/test/completions.test.t
 
 **Blocked by:** 12 (Fix the tag completion hang at the end of a document)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Tag completions in a tag list are unchanged, including tags that contain `{`
+- [x] Each row of the table above has a test
+- [x] Tag completions in a tag list are unchanged, including tags that contain `{`
+
+## Outcome
+
+`generatePassageTagCompletions` now follows `parsePassageHeader` instead of scanning character by character. After the passage name, the first unescaped `[` or `{` (`openMetaCharRegex`) decides whether there's a tag list. The list runs to the next unescaped `]` (`closeTagListRegex`, new in `language.ts`), or to the end of the line if there isn't one. A cursor outside that span gets no tag completions. Inside it, the tag being typed is bounded by whitespace or the ends of the list.
+
+Rows 1–3, 5 and 6 have tests in the `Tags` block's "In a header with metadata" group. Row 4 is the existing "should not suggest tags in the metadata after the tags" test.
+
+Changes beyond the table:
+
+- A `{` no longer ends a tag. In `:: P [a|{b]`, the edit range was 6–7 and is now 6–9, the whole tag. (Tested.)
+- An escaped `\]` no longer ends the tag list. `:: P [a\]b|]` got no completions before and now gets them, with the edit range over `a\]b`. (Tested.)
+- Tags split on any whitespace, as the parser splits them, not only on spaces. So a tab now separates tags, and the `tt3-disable` check works after a tab. (Not tested.)
+- The scan starts at the passage name's end, taken from the index. If a completion request arrives before the re-parse that follows an edit, that range can be stale. Ticket 21's header-name completions use the same range.
+- Ticket 12's worker tests still pass, though there's no longer a loop for them to guard.
