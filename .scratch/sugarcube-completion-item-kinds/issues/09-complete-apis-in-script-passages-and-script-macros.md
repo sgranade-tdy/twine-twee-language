@@ -22,7 +22,7 @@ Also offered in script code, but not in macro expressions:
 
 A `<<script TwineScript>>` body is TwineScript, so it also gets story variable and property completions, as a macro expression does. The repo's `<<script>>` definition (`macros/scripting.ts`) already models the language argument.
 
-**Blocked by:** None (02 is done)
+**Blocked by:** 24 (Build a completion context classifier), which recognizes script code and its language
 
 **Status:** ready-for-agent
 

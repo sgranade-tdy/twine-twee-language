@@ -13,7 +13,7 @@ Reproduce through the full server `generateCompletions` (`server/src/completions
 
 Both link rows also hit a link completion bug: `generateTwineLinkCompletions` treats everything after the `|` or `->` up to the closing `]]` as the passage name, setter included, and it runs before the story format gets a turn. Fix that here, since the setter can't complete until it does.
 
-**Blocked by:** 07 (Respect strings and comments in macro arguments), since attribute values sit inside quotes and both change how completions find the expression.
+**Blocked by:** 24 (Build a completion context classifier), and 07 (Respect strings and comments in macro arguments), since attribute values sit inside quotes and both change how completions find the expression.
 
 **Status:** ready-for-agent
 

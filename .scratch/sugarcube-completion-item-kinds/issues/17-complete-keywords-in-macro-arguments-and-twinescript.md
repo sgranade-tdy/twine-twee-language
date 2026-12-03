@@ -19,7 +19,7 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 Take the macro keywords from the parsed parameter definitions (`sc2/t3lt-parameters.ts`), so T3LT custom macros with literal parameters work too. Some built-ins have no parameter definitions: `<<type>>` declares `arguments: true` (`macros/display.ts`), and its keywords are only in its `syntax` string. Give it parameter definitions, or leave it out and say so here. Offer a macro keyword only at an argument position where the parameters allow it. Operators belong after a complete operand, not at the start of an expression. Use `CompletionItemKind.Keyword` and a `sortText` that puts keywords ahead of API names.
 
-**Blocked by:** 07 (Respect strings and comments in macro arguments)
+**Blocked by:** 24 (Build a completion context classifier), which supplies the argument's position and parameter type, and 07 (Respect strings and comments in macro arguments)
 
 **Status:** ready-for-agent
 

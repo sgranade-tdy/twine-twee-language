@@ -15,7 +15,7 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 
 A parent can be open across lines. The open-macro search has to follow the macro nesting in the passage, not just the current line. A `MacroParent` with `max` (`<<else>>` once per `<<if>>`) can stay out of scope.
 
-**Blocked by:** None (can start immediately). Ticket 15 needs the same "which containers are open here" lookup, so build it once.
+**Blocked by:** 24 (Build a completion context classifier), which supplies the open containers. Ticket 15 uses the same lookup.
 
 **Status:** ready-for-agent
 
