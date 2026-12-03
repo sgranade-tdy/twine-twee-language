@@ -13,7 +13,7 @@ Reproduce through the full server `generateCompletions` (`server/src/completions
 | `:: P` / `<<script>>` / `Sa\|` / `<</script>>` | nothing | `Save` |
 | `:: S [script]` / `const a = "<<";` / `Sa\|` | `Save`, by accident: the scan takes the `"<<"` in the string for a macro opening | `Save`, found because it's script |
 
-Version gating and the deprecation filter apply as they do in macros. Sigils aren't variables in plain JavaScript, so the `$`/`_` story variable completions don't belong in a script passage.
+Version gating and the deprecation filter apply as they do in macros. Sigils aren't variables in plain JavaScript, so the `$`/`_` story variable completions don't belong in a script passage. Roots that reach story variables without a sigil (`State.variables.`, ticket 18) do belong there: route `script` sites to the variable generator for those paths. Ticket 18 lands first (lane F), so this ticket adds the routing and a `State.variables.` test in a script passage.
 
 Also offered in script code, but not in macro expressions:
 

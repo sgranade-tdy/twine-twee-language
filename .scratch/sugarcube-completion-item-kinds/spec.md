@@ -29,19 +29,19 @@ Tickets are grouped into lanes, one worktree each, so tickets that edit the same
 | B: API catalog | 06 → 11 → 13 → 04 → 05 | `sugarcube-api.ts`, the API and macro-name generators |
 | C: classifier | 24, once 12 lands | `sugarcube-completions.ts` |
 
-Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. Whichever lands second rebases. Hold 08, 18 and 19 until 24 lands: 24 rebuilds the code they change.
+Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. Whichever lands second rebases.
 
-**Phase 2 (after 24):**
+**Phase 2 (24 and all of phase 1 have landed; reviewed 2026-12-03):**
 
 | Lane | Tickets | Why grouped |
 | --- | --- | --- |
 | C: macro arguments | 07 → 16 → 17 | 07 blocks 10, 16, 17 and 22. 16 and 17 both complete macro arguments. |
 | D: open containers | 14 → 15 | Both use the classifier's open containers. |
-| E: script code | 09 → 18 | 09 edits `sugarcube-api.ts`, so start it after lane B's 04 and 05. |
-| F: variables | 19 → 20 → 08 | 20's examples assume 19 is done. |
-| A: link setters | 10, after 07 and 21 | Lane A already edits `generateTwineLinkCompletions`. |
+| E: script code | 09 | 09 edits `sugarcube-api.ts` (04 and 05 are done). It also routes `script` sites to the variable generator, so start it after lane F's 18 lands, or rebase on it. |
+| F: variables | 19 → 18 → 20 → 08 | 19, 18 and 08 all edit `generateVariableAndPropertyCompletions` and its edit range. 20's examples assume 19 is done. 08 goes last: it gives the classifier's `Path` an end offset, which lanes C and E read. |
+| A: link setters | 10, after 07 | Lane A already edits `generateTwineLinkCompletions`. 21 is done. |
 
-**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged and lane A's 21 has landed (both edit `sugarcube-parser.ts`). Then 25 last.
+**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged (21 has landed, but 24 changed `sugarcube-parser.ts`, so re-read the ticket first). Then 25 last.
 
 **Worktree notes:**
 

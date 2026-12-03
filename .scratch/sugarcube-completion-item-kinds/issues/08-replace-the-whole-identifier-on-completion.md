@@ -8,13 +8,13 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 - Today: `Save` is offered with edit range `(1,4)-(1,6)`. Accepting it gives `<<= Saveve.browser>>`.
 - Expected: accepting `Save` gives `<<= Save.browser>>`.
 
-Macro-name completions already handle this: `generateMacroNameCompletions` scans forward from the cursor to the end of the word. API completions should replace through the end of the current path segment (word characters and `$`), not the rest of the path. Accepting `Save` at `Sa|ve.browser` keeps `.browser`.
+Macro-name completions already handle this: the classifier's `macro-name` site carries `nameStart` and `nameEnd`, and the end runs to the end of the word after the cursor. API and variable completions take their edit range from the `argument` and `markup` sites' `Path`, which ends at the cursor (`{ text, start }`). Give `Path` an end offset (or a second field for the identifier's end) and have the dispatch in `generateCompletions` use it, since `buildCompletionList` already sets the edit range in one place. Lanes C and E read `Path`, so land this last in lane F and keep `text` and `start` as they are. API completions should replace through the end of the current path segment (word characters and `$`), not the rest of the path. Accepting `Save` at `Sa|ve.browser` keeps `.browser`.
 
 LSP also allows an `{ insert, replace }` edit range, so the client's insert/replace setting can choose. Either approach closes the hole. Pick one and say which on this ticket.
 
 Story variable and property completions (`generateVariableAndPropertyCompletions`) have the same edit range problem (`$fo|o`). Fix them too if the change is the same, or file a ticket for them.
 
-**Blocked by:** None (can start immediately)
+**Blocked by:** None as a hard block. Run it last in lane F, after 19, 18 and 20, which edit the same generator (see `../spec.md`).
 
 **Status:** ready-for-agent
 
