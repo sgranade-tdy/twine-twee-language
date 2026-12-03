@@ -8,14 +8,15 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor):
 | --- | --- | --- |
 | `<<= SugarCube.Sa\|` | nothing | `SugarCube.Save` |
 | `<<= SugarCube.Save.b\|` | nothing | `SugarCube.Save.base64`, `SugarCube.Save.browser` |
-| `<<= SugarCube.\|` | nothing | every exported top-level API available at the version (`SugarCube.Config`, `SugarCube.Save`, `SugarCube.setup`, ...) |
+| `<<= SugarCube.\|` | nothing | each top-level name that `<<= \|` offers at the version and that's a SugarCube export (`SugarCube.Config`, `SugarCube.Save`, `SugarCube.setup`, ...) |
 | `<<= SugarCube.Lo\|` | nothing | nothing: `LoadScreen` isn't exported |
 | `<<= SugarCube.cl\|` | nothing | nothing: global functions aren't exported |
 | `<<= Sug\|` | nothing | `SugarCube` |
+| `<<= window.SugarCube.Sa\|` | nothing | `window.SugarCube.Save` |
 
-What's exported comes from `sugarCubeExports` in `sugarcube-api.ts`: `LoadScreen`, `Serial`, `Template`, `l10nStrings`, the global functions and the task objects aren't. Members under an exported object complete the same way they do without the prefix, with the same version gating and deprecation filter. The edit range covers the whole path, prefix included, so labels keep the `SugarCube.` prefix.
+What's exported comes from `sugarCubeExports` in `sugarcube-api.ts`: `LoadScreen`, `Serial`, `Template`, `l10nStrings`, the global functions and the task objects aren't. Members under an exported object complete the same way they do without the prefix, with the same version gating and deprecation filter. The edit range covers the whole path, prefix included, so labels keep the `SugarCube.` or `window.SugarCube.` prefix.
 
-`window.SugarCube.` isn't covered here.
+Member-less objects (`Util`, `Browser`, ...) show up after the prefix once ticket 04 makes them complete without it.
 
 **Blocked by:** 02 (Give API completions their catalog kind), since both change how labels are built. `SugarCube` itself takes the `object` kind (`Module`).
 

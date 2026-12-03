@@ -14,7 +14,7 @@ Reproduce in a passage, SugarCube 2.37.3 (`|` is the cursor). The first rows go 
 | `<<= /* Sa\|` | `Save` | no API completions |
 | `<<= $x` / `// Sa\|` / `>>` (a multi-line macro) | `Save` | no API completions |
 | `<<= ">>" + Sa\|>>` | nothing | `Save` |
-| `` <<= `${Sa|`` | `Save` | `Save` (template substitutions are expressions, so this one is right today) |
+| `` <<= `${Sa\| `` | `Save` | `Save` (template substitutions are expressions, so this one is right today) |
 
 SugarCube's macro parser lexes quoted arguments, so `<<= ">>">>` prints `>>`. That's why the `">>"` row is a hole.
 
