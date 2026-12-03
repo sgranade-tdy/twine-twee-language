@@ -691,121 +691,114 @@ describe("SugarCube Completions", () => {
             expect(results?.items[0].label).to.eql("<</testy>>");
         });
 
-        describe("Macro name version gating", () => {
-            // Labels of the macro name completions for the text after `<<` in a
-            // project at `formatVersion` (none in StoryData if undefined), with
-            // any `widgets` defined in the project. Known macros are SugarCube's
-            // own, or only `macros` if given.
-            const macroNameLabels = (
-                text: string,
-                formatVersion: string | undefined,
+        // Labels of the macro name completions for the text after `<<` in a
+        // project at `formatVersion` (none in StoryData if undefined), with
+        // any `widgets` defined in the project. Known macros are SugarCube's
+        // own, or only `macros` if given.
+        const macroNameLabels = (
+            text: string,
+            formatVersion: string | undefined,
+            {
+                widgets = [],
+                macros,
+            }: { widgets?: string[]; macros?: MacroInfo[] } = {},
+        ): string[] | undefined => {
+            const doc = TextDocument.create(
+                "fake-uri",
+                "",
+                0,
+                `:: Passage\n<<${text}`,
+            );
+            const index = new Index();
+            index.setStoryData(
                 {
-                    widgets = [],
-                    macros,
-                }: { widgets?: string[]; macros?: MacroInfo[] } = {},
-            ): string[] | undefined => {
-                const doc = TextDocument.create(
-                    "fake-uri",
-                    "",
-                    0,
-                    `:: Passage\n<<${text}`,
-                );
-                const index = new Index();
-                index.setStoryData(
-                    {
-                        ifid: "ifid",
-                        storyFormat: { format: "SugarCube", formatVersion },
-                    },
-                    "file:///story.tw",
-                );
-                index.setDefinitions(
-                    "file:///widgets.tw",
-                    widgets.map((name) => ({
-                        contents: name,
-                        location: Location.create(
-                            "file:///widgets.tw",
-                            Range.create(1, 0, 1, 0),
-                        ),
-                        kind: OSugarCubeSymbolKind.KnownMacro,
-                    })),
-                );
-                const parser = uut.getSugarCubeParser(
-                    formatVersion,
-                    macros === undefined
-                        ? undefined
-                        : {
-                              allMacros: () =>
-                                  Object.fromEntries(
-                                      macros.map((info) => [info.name, info]),
-                                  ),
-                              allMacroEnums: () => ({}),
-                          },
-                );
-                return parser
-                    ?.generateCompletions(
-                        doc,
-                        Position.create(1, 2 + text.length),
-                        [],
-                        index,
-                    )
-                    ?.items.map((item) => item.label);
-            };
-
-            for (const [text, version, labels] of [
-                ["do", "2.36.0", ["done"]],
-                ["do", "2.37.3", ["do", "done"]],
-                ["act", "2.37.3", undefined],
-                ["act", "2.36.0", ["actions"]],
-                ["do", undefined, ["do", "done"]],
-                ["act", undefined, ["actions"]],
-            ] as const) {
-                it(`should suggest ${labels?.join(", ") ?? "no macros"} for <<${text} at ${version ?? "no format version"}`, () => {
-                    const results = macroNameLabels(text, version);
-                    if (labels === undefined) expect(results).to.be.undefined;
-                    else expect(results).to.have.members(labels);
-                });
-            }
-
-            for (const version of ["2.0.0", "2.37.3"]) {
-                it(`should suggest a widget defined in the project at ${version}`, () => {
-                    expect(
-                        macroNameLabels("myW", version, {
-                            widgets: ["myWidget"],
-                        }),
-                    ).to.eql(["myWidget"]);
-                });
-            }
-
-            // T3LT custom macros, with `deprecated: true` read in as "0.1". That
-            // makes it deprecated at every version, so it's dropped even without
-            // a format version.
-            const customMacros: MacroInfo[] = [
-                buildMacroInfo({ name: "customPlain" }),
-                { ...buildMacroInfo({ name: "customSince" }), since: "2.37.0" },
-                {
-                    ...buildMacroInfo({ name: "customRemoved" }),
-                    removed: "2.37.0",
+                    ifid: "ifid",
+                    storyFormat: { format: "SugarCube", formatVersion },
                 },
-                {
-                    ...buildMacroInfo({ name: "customDeprecated" }),
-                    deprecated: "0.1",
-                },
-            ];
+                "file:///story.tw",
+            );
+            index.setDefinitions(
+                "file:///widgets.tw",
+                widgets.map((name) => ({
+                    contents: name,
+                    location: Location.create(
+                        "file:///widgets.tw",
+                        Range.create(1, 0, 1, 0),
+                    ),
+                    kind: OSugarCubeSymbolKind.KnownMacro,
+                })),
+            );
+            const parser = uut.getSugarCubeParser(
+                formatVersion,
+                macros === undefined
+                    ? undefined
+                    : {
+                          allMacros: () =>
+                              Object.fromEntries(
+                                  macros.map((info) => [info.name, info]),
+                              ),
+                          allMacroEnums: () => ({}),
+                      },
+            );
+            return parser
+                ?.generateCompletions(
+                    doc,
+                    Position.create(1, 2 + text.length),
+                    [],
+                    index,
+                )
+                ?.items.map((item) => item.label);
+        };
 
-            for (const [version, labels] of [
-                ["2.36.0", ["customPlain", "customRemoved"]],
-                ["2.37.0", ["customPlain", "customSince"]],
-                [undefined, ["customPlain", "customSince", "customRemoved"]],
-            ] as const) {
-                it(`should suggest the custom macros ${labels.join(", ")} at ${version ?? "no format version"}`, () => {
-                    expect(
-                        macroNameLabels("custom", version, {
-                            macros: customMacros,
-                        }),
-                    ).to.have.members(labels);
-                });
-            }
-        });
+        for (const [text, version, labels] of [
+            ["do", "2.36.0", ["done"]],
+            ["do", "2.37.3", ["do", "done"]],
+            ["act", "2.37.3", undefined],
+            ["act", "2.36.0", ["actions"]],
+            ["do", undefined, ["do", "done"]],
+            ["act", undefined, ["actions"]],
+        ] as const) {
+            it(`should suggest ${labels?.join(", ") ?? "no macros"} for <<${text} at ${version ?? "no format version"}`, () => {
+                const results = macroNameLabels(text, version);
+                if (labels === undefined) expect(results).to.be.undefined;
+                else expect(results).to.have.members(labels);
+            });
+        }
+
+        for (const version of ["2.0.0", "2.37.3"]) {
+            it(`should suggest a widget defined in the project at ${version}`, () => {
+                expect(
+                    macroNameLabels("myW", version, { widgets: ["myWidget"] }),
+                ).to.eql(["myWidget"]);
+            });
+        }
+
+        // T3LT custom macros, with `deprecated: true` read in as "0.1". That
+        // makes it deprecated at every version, so it's dropped even without
+        // a format version.
+        const customMacros: MacroInfo[] = [
+            buildMacroInfo({ name: "customPlain" }),
+            { ...buildMacroInfo({ name: "customSince" }), since: "2.37.0" },
+            { ...buildMacroInfo({ name: "customRemoved" }), removed: "2.37.0" },
+            {
+                ...buildMacroInfo({ name: "customDeprecated" }),
+                deprecated: "0.1",
+            },
+        ];
+
+        for (const [version, labels] of [
+            ["2.36.0", ["customPlain", "customRemoved"]],
+            ["2.37.0", ["customPlain", "customSince"]],
+            [undefined, ["customPlain", "customSince", "customRemoved"]],
+        ] as const) {
+            it(`should suggest the custom macros ${labels.join(", ")} at ${version ?? "no format version"}`, () => {
+                expect(
+                    macroNameLabels("custom", version, {
+                        macros: customMacros,
+                    }),
+                ).to.have.members(labels);
+            });
+        }
     });
 
     describe("API", () => {
@@ -1157,6 +1150,7 @@ describe("SugarCube Completions", () => {
                 "Config.ui.updateStoryElements",
                 "Property",
             ],
+            ["clon", "2.0.0", "clone", "Function"],
             ["clon", "2.37.0", "clone", "Function"],
             ["setu", "2.37.0", "setup", "Variable"],
             ["settin", "2.37.0", "settings", "Variable"],
@@ -1174,6 +1168,8 @@ describe("SugarCube Completions", () => {
             ["Config.saves.me", "Config.saves.metadata", "2.36.0", "2.37.0"],
             // Only `Config.navigation.override`, from 2.13.0, makes it available
             ["Config.n", "Config.navigation", "2.12.0", "2.13.0"],
+            ["trig", "triggerEvent", "2.36.0", "2.37.0"],
+            ["forg", "forget", "2.28.0", "2.29.0"],
         ]) {
             it(`should suggest ${label} as of ${since} but not at ${before}`, () => {
                 expect(apiCompletionLabels(text, before)).to.be.undefined;
@@ -1181,41 +1177,23 @@ describe("SugarCube Completions", () => {
             });
         }
 
-        describe("Global function version gating", () => {
-            for (const [text, label, before, since] of [
-                ["trig", "triggerEvent", "2.36.0", "2.37.0"],
-                ["forg", "forget", "2.28.0", "2.29.0"],
-            ]) {
-                it(`should suggest ${label} as of ${since} but not at ${before}`, () => {
-                    expect(apiCompletionLabels(text, before)).to.be.undefined;
-                    expect(apiCompletionLabels(text, since)).to.eql([label]);
-                });
-            }
-
-            it("should suggest clone, from 2.0.0, at 2.0.0", () => {
-                expect(apiCompletionLabels("clon", "2.0.0")).to.eql(["clone"]);
-            });
-        });
-
         // Without a format version, completions don't gate by version or
         // drop deprecated APIs
-        describe("Without a format version", () => {
-            for (const [text, labels] of [
-                ["Save.o", ["Save.ok", "Save.onLoad", "Save.onSave"]],
-                ["Save.b", ["Save.base64", "Save.browser"]],
-                [
-                    "Config.saves.a",
-                    ["Config.saves.autoload", "Config.saves.autosave"],
-                ],
-                ["Story.t", ["Story.title"]],
-                ["trig", ["triggerEvent"]],
-            ] as const) {
-                it(`should suggest ${labels.join(", ")} for ${text}`, () => {
-                    expect(
-                        apiCompletionLabels(text, undefined),
-                    ).to.have.members(labels);
-                });
-            }
-        });
+        for (const [text, labels] of [
+            ["Save.o", ["Save.ok", "Save.onLoad", "Save.onSave"]],
+            ["Save.b", ["Save.base64", "Save.browser"]],
+            [
+                "Config.saves.a",
+                ["Config.saves.autoload", "Config.saves.autosave"],
+            ],
+            ["Story.t", ["Story.title"]],
+            ["trig", ["triggerEvent"]],
+        ] as const) {
+            it(`should suggest ${labels.join(", ")} for ${text} without a format version`, () => {
+                expect(apiCompletionLabels(text, undefined)).to.have.members(
+                    labels,
+                );
+            });
+        }
     });
 });
