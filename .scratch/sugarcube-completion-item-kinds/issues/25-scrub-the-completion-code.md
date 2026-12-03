@@ -8,7 +8,7 @@ Look at:
 - The server-level `generateTwineLinkCompletions` and `generatePassageTagCompletions`, which scan characters by hand (ticket 12's hang was in one). Move them onto a classifier like ticket 24's, if ticket 10 hasn't already.
 - Chapbook's own `generateVariableAndPropertyCompletions`. Compare it with SugarCube's and share what's the same.
 - Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
-- Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does.
+- Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does, and simplify tests where possible by combining `describe` blocks that were separate for ease of merging, and removing redundant rows from table-driven tests and redundant tests.
 
 **Blocked by:** 05 through 24
 
