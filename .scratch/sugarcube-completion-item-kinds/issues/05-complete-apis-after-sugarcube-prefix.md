@@ -20,8 +20,12 @@ Member-less objects (`Util`, `Browser`, ...) show up after the prefix once ticke
 
 **Blocked by:** 02 (Give API completions their catalog kind), since both change how labels are built. `SugarCube` itself takes the `object` kind (`Module`).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Version gating and the deprecation filter apply after the prefix (`SugarCube.Save.br` offers nothing at 2.36.0)
-- [ ] Completions without the prefix are unchanged
+- [x] Each row of the table above has a test
+- [x] Version gating and the deprecation filter apply after the prefix (`SugarCube.Save.br` offers nothing at 2.36.0)
+- [x] Completions without the prefix are unchanged
+
+## Comments
+
+- 2026-12-03: The prefix covers API paths only. The project's own properties under a story data object (`SugarCube.setup.d`) come from the variable generator, which ticket 24 rebuilds, so that case moved to ticket 18's comments. Without a prefix, `SugarCube` itself now completes from any text it starts with, including an empty `<<= |`.
