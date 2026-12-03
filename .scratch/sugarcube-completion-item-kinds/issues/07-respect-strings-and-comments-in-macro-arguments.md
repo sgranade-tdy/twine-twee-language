@@ -22,7 +22,11 @@ Passage-name completions inside `<<goto "` are a separate feature. This ticket o
 
 **Blocked by:** 24 (Build a completion context classifier), done
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Completions after a closed string (`<<= "a" + Sa|`) still work
+- [x] Each row of the table above has a test
+- [x] Completions after a closed string (`<<= "a" + Sa|`) still work
+
+## Comments
+
+Done. Since ticket 24, `generateCompletions` takes the macro's argument site from the classifier, not a backward scan, so the fix is in the `argument` case: when `in` is `string` or `comment`, it completes as markup does, offering variables after a sigil and no APIs. Variables stay because SugarCube wikifies text such as a link's, so `<<link "$x|` still offers `$x`. The `<<goto "|">>` and `<<link "go" "|">>` rows are tested through the server's `generateCompletions` (`completions.test.ts`), with `<<= Sa|` as a positive control. The other rows are in the tables in `sugarcube-completions.test.ts`. The old row `"<<Sa` → `Save` there put the cursor inside a string, so it became `"<<" + Sa`, which still checks that a `<<` in a string doesn't open a macro.
