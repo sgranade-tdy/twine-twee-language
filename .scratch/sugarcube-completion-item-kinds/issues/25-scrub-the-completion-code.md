@@ -6,7 +6,7 @@ Look at:
 
 - Generators that ended up alike, and helpers that only one caller uses.
 - `generateApiCompletions` builds its candidates by splicing two catalog maps, `apiIntroducedIn` and ticket 04's `memberlessApiObjectIntroducedIn`, and explains in a comment how objects with members come in through their members' paths. Move that rule into the catalog as one export of every completable path and its version, so the generator reads a single list. `memberlessApiObjectIntroducedIn` also repeats the shape of `apiObjectIntroducedIn`.
-- The server-level `generateTwineLinkCompletions` and `generatePassageTagCompletions`, which scan characters by hand (ticket 12's hang was in one). Move them onto a classifier like ticket 24's, if ticket 10 hasn't already.
+- The server-level `generateTwineLinkCompletions`, which scans characters by hand. Move it onto a classifier like ticket 24's, if ticket 10 hasn't already. `generatePassageTagCompletions` no longer scans: ticket 27 rebuilt it on the parser's header rules, and ticket 24 moves those rules into a helper in `shared/`.
 - Chapbook's own `generateVariableAndPropertyCompletions`. Compare it with SugarCube's and share what's the same.
 - Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
 - Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does, and simplify tests where possible by combining `describe` blocks that were separate for ease of merging, and removing redundant rows from table-driven tests and redundant tests.
