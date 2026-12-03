@@ -36,7 +36,7 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 | Lane | Tickets | Why grouped |
 | --- | --- | --- |
 | C: macro arguments | 07 → 16 → 17 | 07 blocks 10, 16, 17 and 22. 16 and 17 both complete macro arguments. |
-| D: open containers | 14 → 15 | Both use the classifier's open containers. |
+| D: open containers | 14 → 15 → 28 | All three use the classifier's open containers. 28 extends 15's generator. |
 | E: script code | 09 | 09 edits `sugarcube-api.ts` (04 and 05 are done). It also routes `script` sites to the variable generator, so start it after lane F's 18 lands, or rebase on it. |
 | F: variables | 19 → 18 → 20 → 08 | 19, 18 and 08 all edit `generateVariableAndPropertyCompletions` and its edit range. 20's examples assume 19 is done. 08 goes last: it gives the classifier's `Path` an end offset, which lanes C and E read. |
 | A: link setters | 10, after 07 | Lane A already edits `generateTwineLinkCompletions`. 21 is done. |
@@ -65,3 +65,4 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
   - **Found while triaging.** Typing a trailing dot (`Save.`) offers no members, because every member is cut back to `Save` (ticket 01, which blocks 02). API objects without members in the catalog (`Util`, `Browser`, `session`, ...) are never completed (ticket 04). Ticket 03 audits the API completions for other holes.
 - 2026-12-02: Ticket 03's audit widened past API completions at the author's request. Tickets 05–24 in `issues/` now cover SugarCube completion holes in general (macro names, passage names, keywords, variables, passage headers), a tag completion hang that affects every story format (12), a context classifier that the context tickets build on (24), and a final scrub (25).
 - 2026-12-02: Ticket 12's review found tag completions offered inside passage metadata when no tag list comes first. Ticketed as 27, in lane A between 12 and 21, since all three edit `generatePassageTagCompletions`.
+- 2026-12-03: Ticket 15's review found `<</` in a `<<script>>` body offers nothing. Ticketed as 28, in lane D after 15. Decided in grilling: offer only `script` there, count any `<</` in the body (SugarCube doesn't lex it), keep script passages at nothing, and let the `macro-close-name` site win over ticket 09's script completions.

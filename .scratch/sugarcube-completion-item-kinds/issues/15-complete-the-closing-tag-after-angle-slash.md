@@ -23,4 +23,4 @@ If `>>` already follows the cursor, the completion inserts only the name. The ex
 
 ## Comments
 
-- `<</` inside a `<<script>>` body (`<<script>>x<</|`, `<<if true>><<script>>x<</|`) offers nothing, not `script`. The classifier from ticket 24 classifies a `<<script>>` body as a `script` site, so `macro-close-name` never fires there. Fixing it means teaching the classifier to see `<</` in a script body.
+- `<</` inside a `<<script>>` body offers nothing, since the classifier calls the body a `script` site. Ticketed as 28.
