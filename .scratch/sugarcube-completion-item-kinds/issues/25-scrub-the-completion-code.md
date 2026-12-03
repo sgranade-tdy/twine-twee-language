@@ -5,6 +5,7 @@
 Look at:
 
 - Generators that ended up alike, and helpers that only one caller uses.
+- `generateApiCompletions` builds its candidates by splicing two catalog maps, `apiIntroducedIn` and ticket 04's `memberlessApiObjectIntroducedIn`, and explains in a comment how objects with members come in through their members' paths. Move that rule into the catalog as one export of every completable path and its version, so the generator reads a single list. `memberlessApiObjectIntroducedIn` also repeats the shape of `apiObjectIntroducedIn`.
 - The server-level `generateTwineLinkCompletions` and `generatePassageTagCompletions`, which scan characters by hand (ticket 12's hang was in one). Move them onto a classifier like ticket 24's, if ticket 10 hasn't already.
 - Chapbook's own `generateVariableAndPropertyCompletions`. Compare it with SugarCube's and share what's the same.
 - Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
