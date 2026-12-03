@@ -14,7 +14,7 @@ Cause: `generateApiAndFunctionCompletions` (`sugarcube-completions.ts`) adds fun
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Functions introduced in 2.0.0 (`clone`) still complete at every version
+- [x] Each row of the table above has a test
+- [x] Functions introduced in 2.0.0 (`clone`) still complete at every version
