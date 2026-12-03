@@ -25,7 +25,7 @@ Tickets are grouped into lanes, one worktree each, so tickets that edit the same
 
 | Lane | Tickets | Main files |
 | --- | --- | --- |
-| A: passage headers | 12 → 21 | `completions.ts`, `sugarcube-parser.ts` |
+| A: passage headers | 12 → 26 → 21 | `completions.ts`, `sugarcube-parser.ts` |
 | B: API catalog | 06 → 11 → 13 → 04 → 05 | `sugarcube-api.ts`, the API and macro-name generators |
 | C: classifier | 24, once 12 lands | `sugarcube-completions.ts` |
 
@@ -64,3 +64,4 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
   - **Deprecation tag.** Out of scope. Deprecated entries keep today's filtering.
   - **Found while triaging.** Typing a trailing dot (`Save.`) offers no members, because every member is cut back to `Save` (ticket 01, which blocks 02). API objects without members in the catalog (`Util`, `Browser`, `session`, ...) are never completed (ticket 04). Ticket 03 audits the API completions for other holes.
 - 2026-12-02: Ticket 03's audit widened past API completions at the author's request. Tickets 05–24 in `issues/` now cover SugarCube completion holes in general (macro names, passage names, keywords, variables, passage headers), a tag completion hang that affects every story format (12), a context classifier that the context tickets build on (24), and a final scrub (25).
+- 2026-12-02: Ticket 12's review found tag completions offered inside passage metadata when no tag list comes first. Ticketed as 26, in lane A between 12 and 21, since all three edit `generatePassageTagCompletions`.
