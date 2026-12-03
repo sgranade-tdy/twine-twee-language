@@ -16,9 +16,9 @@ Reproduce through the server's `generateCompletions` (`server/src/completions.ts
 | `[img[x.png][Ne\|` | nothing | `Next` |
 | `<<goto Ne\|` (bareword) | nothing | `Next` |
 
-Use the macro's parsed parameter types (`MacroInfo.arguments`, `sc2/t3lt-parameters.ts`) to decide which argument takes a passage, so T3LT custom macros with `passage` parameters work too. The edit replaces the text inside the quotes. A name with a quote in it needs escaping, or the other quote type.
+Use the macro's parsed parameter types (`MacroInfo.arguments`, `sc2/t3lt-parameters.ts`) to decide which argument takes a passage, so T3LT custom macros with `passage` parameters work too. Looking up the parameter type is this ticket's job (moved here from ticket 24). The classifier's `argument` site (`sugarcube-completion-context.ts`) gives the macro's `MacroInfo`, the `argumentIndex` and the `earlierArguments` tokens. The type at an index depends on which variant the earlier arguments match: `<<link "go" "Ne|` is `text |+ passage`, so match the earlier arguments against `MacroInfo.parsedArguments` (`Parameters.validate`) before reading the type. The edit replaces the text inside the quotes. A name with a quote in it needs escaping, or the other quote type.
 
-**Blocked by:** 24 (Build a completion context classifier), which supplies the argument's parameter type, and 07 (Respect strings and comments in macro arguments). 07 stops API completions inside strings, and this ticket puts passage names there.
+**Blocked by:** 24 (Build a completion context classifier), done, and 07 (Respect strings and comments in macro arguments). 07 stops API completions inside strings, and this ticket puts passage names there.
 
 **Status:** ready-for-agent
 
