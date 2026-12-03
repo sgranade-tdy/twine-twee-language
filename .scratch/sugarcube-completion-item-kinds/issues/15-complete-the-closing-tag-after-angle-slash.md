@@ -16,7 +16,11 @@ If `>>` already follows the cursor, the completion inserts only the name. The ex
 
 **Blocked by:** 24 (Build a completion context classifier), which recognizes `<</` and supplies the open containers
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] A container opened on an earlier line counts as open
+- [x] Each row of the table above has a test
+- [x] A container opened on an earlier line counts as open
+
+## Comments
+
+- `<</` inside a `<<script>>` body (`<<script>>x<</|`, `<<if true>><<script>>x<</|`) offers nothing, not `script`. The classifier from ticket 24 classifies a `<<script>>` body as a `script` site, so `macro-close-name` never fires there. Fixing it means teaching the classifier to see `<</` in a script body.
