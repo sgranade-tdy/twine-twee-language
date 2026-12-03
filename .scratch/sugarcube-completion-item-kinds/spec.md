@@ -13,6 +13,41 @@ Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02). Was blocked by tha
 - A completion for a partial path (`Save.br` completes to `Save.browser`) names a namespace. Does it take the namespace's kind?
 - Should deprecated entries that are still offered get `CompletionItemTag.Deprecated`? Today they're filtered out once the project's version deprecates them.
 
+## Ticket order
+
+Agreed 2026-12-02. Before you pick up a ticket, check this order and the ticket's own `Blocked by` line.
+
+The longest chain is 12 → 24 → 07 → 16 → 17 → 25, with 10 joining after 07. Land 12 (a hang) first, then start 24, the classifier that most later tickets build on.
+
+Tickets are grouped into lanes, one worktree each, so tickets that edit the same code don't run in parallel. Run the tickets in a lane in the order given.
+
+**Phase 1 (now):**
+
+| Lane | Tickets | Main files |
+| --- | --- | --- |
+| A: passage headers | 12 → 21 | `completions.ts`, `sugarcube-parser.ts` |
+| B: API catalog | 06 → 11 → 13 → 04 → 05 | `sugarcube-api.ts`, the API and macro-name generators |
+| C: classifier | 24, once 12 lands | `sugarcube-completions.ts` |
+
+Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. Whichever lands second rebases. Hold 08, 18 and 19 until 24 lands: 24 rebuilds the code they change.
+
+**Phase 2 (after 24):**
+
+| Lane | Tickets | Why grouped |
+| --- | --- | --- |
+| C: macro arguments | 07 → 16 → 17 | 07 blocks 10, 16, 17 and 22. 16 and 17 both complete macro arguments. |
+| D: open containers | 14 → 15 | Both use the classifier's open containers. |
+| E: script code | 09 → 18 | 09 edits `sugarcube-api.ts`, so start it after lane B's 04 and 05. |
+| F: variables | 19 → 20 → 08 | 20's examples assume 19 is done. |
+| A: link setters | 10, after 07 and 21 | Lane A already edits `generateTwineLinkCompletions`. |
+
+**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), then 25 last.
+
+**Worktree notes:**
+
+- Add each ticket's tests in a new `describe` block in `sugarcube-completions.test.ts`, so merges between lanes stay simple.
+- In a worktree, `@tt3/shared` resolves to the main checkout's `shared/` unless `client/` and `server/` get local `node_modules/@tt3/shared` symlinks. No ticket here should touch `shared/` as written. If one does (22 or 23 adding diagnostic codes), set up the links before trusting its tests.
+
 ## Comments
 
 - 2026-12-02: Notes for triage, written after `../sugarcube-api-catalog/` landed (branch `sugarcube-api-improvements`).
