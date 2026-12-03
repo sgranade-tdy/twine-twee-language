@@ -18,6 +18,7 @@ import {
     apiIntroducedIn,
     apiKinds,
     deprecatedApis,
+    memberlessApiObjectIntroducedIn,
     storyDataObjects,
     SugarCubeApiKind,
 } from "./sugarcube-api";
@@ -370,9 +371,14 @@ function generateApiCompletions(
 ): CompletionList | null {
     const completions: string[] = [];
 
-    // Get a list of available APIs and built-in functions that start with text
+    // Get a list of available APIs and built-in functions that start with
+    // text. An object with members comes from its members' paths, so it's
+    // offered only if one of them is.
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
-    for (const [path, availabilityVersion] of apiIntroducedIn.entries()) {
+    for (const [path, availabilityVersion] of [
+        ...apiIntroducedIn,
+        ...memberlessApiObjectIntroducedIn,
+    ]) {
         if (
             path.startsWith(text) &&
             (formatVersion === undefined ||
