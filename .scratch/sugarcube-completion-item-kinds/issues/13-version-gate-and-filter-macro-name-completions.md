@@ -22,3 +22,8 @@ The `<</...>>` completions after `>>` (`generateMacroContainerCloseCompletions`)
 
 - [x] Each row of the table above has a test
 - [x] A widget defined in the project is offered at every version
+
+## Comments
+
+- 2026-12-02: Completions also drop a macro at or past its `removed` version, to agree with the parser's "removed" diagnostic. No built-in macro sets `removed` today; T3LT custom macros can.
+- 2026-12-02: Decided: a T3LT custom macro marked `deprecated: true` is dropped even without a format version. This is an exception to ticket 11's "no version offers everything". T3LT's flag isn't tied to a version (`custom.ts` stores it as `"0.1"`), so it's deprecated at every version. `isMacroOffered` drops any macro deprecated at or before 2.0.0, SugarCube's first version. Built-in deprecations all come later, so without a version they're still offered.
