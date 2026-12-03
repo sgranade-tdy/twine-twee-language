@@ -17,7 +17,7 @@ A parent can be open across lines. The open-macro search has to follow the macro
 
 **Blocked by:** 24 (Build a completion context classifier), which supplies the open containers. Ticket 15 uses the same lookup.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] A child macro is offered in a multi-line parent (`<<if true>>` / text / `<<els|`)
+- [x] Each row of the table above has a test
+- [x] A child macro is offered in a multi-line parent (`<<if true>>` / text / `<<els|`)
