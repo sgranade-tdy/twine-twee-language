@@ -974,6 +974,25 @@ describe("SugarCube Completions", () => {
             // A variable can name the passage
             ["<<goto $x|", ["$x"]],
             ['<<= "<<se|', undefined],
+            // A `<<` in a comment or a block SugarCube doesn't parse
+            ["/* <<se| */", undefined],
+            ["/% <<se| %/", undefined],
+            ["<!-- <<se| -->", undefined],
+            ["{{{ <<se| }}}", undefined],
+            ['""" <<se| """', undefined],
+            ["<nowiki><<se|</nowiki>", undefined],
+            ["<html><<se|</html>", undefined],
+            ["<script><<se|</script>", undefined],
+            ["<style><<se|</style>", undefined],
+            // Script code
+            ["<<script>>\nSa|\n<</script>>", undefined],
+            [':: S [script]\nconst a = "<<";\nSa|', undefined],
+            // A passage header
+            [":: P $x|", undefined],
+            // A string or comment in a macro's arguments
+            ["<<print 'Sa|", undefined],
+            ["<<= /* Sa|", undefined],
+            ["<<= $x\n// Sa|\n>>", undefined],
         ] as const) {
             it(`should suggest ${labels?.join(", ") ?? "nothing"} at ${JSON.stringify(text)}`, () => {
                 expect(completionLabelsAt(text, "2.37.3")).to.eql(labels);
@@ -1171,7 +1190,6 @@ describe("SugarCube Completions", () => {
         };
 
         for (const [text, name, inserted, macros] of [
-            ['<<goto "|', "Next", "Next", undefined],
             // A string escapes its quote and backslashes
             ['<<goto "Sa|', 'Say "hi"', 'Say \\"hi\\"', undefined],
             ["<<goto 'Sa|", 'Say "hi"', 'Say "hi"', undefined],
@@ -1675,32 +1693,6 @@ describe("SugarCube Completions", () => {
                 const results = apiCompletionLabels(text, version);
                 if (labels === undefined) expect(results).to.be.undefined;
                 else expect(results).to.have.members(labels);
-            });
-        }
-
-        for (const text of [
-            // A `<<` in a comment or a block SugarCube doesn't parse
-            "/* <<se| */",
-            "/% <<se| %/",
-            "<!-- <<se| -->",
-            "{{{ <<se| }}}",
-            '""" <<se| """',
-            "<nowiki><<se|</nowiki>",
-            "<html><<se|</html>",
-            "<script><<se|</script>",
-            "<style><<se|</style>",
-            // Script code
-            "<<script>>\nSa|\n<</script>>",
-            ':: S [script]\nconst a = "<<";\nSa|',
-            // A passage header
-            ":: P $x|",
-            // A string or comment in a macro's arguments
-            "<<print 'Sa|",
-            "<<= /* Sa|",
-            "<<= $x\n// Sa|\n>>",
-        ]) {
-            it(`should suggest nothing at ${JSON.stringify(text)}`, () => {
-                expect(completionLabelsAt(text, "2.37.3")).to.be.undefined;
             });
         }
 

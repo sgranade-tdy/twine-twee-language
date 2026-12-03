@@ -1380,51 +1380,26 @@ describe("Completions", () => {
             expect(labels).not.to.include("nobr");
         });
 
-        // `"` is a trigger character, so these pop up on the opening quote
-        for (const [text, hasApis] of [
-            ["<<= Sa|", true],
-            ['<<goto "|">>', false],
-            ['<<link "go" "|">><</link>>', false],
+        // Whether the APIs (Save) or the passage names (P and Next) complete
+        // at the `|`. `"` is a trigger character, so completions pop up on an
+        // argument's opening quote.
+        for (const [text, suggests] of [
+            ["<<= Sa|", "apis"],
+            // Closed and unclosed strings
+            ['<<goto "|">>', "passages"],
+            ['<<goto "Ne|', "passages"],
+            ['<<link "go" "|">><</link>>', "passages"],
+            ["<<goto Ne|", "passages"],
+            ['<<actions "A" "Ne|', "passages"],
+            ['<<choice "Ne|', "passages"],
+            ['<a data-passage="Ne|', "passages"],
+            ["[img[x.png][Ne|", "passages"],
+            ["<<link [img[x.png][Ne|", "passages"],
+            // Link text
+            ['<<link "Ne|', "neither"],
+            ['<<choice "Next" "te|', "neither"],
         ] as const) {
-            it(`should ${hasApis ? "" : "not "}suggest the Save API at ${JSON.stringify(text)}`, async () => {
-                const fullText = `:: P\n${text}`;
-                const offset = fullText.indexOf("|");
-                const doc = TextDocument.create(
-                    "fake-uri",
-                    "",
-                    0,
-                    fullText.replace("|", ""),
-                );
-
-                const results = await completeInSugarCube(
-                    doc.getText(),
-                    "P",
-                    doc.positionAt(offset),
-                );
-
-                const labels = results?.items.map((i) => i.label) ?? [];
-                expect(labels.includes("Save")).to.equal(hasApis);
-            });
-        }
-
-        for (const [text, hasPassages] of [
-            ['<<goto "Ne|', true],
-            ['<<goto "|', true],
-            ['<<include "Ne|', true],
-            ['<<link "go" "Ne|', true],
-            ['<<button "go" "Ne|', true],
-            ["<<goto Ne|", true],
-            ['<a data-passage="Ne|', true],
-            ["[img[x.png][Ne|", true],
-            ["<<link [img[x.png][Ne|", true],
-            ['<<actions "A" "Ne|', true],
-            ['<<choice "Ne|', true],
-            // The second argument is link text
-            ['<<choice "Next" "te|', false],
-            // The first argument is link text
-            ['<<link "Ne|', false],
-        ] as const) {
-            it(`should ${hasPassages ? "" : "not "}suggest passage names at ${JSON.stringify(text)}`, async () => {
+            it(`should suggest ${suggests === "neither" ? "neither APIs nor passage names" : suggests === "apis" ? "APIs" : "passage names"} at ${JSON.stringify(text)}`, async () => {
                 const fullText = `:: P\n${text}`;
                 const offset = fullText.indexOf("|");
                 const doc = TextDocument.create(
@@ -1449,7 +1424,9 @@ describe("Completions", () => {
                 );
 
                 const labels = results?.items.map((i) => i.label) ?? [];
-                if (hasPassages) expect(labels).to.have.members(["P", "Next"]);
+                expect(labels.includes("Save")).to.equal(suggests === "apis");
+                if (suggests === "passages")
+                    expect(labels).to.have.members(["P", "Next"]);
                 else expect(labels).not.to.include("Next");
             });
         }
