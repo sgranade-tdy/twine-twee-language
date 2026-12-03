@@ -46,4 +46,4 @@ Known limits:
 
 Ticket 07's `<<goto 'Sa|` row moved to `<<print 'Sa|`, since `<<goto` now offers passage names there.
 
-Tests: the table rows are in the server's `completions.test.ts`. The custom macro, escaping and edit range tests are in `sugarcube-completions.test.ts`.
+Tests: the table rows are in the server's `completions.test.ts`, in one table with ticket 07's API rows. Rows that only repeat another row's code path are dropped: `<<include "Ne|` (the same first-argument `passage` as `<<goto`), `<<button "go" "Ne|` (the same format as `<<link`), `<<link "go" "Ne|` (covered by `<<link "go" "|">><</link>>`) and the unclosed `<<goto "|` (covered by `<<goto "Ne|`). The custom macro, escaping and edit range tests are in `sugarcube-completions.test.ts`.
