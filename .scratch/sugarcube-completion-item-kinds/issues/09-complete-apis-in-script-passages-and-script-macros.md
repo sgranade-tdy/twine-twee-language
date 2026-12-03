@@ -15,15 +15,20 @@ Reproduce through the full server `generateCompletions` (`server/src/completions
 
 Version gating and the deprecation filter apply as they do in macros. Sigils aren't variables in plain JavaScript, so the `$`/`_` story variable completions don't belong in a script passage.
 
-## Open questions
+Also offered in script code, but not in macro expressions:
 
-- Ticket 02 keeps task objects (`prerender`, ...) out of completions. In script code they're the pre-2.31.0 way to add tasks. Offer them in scripts before 2.31.0?
-- `JSON.reviveWrapper` (deprecated in 2.37.0) is a SugarCube API that's only useful in script code (a class's `toJSON`). It's never completed, because `apiIntroducedIn` leaves out host-object members. Offer it in scripts before 2.37.0?
-- `<<script>>` takes a language argument in 2.37.0 (`<<script TwineScript>>`). Does a TwineScript body also complete story variables?
+- **Task objects** (`prerender`, `postdisplay`, ...), the pre-2.31.0 way to add tasks. The deprecation filter hides them from 2.31.0 on. Their completion kind is `Variable`, the same as `setup` and `settings`, since a script adds properties to them the same way. Ticket 02 left `task-object` unmapped, so this ticket maps it.
+- **`JSON.reviveWrapper`**, which a class's `toJSON` uses. The deprecation filter hides it from 2.37.0 on, when `Serial.createReviver` replaces it. `apiIntroducedIn` leaves out host-object members today, so this needs a way to include SugarCube's own members of `JSON` without offering the host object's (`JSON.parse`).
 
-**Blocked by:** 02 (Give API completions their catalog kind)
+A `<<script TwineScript>>` body is TwineScript, so it also gets story variable and property completions, as a macro expression does. The repo's `<<script>>` definition (`macros/scripting.ts`) already models the language argument.
 
-**Status:** needs-triage
+**Blocked by:** None (02 is done)
+
+**Status:** ready-for-agent
 
 - [ ] Each row of the table above has a test
 - [ ] Completions in a script passage are version-gated and deprecation-filtered
+- [ ] `prer|` in a script passage offers `prerender` (kind `Variable`) at 2.30.0, and nothing at 2.31.0
+- [ ] `JSON.re|` in a script passage offers `JSON.reviveWrapper` at 2.36.0, and nothing at 2.37.0
+- [ ] Neither task objects nor `JSON.reviveWrapper` are offered in a macro expression
+- [ ] `$go|` in a `<<script TwineScript>>` body offers `$gold` when the project sets it, and doesn't in a plain `<<script>>` body
