@@ -309,6 +309,34 @@ function readMacroHead(
 }
 
 /**
+ * Get the macro name site at a position, if the position is in the macro
+ * name that starts at an offset.
+ *
+ * @param kind The site's kind.
+ * @param erased Passage text with unparsed text erased.
+ * @param passageOffset Document offset of the passage text.
+ * @param nameStart Offset of the name in the passage text.
+ * @param at Position in the passage text.
+ * @returns The site, or undefined if the position isn't in the name.
+ */
+function macroNameSiteAt(
+    kind: "macro-name" | "macro-close-name",
+    erased: string,
+    passageOffset: number,
+    nameStart: number,
+    at: number,
+): CompletionSite | undefined {
+    macroWordNameRegex.lastIndex = nameStart;
+    const wordLength = macroWordNameRegex.exec(erased)?.[0].length ?? 0;
+    if (at < nameStart || at > nameStart + wordLength) return undefined;
+    return {
+        kind,
+        nameStart: passageOffset + nameStart,
+        nameEnd: passageOffset + nameStart + wordLength,
+    };
+}
+
+/**
  * Classify a position inside a macro, after its `<<`.
  *
  * @param text Document text.
@@ -329,16 +357,14 @@ function classifyInMacro(
 ): CompletionSite {
     const at = offset - passageOffset; // Position in the passage text
     const isClosingName = erased[macroAt + 2] === "/";
-    const nameStart = macroAt + 2 + (isClosingName ? 1 : 0);
-    macroWordNameRegex.lastIndex = nameStart;
-    const wordLength = macroWordNameRegex.exec(erased)?.[0].length ?? 0;
-    if (at >= nameStart && at <= nameStart + wordLength) {
-        return {
-            kind: isClosingName ? "macro-close-name" : "macro-name",
-            nameStart: passageOffset + nameStart,
-            nameEnd: passageOffset + nameStart + wordLength,
-        };
-    }
+    const nameSite = macroNameSiteAt(
+        isClosingName ? "macro-close-name" : "macro-name",
+        erased,
+        passageOffset,
+        macroAt + 2 + (isClosingName ? 1 : 0),
+        at,
+    );
+    if (nameSite !== undefined) return nameSite;
 
     const head = readMacroHead(erased, macroAt, passageOffset, macros);
     const bodyText = erased.slice(head.bodyAt, Math.max(head.bodyAt, at));
@@ -362,6 +388,35 @@ function classifyInMacro(
         argumentIndex,
         earlierArguments: tokens.slice(0, argumentIndex),
     };
+}
+
+/**
+ * Get the closing macro name site at a position in a `<<script>>` body.
+ *
+ * SugarCube ends the body at the first `<</script>>`, even in a string or
+ * comment, so any `<</` before the position's name counts. One in a
+ * block comment doesn't, since block comments are erased before the walk.
+ *
+ * @param erased Passage text with unparsed text erased.
+ * @param passageOffset Document offset of the passage text.
+ * @param at Position in the passage text.
+ * @returns The site, or undefined if the position isn't in a name after `<</`.
+ */
+function closeNameSiteAt(
+    erased: string,
+    passageOffset: number,
+    at: number,
+): CompletionSite | undefined {
+    let nameStart = at;
+    while (nameStart > 0 && /[\w-]/.test(erased[nameStart - 1])) --nameStart;
+    if (!erased.startsWith("<</", nameStart - 3)) return undefined;
+    return macroNameSiteAt(
+        "macro-close-name",
+        erased,
+        passageOffset,
+        nameStart,
+        at,
+    );
 }
 
 /**
@@ -539,7 +594,7 @@ export function classifyCompletionContext(
     } else if (afterMacro !== undefined) {
         site = { kind: "after-macro", macro: afterMacro };
     } else if (openScript !== undefined) {
-        site = {
+        site = closeNameSiteAt(erased, passage.start, at) ?? {
             kind: "script",
             language: scriptMacroLanguage(openScript.fullText),
             path,

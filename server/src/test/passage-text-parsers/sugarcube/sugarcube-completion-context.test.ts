@@ -128,6 +128,11 @@ describe("SugarCube Completion Context", () => {
             'argument expression = #0 [] "Sa"@26',
         ],
         ["<<script>>|", "after-macro script"],
+        // A closing name in a `<<script>>` body, even in a JS string
+        ["<<script>>x<</|", "macro-close-name 14-14"],
+        ["<<script>>x<</sc|ri", "macro-close-name 14-18"],
+        ['<<script>>"<</|"', "macro-close-name 14-14"],
+        [":: P [script]\n<</|", 'script javascript ""@17'],
         // Blocks that hide macros
         ["/* <<se| */", 'markup "se"@5'],
         ["{{{ <<se| }}}", 'markup "se"@6'],

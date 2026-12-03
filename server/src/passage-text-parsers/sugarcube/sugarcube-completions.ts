@@ -222,7 +222,13 @@ function generateMacroCloseNameCompletions(
         document.positionAt(nameStart),
         document.positionAt(nameEnd),
     );
-    const names = openContainers
+    // Only `<</script>>` closes anything in a `<<script>>` body, which is
+    // always the innermost container
+    const closable =
+        openContainers[0]?.name === "script"
+            ? openContainers.slice(0, 1)
+            : openContainers;
+    const names = closable
         .map((c) => c.name)
         .filter((name) => name.startsWith(partialName));
     if (names.length === 0) return null;
