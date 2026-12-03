@@ -20,8 +20,30 @@ Use the macro's parsed parameter types (`MacroInfo.arguments`, `sc2/t3lt-paramet
 
 **Blocked by:** 24 (Build a completion context classifier), done, and 07 (Respect strings and comments in macro arguments). 07 stops API completions inside strings, and this ticket puts passage names there.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] A T3LT custom macro with a `passage` parameter completes passage names
-- [ ] A passage name containing `"` is escaped in a double-quoted argument
+- [x] Each row of the table above has a test
+- [x] A T3LT custom macro with a `passage` parameter completes passage names
+- [x] A passage name containing `"` is escaped in a double-quoted argument
+
+## T3LT changes
+
+- `sc2/t3lt-parameters.ts`: `macroArgumentTokenToT3LTArg` is split in two. The new `argumentTokenToT3LTArg` converts a token using only the document and a markup parser that defaults to the side-effect-free `parseSquareBracketedMarkup`. `macroArgumentTokenToT3LTArg` now calls it with `parseSugarCubeTwineLink`, so parsing still captures references and semantic tokens. Why: completions need each earlier argument's T3LT type to choose a parameter variant, and they have no `ParsingState`. Behavior is unchanged. This function converts this repo's SugarCube lexer tokens and has no counterpart in T3LT's `arguments.ts`, so there is nothing to send upstream. Example: completing at `<<link "go" "Ne|` converts `"go"` with no parsing state.
+
+## Comments
+
+Done. The classifier's `argument` site now carries `currentArgument`, the token the position is in. To find the parameter type, completions convert the earlier arguments to T3LT args, add a string stand-in for the current one, and read the type that `parsedArguments.validate` assigns to its index. A `passage` type gets passage names:
+
+- In a string: the edit replaces the text up to the closing quote, escaping that quote and backslashes.
+- In a bareword: offered unless it starts with a sigil or has a `.`, so `<<goto $x|` still offers variables. A name that isn't a plain word, or is a word SugarCube reads as a keyword or number (`true`, `Infinity`), is inserted as a double-quoted string.
+- In `data-passage` values: the quote is escaped as `&quot;` or `&#39;`.
+- In image markup's link, in markup or a macro argument (`<<link [img[x.png][Ne|`): the edit runs to the next `]`.
+
+Known limits:
+
+- `<<actions [[A]] "Ne|` gets nothing, because its T3LT format (`passage &+ ...passage`, `link &+ ...link`) doesn't allow link markup and passage names to be mixed.
+- The `data-passage` check reads from the last `<`, so an earlier attribute value containing `>` (`<a title="x>y" data-passage="Ne|`) hides it.
+
+Ticket 07's `<<goto 'Sa|` row moved to `<<print 'Sa|`, since `<<goto` now offers passage names there.
+
+Tests: the table rows are in the server's `completions.test.ts`. The custom macro, escaping and edit range tests are in `sugarcube-completions.test.ts`.
