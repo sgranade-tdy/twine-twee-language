@@ -41,7 +41,7 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 | F: variables | 19 → 20 → 08 | 20's examples assume 19 is done. |
 | A: link setters | 10, after 07 and 21 | Lane A already edits `generateTwineLinkCompletions`. |
 
-**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), then 25 last.
+**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged and lane A's 21 has landed (both edit `sugarcube-parser.ts`). Then 25 last.
 
 **Worktree notes:**
 
