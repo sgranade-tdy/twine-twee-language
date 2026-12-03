@@ -10,7 +10,7 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { EmbeddedDocument } from "../../embedded-languages";
-import { ProjectIndex } from "../../project-index";
+import { ProjectIndex, References } from "../../project-index";
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import { MacroInfo, MacroParent } from "./macros";
@@ -110,10 +110,21 @@ function generateVariableAndPropertyCompletions(
     index: ProjectIndex,
 ): GeneratedCompletions | null {
     const { text, start: textOffset } = path;
+    // The path ends at the cursor
+    const cursor = textOffset + text.length;
     const completions: string[] = [];
+    // The indexer records the half-typed name at the cursor as a reference,
+    // so offer a name only if it's referenced anywhere else
+    const isReferencedAwayFromCursor = (ref: References): boolean =>
+        ref.locations.some(
+            (loc) =>
+                loc.uri !== document.uri ||
+                cursor <= document.offsetAt(loc.range.start) ||
+                document.offsetAt(loc.range.end) < cursor,
+        );
     let editRange = Range.create(
         document.positionAt(textOffset),
-        document.positionAt(textOffset + text.length),
+        document.positionAt(cursor),
     );
 
     // If there's a period and then variable characters at the end of the
@@ -127,15 +138,18 @@ function generateVariableAndPropertyCompletions(
         const segmentCount = textSegments.length;
         const lastPropPart = textSegments.pop()!;
         editRange = Range.create(
-            document.positionAt(textOffset + text.length - lastPropPart.length),
-            document.positionAt(textOffset + text.length),
+            document.positionAt(cursor - lastPropPart.length),
+            document.positionAt(cursor),
         );
         // Get all properties whose contents match the full context, whether assigned to or not
         for (const ref of index.getProjectReferences([
             OSugarCubeSymbolKind.PropertySet,
             OSugarCubeSymbolKind.Property,
         ])) {
-            if (ref.contents.startsWith(text)) {
+            if (
+                ref.contents.startsWith(text) &&
+                isReferencedAwayFromCursor(ref)
+            ) {
                 const refSegments = ref.contents.split(".");
                 if (refSegments.length === segmentCount) {
                     const lastRefProp = refSegments.pop()!;
@@ -156,7 +170,11 @@ function generateVariableAndPropertyCompletions(
                         OSugarCubeSymbolKind.VariableSet,
                         OSugarCubeSymbolKind.Variable,
                     ])
-                    .filter((ref) => ref.contents.startsWith(text))
+                    .filter(
+                        (ref) =>
+                            ref.contents.startsWith(text) &&
+                            isReferencedAwayFromCursor(ref),
+                    )
                     .map((ref) => ref.contents),
             );
         } else {
