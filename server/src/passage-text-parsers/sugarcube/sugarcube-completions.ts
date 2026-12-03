@@ -15,9 +15,11 @@ import { isVersionAtLeast } from "../../utilities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import {
     apiIntroducedIn,
+    apiKinds,
     deprecatedApis,
     storyDataObjects,
     sugarCubeBuiltInFunctions,
+    SugarCubeApiKind,
 } from "./sugarcube-api";
 import { isSigil } from "./sugarcube-script-symbols";
 import {
@@ -297,6 +299,20 @@ function generateMacroNameCompletions(
     return null;
 }
 
+// Completion kind for each kind of SugarCube API
+const apiCompletionKinds: Record<
+    SugarCubeApiKind,
+    CompletionItemKind | undefined
+> = {
+    object: CompletionItemKind.Module,
+    method: CompletionItemKind.Method,
+    function: CompletionItemKind.Function,
+    property: CompletionItemKind.Property,
+    config: CompletionItemKind.Property,
+    "story-data-object": CompletionItemKind.Variable,
+    "task-object": undefined, // Not completed
+};
+
 /**
  * Generate completions for SugarCube APIs, functions, and built-in objects.
  * @param document Document in which to generate the completions.
@@ -348,9 +364,14 @@ function generateApiAndFunctionCompletions(
 
     const completionList = CompletionList.create(
         Array.from(new Set<string>(completions)).map((c) => {
+            // A label cut back to a namespace takes the namespace's kind
+            const apiKind = apiKinds.get(c);
             return {
                 label: c,
-                kind: CompletionItemKind.Method, // TODO this isn't right for all APIs
+                kind:
+                    apiKind === undefined
+                        ? undefined
+                        : apiCompletionKinds[apiKind],
                 textEditText: c,
             };
         }),
