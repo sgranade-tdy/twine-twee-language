@@ -25,6 +25,7 @@ import {
     tokenizeMacroArguments,
 } from "./sc2/sc2-lexer-parser";
 import { sc2MacroNamePattern } from "./sc2/sc2-patterns";
+import { MacroLocationInfo } from "./types";
 import {
     eraseNonParsedText,
     MacroWalk,
@@ -105,7 +106,7 @@ export type CompletionSite =
            * first: only the `<<script>>` in its body, and otherwise all of
            * them.
            */
-          closable: OpenContainer[];
+          closable: readonly OpenContainer[];
       }
     /** Directly after the `>>` that ends a macro */
     | { kind: "after-macro"; macro: MacroRef }
@@ -353,7 +354,8 @@ function macroNameSpanAt(
  * @param macroAt Offset of the macro's `<<` in the passage text.
  * @param offset Document offset of the position.
  * @param macros Known macros.
- * @param openContainers Open container macros, innermost first.
+ * @param closable Container macros a closing macro at the position can
+ * close, innermost first.
  * @returns The position's site.
  */
 function classifyInMacro(
@@ -363,7 +365,7 @@ function classifyInMacro(
     macroAt: number,
     offset: number,
     macros: Readonly<Record<string, MacroInfo>>,
-    openContainers: OpenContainer[],
+    closable: readonly OpenContainer[],
 ): CompletionSite {
     const at = offset - passageOffset; // Position in the passage text
     const isClosingName = erased[macroAt + 2] === "/";
@@ -378,7 +380,7 @@ function classifyInMacro(
             ? {
                   kind: "macro-close-name",
                   ...nameSpan,
-                  closable: openContainers,
+                  closable,
               }
             : { kind: "macro-name", ...nameSpan };
     }
@@ -417,15 +419,15 @@ function classifyInMacro(
  * @param erased Passage text with unparsed text erased.
  * @param passageOffset Document offset of the passage text.
  * @param at Position in the passage text.
- * @param openScript The open `<<script>>` macro, the only one a closing
- * macro in its body can close.
+ * @param closable Container macros a closing macro at the position can
+ * close.
  * @returns The site, or undefined if the position isn't in a name after `<</`.
  */
 function closeNameSiteAt(
     erased: string,
     passageOffset: number,
     at: number,
-    openScript: OpenContainer,
+    closable: readonly OpenContainer[],
 ): CompletionSite | undefined {
     let nameStart = at;
     while (nameStart > 0 && /[\w-]/.test(erased[nameStart - 1])) --nameStart;
@@ -433,7 +435,7 @@ function closeNameSiteAt(
     const nameSpan = macroNameSpanAt(erased, passageOffset, nameStart, at);
     return nameSpan === undefined
         ? undefined
-        : { kind: "macro-close-name", ...nameSpan, closable: [openScript] };
+        : { kind: "macro-close-name", ...nameSpan, closable };
 }
 
 /**
@@ -575,13 +577,15 @@ export function classifyCompletionContext(
         }
     }
 
-    const openContainers = walk.openMacros
-        .map((m) => ({
-            name: m.name,
-            info: macros[m.name],
-            start: passage.start + m.at,
-        }))
-        .reverse();
+    const toContainer = (m: MacroLocationInfo): OpenContainer => ({
+        name: m.name,
+        info: macros[m.name],
+        start: passage.start + m.at,
+    });
+    const openContainers = walk.openMacros.map(toContainer).reverse();
+    // In a `<<script>>` body, a closing macro can close only the script
+    const closable =
+        openScript !== undefined ? [toContainer(openScript)] : openContainers;
     const innermostWidget = walk.openMacros.findLast(
         (m) => m.name === "widget",
     );
@@ -604,18 +608,12 @@ export function classifyCompletionContext(
             macroAt,
             offset,
             macros,
-            openContainers,
+            closable,
         );
     } else if (afterMacro !== undefined) {
         site = { kind: "after-macro", macro: afterMacro };
     } else if (openScript !== undefined) {
-        // The script macro is innermost, so first in the open containers
-        site = closeNameSiteAt(
-            erased,
-            passage.start,
-            at,
-            openContainers[0],
-        ) ?? {
+        site = closeNameSiteAt(erased, passage.start, at, closable) ?? {
             kind: "script",
             language: scriptMacroLanguage(openScript.fullText),
             path,

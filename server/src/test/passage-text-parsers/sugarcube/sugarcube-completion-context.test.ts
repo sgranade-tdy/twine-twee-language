@@ -138,6 +138,7 @@ describe("SugarCube Completion Context", () => {
         ["<<script>>x<</sc|ri", "macro-close-name 14-18 [script]"],
         ['<<script>>"<</|"', "macro-close-name 14-14 [script]"],
         ["<<if $x>><<script>>x<</|", "macro-close-name 23-23 [script]"],
+        ["<<if $x>><<script>>x<</|script>>", "macro-close-name 23-29 [script]"],
         [":: P [script]\n<</|", 'script javascript ""@17'],
         // Blocks that hide macros
         ["/* <<se| */", 'markup "se"@5'],

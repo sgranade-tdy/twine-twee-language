@@ -788,6 +788,7 @@ describe("SugarCube Completions", () => {
             // Only `<</script>>` closes anything in a `<<script>>` body
             ["<<script>>x<</|", ["script"]],
             ["<<if true>><<script>>x<</|", ["script"]],
+            ["<<if true>><<script>>x<</|script>>", ["script"]],
             ["<<script>>x<</sc|", ["script"]],
             ["<<script>>x<</i|", undefined],
             ['<<script>>"<</|"', ["script"]],
