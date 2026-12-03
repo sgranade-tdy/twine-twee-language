@@ -18,12 +18,16 @@ A completion for a partial path (`Save.br` → `Save.browser`) names a namespace
 
 **Blocked by:** 01 (Fix trailing-dot member completions)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The catalog exports each API's kind by full path, namespaces included
-- [ ] Completions dedupe by label while keeping a kind for each
-- [ ] Every kind in the table above has a test that checks label and kind together (needs a test helper that returns `[label, kind]`)
-- [ ] A partial-path completion (`Save.br`, `Config.ui.u`) and a trailing-dot completion (`Save.`) are `Module` where the label is a namespace
-- [ ] `setup` and `settings` complete as `Variable`
-- [ ] A test pins that `Config.navigation` isn't completed before 2.13.0 (its only member's version)
-- [ ] The TODO on the hard-coded `Method` kind is gone
+- [x] The catalog exports each API's kind by full path, namespaces included
+- [x] Completions dedupe by label while keeping a kind for each
+- [x] Every kind in the table above has a test that checks label and kind together (needs a test helper that returns `[label, kind]`)
+- [x] A partial-path completion (`Save.br`, `Config.ui.u`) and a trailing-dot completion (`Save.`) are `Module` where the label is a namespace
+- [x] `setup` and `settings` complete as `Variable`
+- [x] A test pins that `Config.navigation` isn't completed before 2.13.0 (its only member's version)
+- [x] The TODO on the hard-coded `Method` kind is gone
+
+## Comments
+
+- 2026-12-02: `Config.ui.u` completes to `Config.ui.updateStoryElements`, a `config` entry, so it's `Property`, not a namespace. The tests use `Config.u` → `Config.ui` and `Save.browser.sl` → `Save.browser.slot` for partial paths that name a namespace.
