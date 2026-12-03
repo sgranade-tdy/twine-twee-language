@@ -964,6 +964,10 @@ describe("SugarCube Completions", () => {
             ["<<script>>x<</i|", undefined],
             ['<<script>>"<</|"', ["script"]],
             [":: P [script]\n<</|", undefined],
+            // SugarCube wikifies a link's text, so a string still gets
+            // variables, but a `<<` in it doesn't open a macro
+            ['<<link "$x|', ["$x"]],
+            ['<<= "<<se|', undefined],
         ] as const) {
             it(`should suggest ${labels?.join(", ") ?? "nothing"} at ${JSON.stringify(text)}`, () => {
                 expect(completionLabelsAt(text, "2.37.3")).to.eql(labels);
@@ -1548,7 +1552,11 @@ describe("SugarCube Completions", () => {
             // A `>>` inside a string doesn't end the macro, and a `<<` in a
             // string doesn't open one
             ['">>" + Sa', "2.37.3", ["Save"]],
-            ['"<<Sa', "2.37.3", ["Save"]],
+            ['"<<" + Sa', "2.37.3", ["Save"]],
+            // After a closed string, and in a template substitution, which
+            // is an expression
+            ['"a" + Sa', "2.37.3", ["Save"]],
+            ["`${Sa", "2.37.3", ["Save"]],
         ] as const) {
             it(`should suggest ${labels?.join(", ") ?? "nothing"} for ${text} at ${version ?? "no format version"}`, () => {
                 const results = apiCompletionLabels(text, version);
@@ -1573,6 +1581,10 @@ describe("SugarCube Completions", () => {
             ':: S [script]\nconst a = "<<";\nSa|',
             // A passage header
             ":: P $x|",
+            // A string or comment in a macro's arguments
+            "<<goto 'Sa|",
+            "<<= /* Sa|",
+            "<<= $x\n// Sa|\n>>",
         ]) {
             it(`should suggest nothing at ${JSON.stringify(text)}`, () => {
                 expect(completionLabelsAt(text, "2.37.3")).to.be.undefined;
