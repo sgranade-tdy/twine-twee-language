@@ -35,12 +35,14 @@ One phase per session. Each phase lands as its own commit, with `npm test` passi
 
 Phase 1 is test-only. Behavior doesn't change, and every test keeps its meaning.
 
-- [ ] **1a. SugarCube.** In `sugarcube-completions.test.ts`, give `completionListAt` (:39) an options bag (`project: "fixture" | "empty"`, `macros`, `widgets`, `passages`, `references`), add `editRangeAt`, and move every hand-built test onto it:
+- [x] **1a. SugarCube.** In `sugarcube-completions.test.ts`, give `completionListAt` (:39) an options bag (`project: "fixture" | "empty"`, `macros`, `widgets`, `passages`, `references`), add `editRangeAt`, and move every hand-built test onto it:
   - Variables :158 to :310, :498, :555
   - Macros :599 to :939, :1362, :1398
   - API :1418 to :1600, :1833
 
   Then drop the per-ticket helpers `apiCompletions`/`apiCompletionLabels`, `macroNameLabels` and `insertedPassageText`. Watch the assertion styles: the Variables table uses `?? []` with `have.members`, the Macros table `eql` with `undefined`. `sugarcube-completion-context.test.ts` already has one helper and needs no work.
+
+  Done 2026-12-04. `completionListAt` takes a `ProjectOptions` bag; `"empty"` puts only the story data in the index, as the hand-built tests had. `textAfterCompleting` now applies an item's own `textEdit` first, so the passage-quoting table asserts the completed text in place of `insertedPassageText`'s inserted text. The five container-snippet tests became one table, which now checks the default edit range on every row. 292 tests before and after.
 - [ ] **1b. Server.** In `completions.test.ts`, add `linkCompletionsAt`, `tagCompletionsAt` (to replace `completeInHeader`), `storyDataCompletionsAt` and `completeInSugarCubeAt` (to take the `|` handling out of the tables at :1450 and :1529). Make these merges:
   - fold "In a header with metadata" into "Tags"
   - move the SugarCube special-tag tests (:1333 to :1414) to the tag tests
