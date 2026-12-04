@@ -22,7 +22,11 @@ Found during ticket 29's review.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
+
+## T3LT changes
+
+- `server/src/passage-text-parsers/sugarcube/sc2/sc2-patterns.ts`, `htmlScriptStyleBlock`: the `<style>` entry was `["(?!<<)<style[^>]*>(?!>)", "(?!<<)</style>(?!>)"]` and is now `["<style[^>]*>", "</style>"]`, matching SugarCube 2.37.3's `styleTag` (`<[Ss][Tt][Yy][Ll][Ee][^>]*>` through the next `</style>`). The `(?!>)` guards kept a `<style>` block whose tag is followed by `>` from hiding its contents, and the `(?!<<)` guards never applied, since neither tag can start with `<<`. Minimal example: `<style>p{}</style>>` (SugarCube: a style block followed by `>`; T3LT: not a style block, so its contents are parsed as markup). Also `<style>a</style>> b</style>`, where T3LT's block runs to the second `</style>` and SugarCube's ends at the first.
 
 ## Comments
 
@@ -56,10 +60,19 @@ Found during ticket 29's review.
 - `findAndParseHtml` (`server/src/parser.ts`): unchanged; only Chapbook calls it afterward.
 
 **Acceptance criteria** (rows in the existing parser tables; check diagnostics, references and CSS embedded documents):
-- [ ] Each row of the table above.
-- [ ] The existing `<style><<testy>></style>` and `<style>p {…}</style>` tests are unchanged.
-- [ ] `npm test` passes.
+- [x] Each row of the table above.
+- [x] The existing `<style><<testy>></style>` and `<style>p {…}</style>` tests are unchanged.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - `[img[…]]` inside a `<style>` block (ticket 41).
 - Chapbook's `<style>` handling.
+
+### Implementation notes (2026-12-04)
+
+Done on `lane-g-macro-walk`. The five rows are in the parser's body-boundary table, which gained an optional column for CSS embedded documents.
+
+- **Span kind.** `UnparsedSpan` has a third kind, `style`, which the walk sets when a no-parse block starts with `<style` (any case). A `<style>` block is still a no-parse block, as the glossary says; the kind only tells it from the others.
+- **Pattern.** The brief said the walk's `<style>` pattern already matched SugarCube's. It didn't at the edges: its `(?!>)` guards meant `<style>>p{}</style>` and `<style>p{}</style>>` weren't no-parse blocks, and `<style>a</style>> b</style>` ran to the second `</style>`. The pattern now matches `styleTag`, and three more table rows pin those cases. See T3LT changes.
+- **CSS documents.** `parseAndRemoveMacros` makes them while it walks the unparsed spans, from the first `>` of the span to its closing `</style>`.
+- **Stray `</style>`.** In the first row, the `</style>` after `<</if>>` gets no diagnostic.
