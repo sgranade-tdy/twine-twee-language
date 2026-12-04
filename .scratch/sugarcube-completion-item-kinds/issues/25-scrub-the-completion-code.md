@@ -90,7 +90,7 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 - [ ] Replace `generateTwineLinkCompletions`'s character scan with a `twineLinkSiteAt(text, offset)` next to `parseLink` in `parser.ts`. It parses the `[[` prefix as if the link closed at the cursor, reuses `parseLink`'s divider rules, and returns the passage part's range or nothing.
 - [ ] Move the SugarCube-only `][` setter rule out of shared code. One way is an optional story-format hook beside `linkTargetIsCode` that SugarCube answers from `parseSquareBracketedMarkup`.
-- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass, including ticket 45's `<-` table. Where they disagree, stop and record it here before changing behavior.
+- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass, including ticket 45's `<-` table, which pins that any `|` or `->` in the link wins over `<-` on either side of the position. Where they disagree, stop and record it here before changing behavior.
 - [ ] Tag completions' `lastIndexOf(",")` and whitespace searches stay, since they split tokens inside the header helper's tag range.
 
 ### Phase 6: Make SugarCube's generators alike
@@ -101,7 +101,7 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
   - the definitions block in macro names
   - the 11 `Range.create(positionAt, positionAt)` sites
 - [ ] One `macroCandidate(name, isContainer, hasArguments, range)` for the two macro-name snippet blocks. Widget definitions pass `hasArguments=false`, as today.
-- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`. Since ticket 47 both return only their names or IDs for a bareword, so they can share more than the span.
+- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`. Since ticket 47 both return only their names or IDs for a bareword, so they can share more than the span. They differ when there's nothing to offer: audio returns null, passages an empty list.
 - [ ] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. The argument site already has `argumentsStart` (ticket 46); give it its TwineScript kind too.
 - [ ] One `generatePathCompletions(document, path, widget, index, apis: "none" | "macro" | "script")` replacing `generatePathCompletions`, `generateSigilPathCompletions`, `generateTwineScriptPathCompletions` and `generateScriptCompletions`.
 - [ ] Tidy the dispatch:

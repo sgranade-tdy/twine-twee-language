@@ -381,6 +381,9 @@ describe("SugarCube Completions", () => {
             ["<<audio B|", audioSelectorLabels],
             ["<<audio |", audioSelectorLabels],
             ["<<playlist p|", ["pl"]],
+            // A sigil starts a variable, which SugarCube evaluates
+            ["<<audio $x|", ["$x"]],
+            ["<<playlist $x|", ["$x"]],
             // Not where an ID is defined, or in an action
             ['<<cacheaudio "|', []],
             ['<<audio "bgm" "|', []],

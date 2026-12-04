@@ -62,6 +62,8 @@ Four big changes:
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
 - Renaming a passage tag no longer changes the wrong tag when its name is part of an earlier tag's name, and now renames every use of a tag repeated in one header.
 - Spaces at the start or end of a passage's tag list no longer create an empty tag, which showed up as a blank tag completion and as extra spaces in built games' passage tags.
+- Completions in editors that don't support completion list defaults now replace the right text, and Chapbook's modifier and insert completions insert their full text instead of showing it as the label.
+- Twine links like `[[target<-display text]]` no longer offer passage names while you type the display text.
 - SugarCube: Improved syntax highlighting of twee links.
 - SugarCube: Fixed parsing of special variables in `<<script>>` macros.
 - SugarCube: Now includes story variables and properties only assigned to in e.g. `<<set>>` macros in completions.

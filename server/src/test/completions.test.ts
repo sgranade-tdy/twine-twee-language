@@ -664,6 +664,8 @@ describe("Completions", () => {
             [" [[ Testy <- di", "]]", null],
             [" [[ Te", " <- display]]", Range.create(0, 3, 0, 7)],
             [" [[ a <- b | Te", "]]", Range.create(0, 12, 0, 15)],
+            [" [[ a", " <- b | c]]", null],
+            [" [[ a", " <- b -> c]]", null],
         ] as const) {
             it(`should ${range === null ? "not suggest a passage" : "suggest a passage"} at ${JSON.stringify(before + "|" + after)}`, async () => {
                 const doc = buildDocument({

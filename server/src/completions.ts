@@ -161,10 +161,12 @@ function generateStoryDataCompletions(
  * Remove item defaults from a completion list.
  *
  * Not all clients support completion item defaults. For those, add the default
- * values to each individual completion item.
+ * values to each completion item that doesn't set its own, as an item's own
+ * values override the defaults. An item's `textEditText` becomes its edit's
+ * text.
  *
  * @param completionList Completion list with item defaults.
- * @returns List with defaults added to each individual completion item.
+ * @returns List with the defaults added to its items and removed from it.
  */
 function removeCompletionListItemDefaults(
     completionList: CompletionList,
@@ -336,12 +338,12 @@ function generateTwineLinkCompletions(
                 break;
             }
 
-            if (
-                (text[i] === "]" && /[\][]/.test(text[i + 1] ?? "")) ||
-                (text[i] === "<" && text[i + 1] === "-") ||
-                text[i] === "|"
-            ) {
-                linkEndOffset = i;
+            // A `<-` ends the passage name, but a `|` or `->` after it
+            // still wins, as in `parseLink`
+            if (text[i] === "<" && text[i + 1] === "-") {
+                linkEndOffset ??= i;
+            } else if (text[i] === "]" && /[\][]/.test(text[i + 1] ?? "")) {
+                linkEndOffset ??= i;
                 break;
             }
         }
