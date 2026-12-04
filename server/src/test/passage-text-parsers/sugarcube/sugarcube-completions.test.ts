@@ -40,19 +40,19 @@ interface ProjectOptions {
     /**
      * Known macros, in place of SugarCube's own.
      */
-    macros?: MacroInfo[];
+    macros?: readonly MacroInfo[];
     /**
      * Names of widgets another file defines.
      */
-    widgets?: string[];
+    widgets?: readonly string[];
     /**
      * Names of passages in another file.
      */
-    passages?: string[];
+    passages?: readonly string[];
     /**
      * References in another file, as `[contents, kind]`.
      */
-    references?: [string, SugarCubeSymbolKind][];
+    references?: readonly (readonly [string, SugarCubeSymbolKind])[];
 }
 
 /**
@@ -634,7 +634,9 @@ describe("SugarCube Completions", () => {
                 const list = completionListAt(text, undefined, {
                     ...empty,
                     macros: [
-                        testyContainer(Array.isArray(args) ? [...args] : args),
+                        testyContainer(
+                            typeof args === "object" ? [...args] : args,
+                        ),
                     ],
                 }).list;
 

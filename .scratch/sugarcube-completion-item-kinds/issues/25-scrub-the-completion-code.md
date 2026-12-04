@@ -43,12 +43,14 @@ Phase 1 is test-only. Behavior doesn't change, and every test keeps its meaning.
   Then drop the per-ticket helpers `apiCompletions`/`apiCompletionLabels`, `macroNameLabels` and `insertedPassageText`. Watch the assertion styles: the Variables table uses `?? []` with `have.members`, the Macros table `eql` with `undefined`. `sugarcube-completion-context.test.ts` already has one helper and needs no work.
 
   Done 2026-12-04. `completionListAt` takes a `ProjectOptions` bag; `"empty"` puts only the story data in the index, as the hand-built tests had. `textAfterCompleting` now applies an item's own `textEdit` first, so the passage-quoting table asserts the completed text in place of `insertedPassageText`'s inserted text. The five container-snippet tests became one table, which now checks the default edit range on every row. 292 tests before and after.
-- [ ] **1b. Server.** In `completions.test.ts`, add `linkCompletionsAt`, `tagCompletionsAt` (to replace `completeInHeader`), `storyDataCompletionsAt` and `completeInSugarCubeAt` (to take the `|` handling out of the tables at :1450 and :1529). Make these merges:
+- [x] **1b. Server.** In `completions.test.ts`, add `linkCompletionsAt`, `tagCompletionsAt` (to replace `completeInHeader`), `storyDataCompletionsAt` and `completeInSugarCubeAt` (to take the `|` handling out of the tables at :1450 and :1529). Make these merges:
   - fold "In a header with metadata" into "Tags"
   - move the SugarCube special-tag tests (:1333 to :1414) to the tag tests
   - fold "Passage-wide Embedded Documents vs Other Completions" into "Embedded Documents"
 
   "At the end of the document" stays its own block (worker and timeout).
+
+  Done 2026-12-04. Tag tests and `completeInSugarCubeAt` share one `completionsAt(textWithCursor, options)`, with the cursor at the last `|`; `completeInSugarCubeAt` only adds SugarCube story data, so there's no separate `tagCompletionsAt`. Link text holds `|`, so `linkCompletionsAt` takes the text before and after the cursor, and the Links tests became one table with ticket 45's rows. Project tags go on passages in separate files, so the tags test still merges across files. `storyDataCompletionsAt` builds a real `:: StoryData` passage, with the JSON language service off except for the ifid-property test; `mockApi` and `fakeFormatIndex` replace the hand-built APIs and story data. The header-rule tests became one table, which now checks labels on every row that suggests tags. Also fixed three type errors phase 1a left in `sugarcube-completions.test.ts` (readonly `as const` rows). 124 tests before and after.
 - [ ] **1c. Chapbook Variables and Modifiers.** Add `chapbookCompletionsAt(textWithCursor, { modifiers, inserts, customModifiers, customInserts, references, embedded })` and the builders `customModifierSymbol` and `customInsertSymbol`. Turn each built-in/custom pair of tests into one table keyed by source.
 - [ ] **1d. Chapbook Inserts.** Do the same conversion for the "Inserts" block (36 tests), using 1c's helper.
 
