@@ -13,7 +13,7 @@ import { tokTypes } from "acorn";
 import { EmbeddedDocument } from "../../embedded-languages";
 import { LexedToken, tokenize } from "../../js-tokenize";
 import { ProjectIndex, References } from "../../project-index";
-import { isVersionAtLeast, isVersionBefore } from "../../utilities";
+import { isVersionAtLeast } from "../../utilities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import { desugar } from "./sc2/sc2-twinescript";
 import { MacroInfo, MacroParent } from "./macros";
@@ -341,39 +341,22 @@ function generateMacroCloseNameCompletions(
     };
 }
 
-// Earliest SugarCube version
-const firstSugarCubeVersion = "2.0.0";
-
 /**
  * Should macro name completions offer a macro?
  *
  * @param info Macro information.
  * @param formatVersion Project's SugarCube version.
- * @returns False if the macro isn't available yet, has been removed, or is
- * deprecated in `formatVersion`, or is deprecated in every SugarCube version;
- * true otherwise. A missing or unparseable `formatVersion` drops only macros
- * deprecated in every version.
+ * @returns True if the macro is available and not deprecated in
+ * `formatVersion`; false otherwise.
  */
 function isMacroOffered(
     info: MacroInfo,
     formatVersion: string | undefined,
 ): boolean {
-    if (info.since !== undefined && isVersionBefore(formatVersion, info.since))
-        return false;
-    if (
-        info.removed !== undefined &&
-        isVersionAtLeast(formatVersion, info.removed)
-    )
-        return false;
-    if (
-        info.deprecated !== undefined &&
-        (isVersionAtLeast(formatVersion, info.deprecated) ||
-            // Deprecated in every SugarCube version, as a T3LT custom macro
-            // marked `deprecated: true` is, so drop it even without a version
-            isVersionAtLeast(firstSugarCubeVersion, info.deprecated))
-    )
-        return false;
-    return true;
+    return (
+        MacroInfo.availability(info, formatVersion) === "available" &&
+        !MacroInfo.isDeprecated(info, formatVersion)
+    );
 }
 
 /**
