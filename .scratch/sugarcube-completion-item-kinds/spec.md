@@ -21,7 +21,7 @@ The longest chain is 12 → 24 → 07 → 16 → 17 → 25, with 10 joining afte
 
 Tickets are grouped into lanes, one worktree each, so tickets that edit the same code don't run in parallel. Run the tickets in a lane in the order given.
 
-**Phase 1 (now):**
+**Phase 1 (done):**
 
 | Lane | Tickets | Main files |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Tickets are grouped into lanes, one worktree each, so tickets that edit the same
 
 Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. Whichever lands second rebases.
 
-**Phase 2 (24 and all of phase 1 have landed; reviewed 2026-12-03):**
+**Phase 2 (done 2026-12-04; reviewed 2026-12-03):**
 
 | Lane | Tickets | Why grouped |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 | F: variables | 19 → 18 → 20 → 08 | 19, 18 and 08 all edit `generateVariableAndPropertyCompletions` and its edit range. 20's examples assume 19 is done. 08 goes last: it gives the classifier's `Path` an end offset, which lanes C and E read. |
 | A: link setters | 10, after 07 | Lane A already edits `generateTwineLinkCompletions`. 21 is done. |
 
-**Phase 3:** lanes A, G and H below. Then 25 last.
+**Phase 3 (now):** lanes A, G and H below, in parallel. Then 25 last.
 
 | Lane | Tickets | Why grouped |
 | --- | --- | --- |
@@ -80,3 +80,4 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 - 2026-12-04: Triaged 26. Decided in grilling: `MacroInfo.deprecated` becomes `string | true`, so a T3LT `deprecated: true` no longer needs the `"0.1"` sentinel or the 2.0.0 rule; `MacroInfo.availability` returns a reason the diagnostics can use, and `MacroInfo.isDeprecated` a boolean. In the new lane H.
 - 2026-12-04: Triaged 23. Decided in grilling: templates get their own symbol kind, defined by literal `Template.add` names and referenced by `?name` in markup from 2.29.0 (ADR-0009, glossary **Template**). There's no undefined-template diagnostic, since SugarCube prints an unknown `?name` as text, and `?` isn't a trigger character. In lane A after 34.
 - 2026-12-04: Triaged 22. Decided in grilling: audio tracks, groups and playlists get a symbol kind each, defined by the audio macros and literal `SimpleAudio` collection `add` calls, referenced in the audio macros and in audio selectors (ADR-0010, glossary terms). No undefined-ID diagnostic, and a macro-and-argument table instead of T3LT parameter types. In lane A after 23; lane C is finished.
+- 2026-12-04: Phase 2 is complete. Every ticket in lanes C (07, 16, 17, 30), D (14, 15, 28), E (09), F (19, 18, 20, 08) and A (10) is done and on `sugarcube-api-improvements`. Phase 3 starts: lanes A, G and H can run in parallel. Lane G can start 29 now, but 31 still needs triage before G reaches it.
