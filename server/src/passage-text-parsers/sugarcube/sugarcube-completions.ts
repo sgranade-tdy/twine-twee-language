@@ -32,6 +32,10 @@ import {
 } from "./types";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 import {
+    completableNames,
+    widgetSpecialVariables,
+} from "./sugarcube-special-names";
+import {
     classifyCompletionContext,
     CompletionContext,
     MacroRef,
@@ -59,33 +63,6 @@ const stateRootRegex =
     /^(?:State\.(?<member>variables|temporary)|(?<call>variables|temporary)\(\))\./;
 
 /**
- * A special variable that SugarCube sets while a widget runs.
- */
-interface WidgetSpecialVariable {
-    name: string;
-    /**
-     * SugarCube version the variable arrived in.
-     */
-    since: string;
-    /**
-     * SugarCube version the variable was deprecated in, if it was.
-     */
-    deprecated?: string;
-    /**
-     * Whether only a container widget has the variable.
-     */
-    containerOnly?: boolean;
-}
-
-// The widget special variables, from SugarCube's docs (`<<widget>>`'s history
-// and `docs/core/special-names.md`)
-const widgetSpecialVariables: readonly WidgetSpecialVariable[] = [
-    { name: "_args", since: "2.36.0" },
-    { name: "_contents", since: "2.36.0", containerOnly: true },
-    { name: "$args", since: "2.0.0", deprecated: "2.36.0" },
-];
-
-/**
  * Get the widget special variables SugarCube sets at a position.
  *
  * @param widget Kind of the innermost widget around the position, if any.
@@ -98,15 +75,12 @@ function widgetSpecialVariableNames(
     formatVersion: string | undefined,
 ): string[] {
     if (widget === undefined) return [];
-    return widgetSpecialVariables
-        .filter(
-            (v) =>
-                (!v.containerOnly || widget === "container") &&
-                !isVersionBefore(formatVersion, v.since) &&
-                (v.deprecated === undefined ||
-                    !isVersionAtLeast(formatVersion, v.deprecated)),
-        )
-        .map((v) => v.name);
+    return completableNames(
+        widgetSpecialVariables.filter(
+            (v) => !v.isContainerOnly || widget === "container",
+        ),
+        formatVersion,
+    );
 }
 
 /**

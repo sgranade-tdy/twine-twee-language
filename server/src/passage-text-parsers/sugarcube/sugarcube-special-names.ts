@@ -1,11 +1,13 @@
 /**
- * SugarCube's special passage names and passage tags, with the version each
- * was introduced in and any deprecation.
+ * SugarCube's special passage names, passage tags, and widget special
+ * variables, with the version each was introduced in and any deprecation.
  *
  * Source: SugarCube's `docs/core/special-names.md` at 2.38.0-alpha.10
  * (commit ba17b12), the `#### History:` lines under "Code Passages",
  * "Special Passages", "Code Tags" and "Special Tags". Left out:
- * `StorySettings`, a Twine 1.4 code passage SugarCube doesn't use.
+ * `StorySettings`, a Twine 1.4 code passage SugarCube doesn't use. The
+ * widget special variables come from the same file's "Special Variables"
+ * section on the `develop` branch, and the `<<widget>>` macro's history.
  */
 
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
@@ -30,6 +32,10 @@ export interface SugarCubeSpecialName {
      * Is it a tag that marks a media passage?
      */
     isMedia?: boolean;
+    /**
+     * Is it a widget special variable that only a container widget has?
+     */
+    isContainerOnly?: boolean;
 }
 
 /**
@@ -69,8 +75,20 @@ export const specialPassageTags: readonly SugarCubeSpecialName[] = [
     { name: "widget", since: "2.0.0" },
 ];
 
+/**
+ * The special variables SugarCube sets while a widget runs, with their sigils.
+ */
+export const widgetSpecialVariables: readonly SugarCubeSpecialName[] = [
+    { name: "$args", since: "2.0.0", deprecated: "2.36.0" },
+    { name: "_args", since: "2.36.0" },
+    { name: "_contents", since: "2.36.0", isContainerOnly: true },
+];
+
 const passageNamesByName = new Map(specialPassageNames.map((s) => [s.name, s]));
 const passageTagsByName = new Map(specialPassageTags.map((s) => [s.name, s]));
+const widgetSpecialVariablesByName = new Map(
+    widgetSpecialVariables.map((s) => [s.name, s]),
+);
 
 /**
  * Look up a special passage name.
@@ -92,6 +110,18 @@ export function findSpecialPassage(
  */
 export function findSpecialTag(name: string): SugarCubeSpecialName | undefined {
     return passageTagsByName.get(name);
+}
+
+/**
+ * Look up a widget special variable.
+ *
+ * @param name Variable name, with its sigil.
+ * @returns The widget special variable, or undefined if the name isn't one.
+ */
+export function findWidgetSpecialVariable(
+    name: string,
+): SugarCubeSpecialName | undefined {
+    return widgetSpecialVariablesByName.get(name);
 }
 
 /**
