@@ -1,4 +1,4 @@
-# 37: Treat `<svg>` contents as unparsed text
+# 37: Take SVG blocks whole and nest same-name tags in claimed markup
 
 **What to build:** macros and markup inside `<svg>…</svg>` aren't parsed, as in SugarCube. SugarCube's `svgTag` parser (`src/markup/parserlib.js`, `v2.37.3`) matches `<svg[^>]*>`, counts nested `<svg>` and `</svg>` tags to find the matching close, and appends the whole element as raw HTML without wikifying it. We parse what's inside.
 
@@ -69,6 +69,7 @@ Nothing treats `<svg>` specially. Macros, links, naked variables, comments and e
 - Inside the block, the opening tag of each `<a>` or `<image>` element with a literal `data-passage` attribute stays visible to the parser's attribute pass, so its `data-passage`, `data-setter` and attribute directives are parsed as they are today. Everything else in the block is hidden from the later passes.
 - An `<svg>` with no matching `</svg>` isn't a block: its `<svg>` tag stays claimed markup (35), what follows is parsed, and there's no diagnostic.
 - An SVG block that would cross the next body boundary doesn't count (same as claimed markup in 35). Body boundaries are still found inside blocks.
+- Same-name tags inside claimed markup or an SVG block nest like any raw tag when the walk finds a body boundary, as SugarCube's `parseBody` counts them (`src/markup/parserlib.js:298`, `v2.37.3`, which scans the raw source with `indexOf('<<')`). Such a tag, and the closing tag that pairs with it, is an inert macro tag (glossary): the walk yields it as inert, as it does for unparsed text. Added after triage; see the comment below.
 - Behavior is the same for every story format version.
 - The classifier follows the walk: attribute completions work in qualifying `<a>`/`<image>` opening tags, and nothing else in a block gets completions.
 
@@ -89,6 +90,8 @@ Parser:
 - [ ] `<svg><svg></svg><<set $w to 1>></svg>`: no `<<set>>` or `$w` reference.
 - [ ] `<svg> <<set $w to 1>>`: unchanged (`<<set>>` and `$w` are parsed).
 - [ ] `<<if true>><svg><</if>></svg>`: the `<<if>>` closes.
+- [ ] `<<if true>>[[<<if x>>]] A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
+- [ ] `<<if true>><svg><<if x>></svg> A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
 
 Completions:
 - [ ] `<svg><<pr|</svg>`: offers no macro names.
@@ -102,3 +105,13 @@ General:
 - SugarCube 2.38's rewritten `svgTag` post-processing.
 - A diagnostic for an unclosed `<svg>`.
 - StoryInterface passages, which are skipped as raw HTML.
+
+### Scope widened (2026-12-04)
+
+Found while reviewing the glossary's **Inert macro tag** after 35. SugarCube's `parseBody` (`v2.37.3`, `src/markup/parserlib.js:298`) finds a container's end by scanning the raw source for `<<`, so a same-name tag inside claimed markup counts toward nesting. The walk skips claimed markup without yielding inert tags, so it pairs closing tags differently:
+
+| Text | Our walk on 2026-12-04 | SugarCube 2.37.3 |
+| --- | --- | --- |
+| `<<if true>>[[<<if x>>]] A <</if>> B <</if>>` | the first `<</if>>` closes the outer `<<if>>`; the second is stray | the first `<</if>>` pairs with the `<<if x>>` in the link; the second closes the outer `<<if>>` |
+
+SVG blocks need the same treatment, so this ticket covers both. The glossary's **Inert macro tag** now names claimed markup and SVG blocks.
