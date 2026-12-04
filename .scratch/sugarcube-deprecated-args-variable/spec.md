@@ -14,3 +14,5 @@ SugarCube's docs (`docs/core/special-names.md:658` in 2.38.0-alpha.10, commit ba
 - Does it apply to `$args` written in script code (`State.variables.args`) or only to the TwineScript form?
 
 ## Comments
+
+- 2026-12-04: `sugarcube-special-names.ts` now has `widgetSpecialVariables`, a table of `$args`, `_args` and `_contents` with their versions (`$args` deprecated in 2.36.0), and `findWidgetSpecialVariable`. Its `isDeprecated` answers the version question here, as it does for special passages in `sugarcube-parser.ts`. The `SugarCubeUnexpectedWidgetVariable` check in `sugarcube-utils.ts` already reads the table, so a deprecation warning can go next to it.
