@@ -16,6 +16,7 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 import { diagnosticCodeSet, DisableDiagnosticTag } from "@tt3/shared";
 import type { StoryFormatParser } from "../passage-text-parsers/types";
 import { Index, Passage } from "../project-index";
+import { OSugarCubeSymbolKind } from "../passage-text-parsers/sugarcube/types";
 import { buildPassage, buildTag } from "./builders";
 import * as ptpModule from "../passage-text-parsers";
 import * as embeddedLanguagesModule from "../embedded-languages";
@@ -1210,7 +1211,8 @@ describe("Completions", () => {
          * @param text Document text.
          * @param name The header passage's name, as indexed.
          * @param position Position to complete at.
-         * @param options Story format version and the project's other passages.
+         * @param options Story format version, the project's other passages,
+         * and story variables another document sets.
          * @returns The completions.
          */
         const completeInSugarCube = (
@@ -1221,6 +1223,7 @@ describe("Completions", () => {
                 formatVersion = "2.37.3",
                 otherPassages = [] as Passage[],
                 tags = undefined as Passage["tags"],
+                variables = [] as string[],
             } = {},
         ) => {
             const doc = TextDocument.create("fake-uri", "", 0, text);
@@ -1245,6 +1248,16 @@ describe("Completions", () => {
                 "fake-uri",
             );
             index.setPassages("fake-uri", [passage, ...otherPassages]);
+            index.setReferences(
+                "other-uri",
+                variables.map((contents) => ({
+                    contents,
+                    locations: [
+                        Location.create("other-uri", Range.create(0, 0, 0, 1)),
+                    ],
+                    kind: OSugarCubeSymbolKind.VariableSet,
+                })),
+            );
             return uut.generateCompletions(doc, position, index, true);
         };
 
@@ -1433,9 +1446,9 @@ describe("Completions", () => {
             expect(labels).not.to.include("nobr");
         });
 
-        // Whether the APIs (Save) or the passage names (P and Next) complete
-        // at the last `|`. `"` is a trigger character, so completions pop up
-        // on an argument's opening quote.
+        // Whether the APIs (Save), the passage names (P and Next) or the
+        // variables ($dest) complete at the last `|`. `"` is a trigger
+        // character, so completions pop up on an argument's opening quote.
         for (const [text, suggests] of [
             ["<<= Sa|", "apis"],
             // Closed and unclosed strings
@@ -1448,6 +1461,17 @@ describe("Completions", () => {
             ['<a data-passage="Ne|', "passages"],
             ["[img[x.png][Ne|", "passages"],
             ["<<link [img[x.png][Ne|", "passages"],
+            // Passage spots SugarCube evaluates as TwineScript: a sigil
+            // starts a variable, not a passage name
+            ["[[go|$d|]]", "variables"],
+            ["[[go->$d|]]", "variables"],
+            ["[[go -> $d|]]", "variables"],
+            ["[[$d|]]", "variables"],
+            ['<a data-passage="$d|">go</a>', "variables"],
+            ["[img[x.png][$d|]]", "variables"],
+            ["[img[$d|]]", "variables"],
+            ["<<link [img[x.png][$d|", "variables"],
+            ["[[go|Ne|]]", "passages"],
             // Link text
             ['<<link "Ne|', "neither"],
             ['<<choice "Next" "te|', "neither"],
@@ -1464,7 +1488,13 @@ describe("Completions", () => {
             ['<a data-passage="Next" DATA-SETTER="$x to Sa|">go</a>', "apis"],
             ['<span @TITLE="Sa|">x</span>', "apis"],
         ] as const) {
-            it(`should suggest ${suggests === "neither" ? "neither APIs nor passage names" : suggests === "apis" ? "APIs" : "passage names"} at ${JSON.stringify(text)}`, async () => {
+            const suggestion = {
+                apis: "APIs",
+                passages: "passage names",
+                variables: "only variables",
+                neither: "neither APIs nor passage names",
+            }[suggests];
+            it(`should suggest ${suggestion} at ${JSON.stringify(text)}`, async () => {
                 const fullText = `:: P\n${text}`;
                 const offset = fullText.lastIndexOf("|");
                 const doc = TextDocument.create(
@@ -1485,6 +1515,7 @@ describe("Completions", () => {
                                 scope: Range.create(5, 0, 6, 0),
                             }),
                         ],
+                        variables: ["$dest"],
                     },
                 );
 
@@ -1492,6 +1523,8 @@ describe("Completions", () => {
                 expect(labels.includes("Save")).to.equal(suggests === "apis");
                 if (suggests === "passages")
                     expect(labels).to.have.members(["P", "Next"]);
+                else if (suggests === "variables")
+                    expect(labels).to.have.members(["$dest"]);
                 else expect(labels).not.to.include("Next");
             });
         }

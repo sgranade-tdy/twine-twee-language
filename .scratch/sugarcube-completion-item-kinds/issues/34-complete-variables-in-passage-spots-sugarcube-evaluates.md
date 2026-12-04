@@ -28,7 +28,12 @@ Decided in ticket 10's follow-up grilling (2026-12-04).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Only SugarCube implements the hook
+- [x] Each row of the table above has a test
+- [x] Only SugarCube implements the hook
+
+## Comments
+
+- 2026-12-04: Dropped the Harlowe row's test. The hook is optional and only SugarCube implements it, so nothing else needs to pin Harlowe's behavior. Decided in a follow-up grilling: sigil text completes variables only, even when a passage's name starts with a sigil, to match the parser, which reads such text as TwineScript without checking passage names. Matching SugarCube's `Story.has` check would need parser and completions to change together, in a ticket of its own. `<<link [img[x.png][$d` completes variables, since SugarCube runs a macro argument's image link through `evalPassageName` too; it has a test row.
+- 2026-12-04: Known limitation, no ticket. A passage whose name starts with a sigil (`_Under`) works in SugarCube, which checks `Story.has` before evaluating, but in a link or other evaluated spot the parser reads it as a variable. The link gets a `sugarcube-variable-never-set` warning (silence it with a `[tt3-disable sugarcube-variable-never-set]` tag), go-to-definition, references and rename don't reach the passage, and completions don't offer it. Two fixes if a user reports it: index-aware consumers (diagnostics, definitions, references, completions) treat a variable that matches a passage name as the passage, or the parser checks passage names first, which needs the passage list at parse time and re-parsing when passages change. Neither is worth it for a rare naming pattern without a report.
