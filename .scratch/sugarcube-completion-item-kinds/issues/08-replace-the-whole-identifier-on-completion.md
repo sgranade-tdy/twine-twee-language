@@ -21,3 +21,7 @@ Story variable and property completions (`generateVariableAndPropertyCompletions
 - [ ] Completing at `Sa|ve.browser` leaves `Save.browser`
 - [ ] Completing at the end of a word (`Sa|`) behaves as today
 - [ ] Completing at `Save.b|rowser` leaves `Save.browser`, not `Save.browserrowser`
+
+## Comments
+
+- 2026-12-04: Ticket 20's review suggested passing the classified context to the variable generator rather than one field at a time. 20 added a `widget: CompletionContext["widget"]` parameter to `generateVariableAndPropertyCompletions` and `generatePathCompletions`, next to `document`, `path` and `index`, and threads it through the `markup`, `macro-close-name` and `argument` calls in `generateCompletions`. This ticket changes those same signatures to carry the path's end, so do both at once: have the generators take what they read from the context (the site's `Path` with its new end, and `widget`) as one argument, so the next context field doesn't need the same edits at each call site.
