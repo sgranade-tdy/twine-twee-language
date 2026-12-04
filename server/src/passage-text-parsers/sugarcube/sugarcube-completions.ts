@@ -22,6 +22,7 @@ import {
     apiKinds,
     deprecatedApis,
     memberlessApiObjectIntroducedIn,
+    scriptOnlyApis,
     storyDataObjects,
     sugarCubeExports,
     sugarCubeGlobal,
@@ -532,11 +533,15 @@ const apiCompletionKinds: Record<
     property: CompletionItemKind.Property,
     config: CompletionItemKind.Property,
     "story-data-object": CompletionItemKind.Variable,
-    "task-object": undefined, // Not completed
+    // A script adds properties to a task object as it does to `setup`
+    "task-object": CompletionItemKind.Variable,
 };
 
 /**
  * Generate completions for SugarCube APIs, functions, and built-in objects.
+ *
+ * Script code also gets the APIs that only it uses: task objects and
+ * SugarCube's members of host objects (`JSON.reviveWrapper`).
  *
  * A completion replaces the path through the end of the identifier the
  * position is in, so the rest of the path after that stays.
@@ -545,12 +550,14 @@ const apiCompletionKinds: Record<
  * @param path Path from the start of the possible API call/object to the
  * point where completions are to be generated.
  * @param index Project index.
+ * @param inScript True if the path is in script code.
  * @returns Completions, or null if there are none.
  */
 function generateApiCompletions(
     document: TextDocument,
     path: Path,
     index: ProjectIndex,
+    inScript: boolean,
 ): GeneratedCompletions | null {
     const { text, start: textOffset } = path;
     const completions: string[] = [];
@@ -566,12 +573,23 @@ function generateApiCompletions(
     // text. An object with members comes from its members' paths, so
     // it's offered only if one of them is.
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
+    const scriptOnlyIntroducedIn = inScript
+        ? [...scriptOnlyApis].map(([path, api]): [string, string] => [
+              path,
+              api.since,
+          ])
+        : [];
     for (const [path, availabilityVersion] of [
         ...apiIntroducedIn,
         ...memberlessApiObjectIntroducedIn,
+        ...scriptOnlyIntroducedIn,
     ]) {
+        // A script-only path cut back is a host object (`JSON`), which
+        // isn't SugarCube's
+        const isScriptOnly = scriptOnlyApis.has(path);
         if (
             path.startsWith(pathText) &&
+            (!isScriptOnly || path.indexOf(".", pathText.length) === -1) &&
             isExportedOrUnprefixed(path) &&
             (formatVersion === undefined ||
                 isVersionAtLeast(formatVersion, availabilityVersion))
@@ -605,7 +623,9 @@ function generateApiCompletions(
             // A label cut back to a namespace takes the namespace's kind.
             // The SugarCube global is an object.
             const apiKind: SugarCubeApiKind | undefined =
-                c === sugarCubeGlobal ? "object" : apiKinds.get(c);
+                c === sugarCubeGlobal
+                    ? "object"
+                    : (apiKinds.get(c) ?? scriptOnlyApis.get(c)?.kind);
             return {
                 label: prefix + c,
                 kind:
@@ -628,12 +648,15 @@ function generateApiCompletions(
  * @param document Document in which to generate the completions.
  * @param site The path and widget at the completion position.
  * @param index Project index.
+ * @param inScript True if the path is in script code, not a macro's
+ * arguments.
  * @returns Completions, or null if there are none.
  */
 function generatePathCompletions(
     document: TextDocument,
     site: PathSite,
     index: ProjectIndex,
+    inScript = false,
 ): GeneratedCompletions | null {
     const { path } = site;
     const variables = generateVariableAndPropertyCompletions(
@@ -643,7 +666,39 @@ function generatePathCompletions(
     );
     // An empty variable list still blocks APIs
     if (variables !== null || isSigil(path.text[0])) return variables;
-    return generateApiCompletions(document, path, index);
+    return generateApiCompletions(document, path, index, inScript);
+}
+
+type ScriptSite = Extract<CompletionSite, { kind: "script" }>;
+
+/**
+ * Generate completions in script code: a script passage or a `<<script>>`
+ * macro's body.
+ *
+ * TwineScript gets what a macro expression does. Plain JavaScript has no
+ * sigiled variables, so a path that starts with a sigil gets nothing, but
+ * one through a state root (`State.variables.`) still gets variables.
+ *
+ * @param document Document in which to generate the completions.
+ * @param site The position's script site.
+ * @param widget Kind of the innermost widget around the position, if any.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateScriptCompletions(
+    document: TextDocument,
+    site: ScriptSite,
+    widget: CompletionContext["widget"],
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    if (site.language === "javascript" && isSigil(site.path.text[0]))
+        return null;
+    return generatePathCompletions(
+        document,
+        { path: site.path, widget },
+        index,
+        true,
+    );
 }
 
 /**
@@ -1284,8 +1339,15 @@ export function generateCompletions(
                 index,
             );
             break;
-        case "header":
         case "script":
+            generated = generateScriptCompletions(
+                document,
+                site,
+                widget,
+                index,
+            );
+            break;
+        case "header":
             break;
     }
 

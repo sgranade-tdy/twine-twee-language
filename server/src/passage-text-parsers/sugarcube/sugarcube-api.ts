@@ -649,7 +649,7 @@ function flatten(
 const apis: readonly SugarCubeApi[] = flatten(catalog);
 
 // SugarCube's own APIs, without host objects and their members. Only the
-// deprecations need those (`JSON.reviveWrapper`).
+// deprecations and script-only APIs need those (`JSON.reviveWrapper`).
 const sugarCubeApis = apis.filter((api) => !api.host);
 
 const topLevelApis = sugarCubeApis.filter((api) => api.topLevel);
@@ -671,6 +671,31 @@ export const apiIntroducedIn: ReadonlyMap<string, string> = new Map(
     sugarCubeApis
         .filter((api) => memberKinds.has(api.kind))
         .map((api) => [api.path, api.since]),
+);
+
+/**
+ * A SugarCube API that only script code uses: a task object, or one of
+ * SugarCube's members of a host object.
+ */
+export interface ScriptOnlyApi {
+    kind: SugarCubeApiKind;
+    /** SugarCube version it was introduced in. */
+    since: string;
+}
+
+/**
+ * SugarCube APIs that only script code uses, keyed by full path: the task
+ * objects (`prerender`), and SugarCube's members of host objects
+ * (`JSON.reviveWrapper`) but not the host objects themselves.
+ */
+export const scriptOnlyApis: ReadonlyMap<string, ScriptOnlyApi> = new Map(
+    apis
+        .filter(
+            (api) =>
+                api.kind === "task-object" ||
+                (api.host && memberKinds.has(api.kind)),
+        )
+        .map((api) => [api.path, { kind: api.kind, since: api.since }]),
 );
 
 /**
