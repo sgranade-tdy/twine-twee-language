@@ -42,6 +42,12 @@ export namespace MacroParent {
     }
 }
 
+/**
+ * Kind of TwineScript: `"setter"` if it sets state, so that assignments in it
+ * are writes (an assignment context), and `"expression"` otherwise.
+ */
+export type TwineScriptKind = "expression" | "setter";
+
 // Note on macro argument parsing order:
 //
 // First, if `MacroInfo.parse` is defined, it's called
@@ -93,7 +99,7 @@ export interface MacroInfo {
      * `<<if>>`. Without a `parseArgs` function, the arguments are parsed as
      * that kind of TwineScript.
      */
-    twineScriptArguments?: "expression" | "setter";
+    twineScriptArguments?: TwineScriptKind;
     /**
      * Macro that is a parent of this macro.
      */
