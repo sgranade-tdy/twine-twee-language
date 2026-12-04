@@ -9,10 +9,27 @@ Check what SugarCube 2.37.3 does with a bareword in each kind of argument (the T
 
 **Blocked by:** none
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] The decision is recorded here, with SugarCube's behavior cited at its tag
-- [ ] Tests pin whatever each argument type offers for a bareword
+- [x] The decision is recorded here, with SugarCube's behavior cited at its tag
+- [x] Tests pin whatever each argument type offers for a bareword
+
+## Decision
+
+Decided 2026-12-04: a bareword or empty audio ID argument offers only the IDs, as a bareword passage argument offers only passage names. Variables still complete once a `$` or `_` is typed, through the path completions `couldBePassageBareword` hands those tokens to.
+
+SugarCube 2.37.3 (at tag `v2.37.3`) gives both kinds of argument the same bareword handling and adds none of its own:
+
+- `parseArgs` (`src/markup/parserlib.js`, about lines 573 to 627) turns a bareword into: a variable's value if it starts with `$` or `_` (`State.getVar`, `src/state.js` 642 to 647); an evaluated `setup.` or `settings.` path; `null`, `undefined`, `true`, `false` or `NaN`; a number if `Number(arg)` isn't NaN; and otherwise a literal string. So `State.variables.x` or `Math.random()` arrive as strings.
+- `<<goto>>`, `<<include>>` and `<<link>>` use the argument as is (`src/macro/macros/goto.js`, `include.js`, `button-link.js`). The audio macros take `String(this.args[0])` or pass it to `SimpleAudio.select`, which treats it as a string (`audio-macros.js`, `src/audio/simpleaudio.js`).
+
+The APIs and globals that a bareword audio argument offered could never run there.
+
+## Outcome
+
+`generateAudioArgumentCompletions` returns the IDs for a bareword just as for a quoted string, with the same edit range, and no longer takes the widget kind. The test that put IDs before variables and APIs is now rows in the "Variables" labels table: `<<audio B|`, `<<audio |` and `<<playlist p|`.
+
+Left as is: an ID that SugarCube would read as something other than a string as a bareword (`null`, `true`, `007`, `1e3`) is inserted bare. Passage names get quoted in those cases (`nonPassageBarewords`, `passageNameArgument`); audio IDs don't.
 
 ## Comments
 
