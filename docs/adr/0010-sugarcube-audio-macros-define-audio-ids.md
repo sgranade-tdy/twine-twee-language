@@ -24,8 +24,9 @@ audio selector: each whitespace-separated ID in it is a reference, including
 group IDs written together (`:ui:sfx`) and the IDs inside `:not(…)`. Reserved
 groups are offered as completions in a selector but never indexed.
 
-Which kind of ID a macro argument takes comes from a table keyed by macro name
-and argument index, not from new T3LT parameter types. Those would change
+Which kind of ID a macro's first argument takes comes from a table keyed by
+macro name, not from new T3LT parameter types. No audio macro takes an ID in
+a later argument, so the table has no argument index. Those would change
 adapted T3LT code, which has to go upstream, and would mean typing
 `<<audio>>`'s whole option list.
 
