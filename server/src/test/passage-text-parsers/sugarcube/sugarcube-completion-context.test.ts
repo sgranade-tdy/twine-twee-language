@@ -1,7 +1,7 @@
 import "mocha";
 import { expect } from "chai";
-import { TextDocument } from "vscode-languageserver-textdocument";
 
+import { buildDocument } from "../../builders";
 import { allMacros } from "../../../passage-text-parsers/sugarcube/macros";
 import * as uut from "../../../passage-text-parsers/sugarcube/sugarcube-completion-context";
 
@@ -28,12 +28,9 @@ function classify(
         : header + textWithCursor;
     const base = textWithCursor.startsWith("::") ? 0 : header.length;
     const offset = fullText.indexOf("|");
-    const doc = TextDocument.create(
-        "fake-uri",
-        "",
-        0,
-        fullText.slice(0, offset) + fullText.slice(offset + 1),
-    );
+    const doc = buildDocument({
+        content: fullText.slice(0, offset) + fullText.slice(offset + 1),
+    });
     const context = uut.classifyCompletionContext(
         doc,
         doc.positionAt(offset),

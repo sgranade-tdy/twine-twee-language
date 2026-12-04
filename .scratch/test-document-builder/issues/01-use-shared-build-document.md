@@ -4,11 +4,11 @@
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Every `TextDocument.create("fake-uri", "", 0, ...)` call in the files below uses `buildDocument`
-- [ ] Calls that set a specific URI, language ID or version keep those values, passed to `buildDocument` by name
-- [ ] The existing suite passes
+- [x] Every `TextDocument.create("fake-uri", "", 0, ...)` call in the files below uses `buildDocument`
+- [x] Calls that set a specific URI, language ID or version keep those values, passed to `buildDocument` by name
+- [x] The existing suite passes
 
 ## Comments
 
@@ -43,9 +43,13 @@ In server code, only embedded-language handling reads `languageId` and `version`
 - `buildDocument` in `server/src/test/builders.ts`: keep its defaults
 
 **Acceptance criteria:**
-- [ ] No `TextDocument.create("fake-uri", "", 0, ...)` calls remain in the listed files
-- [ ] `npm test` passes with the same test count
+- [x] No `TextDocument.create("fake-uri", "", 0, ...)` calls remain in the listed files
+- [x] `npm test` passes with the same test count
 
 **Out of scope:**
 - The ~58 other `TextDocument.create` calls (`validator.test.ts`, `embedded-languages.test.ts`, `sc2-twinescript.test.ts` and others) that set specific URIs, languages or versions. Convert one only when it reads more clearly with named arguments.
 - Adding a lint rule against direct `TextDocument.create` in tests
+
+### Implementation note (2026-12-04)
+
+`buildDocument`'s default URI changed from `"fake-uri"` to `"file:///story.tw"` in `b4ef01a`, after this ticket was written. A converted call keeps `uri: "fake-uri"` by name when its test also uses `"fake-uri"`, such as an index keyed on it or an expected `Location`. The rest take the default. The version and language ID now take the defaults everywhere: no converted test asserts on a version or language ID inherited from the parent document.
