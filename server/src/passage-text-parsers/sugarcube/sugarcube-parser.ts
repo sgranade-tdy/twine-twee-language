@@ -67,6 +67,8 @@ import {
     ArgumentToken,
     MacroParse,
     parseSugarCubePassageRefOrTwinescriptExpr,
+    parseSquareBracketedMarkup,
+    parseSugarCubeImageSource,
     parseSugarCubeTwineLink,
     tokenizeMacroArguments,
 } from "./sc2/sc2-lexer-parser";
@@ -1341,11 +1343,17 @@ function parseAndRemoveMacros(
         } else if (span.kind === "style") {
             // The opening tag ends at the first `>`; the span ends with `</style>`
             const cssAt = span.text.indexOf(">") + 1;
+            const css = parseStyleBlockImages(
+                span.text.slice(cssAt, -"</style>".length),
+                span.at + cssAt + textIndex,
+                state,
+                sugarcubeState,
+            );
             state.callbacks.onEmbeddedDocument(
                 EmbeddedDocument.create(
                     "stylesheet",
                     "css",
-                    span.text.slice(cssAt, -"</style>".length),
+                    css,
                     span.at + cssAt + textIndex,
                     state.textDocument,
                 ),
@@ -1409,6 +1417,50 @@ function parseAndRemoveMacros(
     macrolessStrings.push(erasedText.slice(lastIndex));
 
     return macrolessStrings.join("");
+}
+
+/**
+ * Image markup in a `<style>` block.
+ *
+ * From `cssImage` in SugarCube's `patterns.js` (v2.37.3).
+ */
+const cssImageRegex = /\[[<>]?[Ii][Mm][Gg]\[(?:\s|\S)*?\]\]+/g;
+
+/**
+ * Parse image markup in a `<style>` block's CSS.
+ *
+ * SugarCube rewrites each image markup that parses fully to `url("…")`
+ * and leaves the rest alone. It evaluates the source as it does any image's.
+ *
+ * @param css The block's CSS.
+ * @param cssIndex Index of the CSS in the document (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ * @returns The CSS with each parsed image markup replaced by a same-length `url()`.
+ */
+function parseStyleBlockImages(
+    css: string,
+    cssIndex: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): string {
+    return css.replace(cssImageRegex, (image: string, at: number) => {
+        const markupData = parseSquareBracketedMarkup(image, 0);
+        if (
+            markupData.error !== undefined ||
+            markupData.endPosition < image.length
+        ) {
+            return image;
+        }
+        // Only the source is used; SugarCube drops the link and setter
+        parseSugarCubeImageSource(
+            markupData,
+            cssIndex + at,
+            state,
+            sugarcubeState,
+        );
+        return `url(${" ".repeat(image.length - "url()".length)})`;
+    });
 }
 
 const htmlTagRegex = new RegExp(SC2Patterns.htmlTag, "gm");

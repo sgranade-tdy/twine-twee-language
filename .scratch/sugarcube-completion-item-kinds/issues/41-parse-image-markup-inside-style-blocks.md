@@ -24,7 +24,7 @@ Found during ticket 40's triage.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Out of scope:**
 - Looking up `Twine.image` passages by name. The extension doesn't do that for image markup anywhere.
@@ -70,14 +70,14 @@ The macro walk marks `<style>` blocks with a `style` unparsed-span kind, and the
 - The parser's handling of `style` unparsed spans, where CSS embedded documents are made.
 
 **Acceptance criteria** (rows in the existing parser tables; check references, diagnostics and CSS embedded document contents):
-- [ ] `<style>[img[$portrait]]</style> [img[$pic]]` yields references to `$portrait` and `$pic`.
-- [ ] `<style>body{background:[img[$p]]}</style>` yields a reference to `$p` and a CSS document of `body{background:url(    )}` (`url(` + 4 spaces + `)`, the same length as `[img[$p]]`).
-- [ ] `<style>[img[bg.png]]</style>` yields no references and a masked CSS document.
-- [ ] `<style>[img[$a][$b]]</style>` yields a reference to `$a` only.
-- [ ] `<style>[img[$a]]]</style>` yields no references, no diagnostics, and an unmasked CSS document.
-- [ ] `<style>[img[$a]</style>` yields no references, no diagnostics, and an unmasked CSS document.
-- [ ] Existing `<style>` and image markup tests are unchanged.
-- [ ] `npm test` passes.
+- [x] `<style>[img[$portrait]]</style> [img[$pic]]` yields references to `$portrait` and `$pic`.
+- [x] `<style>body{background:[img[$p]]}</style>` yields a reference to `$p` and a CSS document of `body{background:url(    )}` (`url(` + 4 spaces + `)`, the same length as `[img[$p]]`).
+- [x] `<style>[img[bg.png]]</style>` yields no references and a masked CSS document.
+- [x] `<style>[img[$a][$b]]</style>` yields a reference to `$a` only.
+- [x] `<style>[img[$a]]]</style>` yields no references, no diagnostics, and an unmasked CSS document.
+- [x] `<style>[img[$a]</style>` yields no references, no diagnostics, and an unmasked CSS document.
+- [x] Existing `<style>` and image markup tests are unchanged.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - Looking up `Twine.image` passages by name.
