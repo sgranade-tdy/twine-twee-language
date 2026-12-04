@@ -239,6 +239,22 @@ It only affects never-set warnings: it doesn't make the two paths the same
 symbol, so find-references and rename never follow it. _Avoid_: "alias", which
 already names a binding to a state root.
 
+## SugarCube markup
+
+**Container body**: the text between a SugarCube container macro's opening
+tag and the closing tag that ends it. A `<<script>>` body is a container
+body whose text is code, not markup. _Avoid_: "contents", "inner text".
+
+**Body boundary**: the first raw `<<X>>`, `<</X>>` or `<<endX>>` after a
+position, for any container X that is open there. SugarCube looks for it in
+the raw text, so a comment or no-parse block can't hide it.
+
+**Unparsed text**: a comment (`/* */`, `/% %/`, `<!-- -->`) or no-parse
+block (`{{{ }}}`, `"""`, `<nowiki>`, `<html>`, `<script>`, `<style>`) that
+hides markup and macros. It counts only if it ends before the next body
+boundary; one cut off by a boundary is plain text.
+_Avoid_: "erased text", which names our implementation.
+
 ## Diagnostics
 
 **Diagnostic code**: a member of `DiagnosticCodes`, with default message,
