@@ -245,9 +245,10 @@ already names a binding to a state root.
 tag and the closing tag that ends it. A `<<script>>` body is a container
 body whose text is code, not markup. _Avoid_: "contents", "inner text".
 
-**Body boundary**: the first raw `<<X>>`, `<</X>>` or `<<endX>>` after a
-position, for any container X that is open there. SugarCube looks for it in
-the raw text, so a comment or no-parse block can't hide it.
+**Body boundary**: the raw closing macro tag (`<</X>>` or `<<endX>>`) that
+ends the body of a container X open at a position, after raw same-name
+macro tags inside the body nest. SugarCube looks for it in the raw text, so
+a comment or no-parse block can't hide it.
 
 **Unparsed text**: a comment (`/* */`, `/% %/`, `<!-- -->`) or no-parse
 block (`{{{ }}}`, `"""`, `<nowiki>`, `<html>`, `<script>`, `<style>`) that
@@ -279,6 +280,13 @@ is used). Names match in any case.
 name, which makes SugarCube evaluate the value as TwineScript and set the
 attribute without the prefix (`@title="$name"`). Not allowed on
 `data-setter`.
+
+**Inert macro tag**: a raw macro tag inside a container body that SugarCube
+counts while it looks for the body's end, but never runs: a same-name
+opening tag of an open container in intact unparsed text or a `<<script>>`
+body, or the closing tag that pairs with one. A hidden tag of any other
+name isn't inert, since it doesn't count at all. _Avoid_: "hidden macro",
+"dead macro", "skipped macro".
 
 **Template**: a named piece of markup or a function a SugarCube project adds
 with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown
