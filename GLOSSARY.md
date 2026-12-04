@@ -251,8 +251,9 @@ the raw text, so a comment or no-parse block can't hide it.
 
 **Unparsed text**: a comment (`/* */`, `/% %/`, `<!-- -->`) or no-parse
 block (`{{{ }}}`, `"""`, `<nowiki>`, `<html>`, `<script>`, `<style>`) that
-hides markup and macros. It counts only if it ends before the next body
-boundary; one cut off by a boundary is plain text.
+hides markup and macros. It counts only if it starts outside a complete
+macro tag and ends before the next body boundary; an opener inside a tag
+is part of the tag, and one cut off by a boundary is plain text.
 _Avoid_: "erased text", which names our implementation.
 
 **Template**: a named piece of markup or a function a SugarCube project adds
