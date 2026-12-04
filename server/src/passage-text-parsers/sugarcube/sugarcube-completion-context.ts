@@ -38,7 +38,6 @@ import {
 } from "./sugarcube-templates";
 import { MacroLocationInfo } from "./types";
 import {
-    eraseNonParsedText,
     MacroWalk,
     resolveMacroName,
     scriptMacroLanguage,
@@ -480,8 +479,7 @@ function classifyInMacro(
  * Get the closing macro name site at a position in a `<<script>>` body.
  *
  * SugarCube ends the body at the first `<</script>>`, even in a string or
- * comment, so any `<</` before the position's name counts. One in a
- * block comment doesn't, since block comments are erased before the walk.
+ * comment, so any `<</` before the position's name counts.
  *
  * @param erased Passage text with unparsed text erased.
  * @param passageOffset Document offset of the passage text.
@@ -810,8 +808,10 @@ export function classifyCompletionContext(
         };
     }
 
-    const erased = eraseNonParsedText(text.slice(passage.start, passage.end));
+    const passageText = text.slice(passage.start, passage.end);
     const at = offset - passage.start; // Position in the passage text
+    // A closing tag being typed ends the open containers' bodies
+    const typedClose = /<<\/[\w-]*$/.exec(passageText.slice(0, at))?.index;
     const walk = new MacroWalk(macros);
     const widgetArguments = new Map<number, string>(); // Open widgets' arguments by ID
     let markupFrom = 0; // Where the markup after the last complete macro starts
@@ -819,14 +819,20 @@ export function classifyCompletionContext(
     let afterMacro: MacroRef | undefined;
 
     // Complete macros before the position open and close containers
-    for (const walked of walk.macros(erased)) {
+    for (const walked of walk.macros(passageText, typedClose)) {
         const macroStart = walked.match.index;
         if (macroStart + 2 > at) break; // At or past the position
-        if (walked.inScriptBody) continue;
         const macroEnd = macroStart + walked.match[0].length;
+        // A tag SugarCube never runs only counts for nesting
+        if (walked.inert) {
+            if (macroEnd > at) break;
+            walk.update(walked);
+            continue;
+        }
+        if (walked.inScriptBody) continue;
         // The pattern can end a macro inside a string when it finds no
         // other end. The position is in a macro its body doesn't close.
-        const bodyEnd = findMacroEnd(erased, walked.bodyIndex);
+        const bodyEnd = findMacroEnd(walk.erasedText, walked.bodyIndex);
         if (macroEnd > at || bodyEnd === undefined || bodyEnd > at) {
             macroAt = macroStart;
             break;
@@ -847,6 +853,7 @@ export function classifyCompletionContext(
     }
 
     const openScript = walk.openScript;
+    const erased = walk.erasedText;
 
     // Any other `<<` opens a macro, even one the pattern doesn't match
     // as it has no name (`<< set`)
@@ -875,13 +882,12 @@ export function classifyCompletionContext(
         info: macros[m.name],
         start: passage.start + m.at,
     });
-    const openContainers = walk.openMacros.map(toContainer).reverse();
+    const liveMacros = walk.openMacros.filter((m) => !walk.isInert(m));
+    const openContainers = liveMacros.map(toContainer).reverse();
     // In a `<<script>>` body, a closing macro can close only the script
     const closable =
         openScript !== undefined ? [toContainer(openScript)] : openContainers;
-    const innermostWidget = walk.openMacros.findLast(
-        (m) => m.name === "widget",
-    );
+    const innermostWidget = liveMacros.findLast((m) => m.name === "widget");
     const widget =
         innermostWidget === undefined
             ? undefined

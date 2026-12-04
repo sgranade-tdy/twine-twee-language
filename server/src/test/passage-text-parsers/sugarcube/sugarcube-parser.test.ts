@@ -5256,6 +5256,96 @@ describe("SugarCube Parser", () => {
 
             expect(result).to.be.empty;
         });
+
+        // A container's body ends at its closing tag in the raw text, so
+        // unparsed text cut off by a closing tag is plain text. Each row is
+        // [passage, diagnostics as "message@char", references as
+        // "name@char", macro and comment tokens as "kind@char+length"].
+        for (const [passage, diagnostics, references, tokens] of [
+            [
+                "<<script>>/* <</script>> */<<set $x to 1>>",
+                // SugarCube runs `/* ` as the script body
+                ["Unterminated comment@11"],
+                ["script@2", "set@29", "$x@33"],
+                ["fn@2+6", "fn@15+7", "fn@29+3"],
+            ],
+            [
+                "<<script>>/* note */ x = 1;<</script>>",
+                [],
+                ["script@2"],
+                ["fn@2+6", "comment@10+10", "fn@29+7"],
+            ],
+            [
+                `<<script>>s='"""';<</script>> after """ <<set $y to 1>>`,
+                [],
+                ["script@2", "set@42", "$y@46"],
+                ["fn@2+6", "fn@20+7", "fn@42+3"],
+            ],
+            [
+                '<<script>>s = "<<script>>";<</script>>',
+                ["Closing macro <</script>> not found@0"],
+                ["script@2"],
+                ["fn@2+6"],
+            ],
+            [
+                "<<if true>>/* <</if>> */<</if>>",
+                ["Opening macro <<if>> not found@24"],
+                ["if@2"],
+                ["fn@2+2", "fn@16+3", "fn@26+3"],
+            ],
+            [
+                "<<if true>>/* <<set $a to 1>> <</if>> */",
+                [],
+                ["if@2", "set@16", "$a@20"],
+                ["fn@2+2", "fn@16+3", "fn@32+3"],
+            ],
+            [
+                "<<if true>>/* <<set $a to 1>> */<</if>>",
+                [],
+                ["if@2"],
+                ["fn@2+2", "comment@11+21", "fn@34+3"],
+            ],
+            [
+                "<<if true>>/* <<if false>> */<</if>>",
+                ["Closing macro <</if>> not found@0"],
+                ["if@2"],
+                ["fn@2+2", "comment@11+18"],
+            ],
+            ['<<if true>>"""<</if>>"""', [], ["if@2"], ["fn@2+2", "fn@16+3"]],
+            ["/* <<if true>> */ text", [], [], ["comment@0+17"]],
+        ] as const) {
+            it(`should find body boundaries in the raw text of ${JSON.stringify(passage)}`, () => {
+                const header = ":: Passage\n";
+                const callbacks = new MockCallbacks();
+                const state = buildParsingState({
+                    content: header + passage,
+                    callbacks: callbacks,
+                });
+                const parser = uut.getSugarCubeParser("2.37.3");
+
+                parser?.parsePassageText(passage, header.length, state);
+                const kinds: Record<number, string> = {
+                    [ETokenType.function]: "fn",
+                    [ETokenType.comment]: "comment",
+                };
+
+                expect({
+                    diagnostics: callbacks.errors.map(
+                        (e) => `${e.message}@${e.range.start.character}`,
+                    ),
+                    references: callbacks.references.map(
+                        (r) =>
+                            `${r.contents}@${r.location.range.start.character}`,
+                    ),
+                    tokens: callbacks.tokens
+                        .filter((t) => kinds[t.tokenType] !== undefined)
+                        .map(
+                            (t) =>
+                                `${kinds[t.tokenType]}@${t.char}+${t.length}`,
+                        ),
+                }).to.eql({ diagnostics, references, tokens });
+            });
+        }
     });
 
     describe("html and svg attributes", () => {

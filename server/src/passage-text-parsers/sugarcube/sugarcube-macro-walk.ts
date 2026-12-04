@@ -4,45 +4,52 @@
  * macros a `<<script>>` body hides, and which container macros are open.
  */
 
-import { eraseMatches } from "../../utilities";
 import { MacroInfo } from "./macros";
 import { MacroLocationInfo } from "./types";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 
-const noParseRegex = new RegExp(
-    [SC2Patterns.noWikiBlock, SC2Patterns.htmlScriptStyleBlock].join("|"),
+// Unparsed text: group 1 is a comment, otherwise it's a no-parse block
+const unparsedRegex = new RegExp(
+    [
+        `(${SC2Patterns.commentBlock})`,
+        SC2Patterns.noWikiBlock,
+        SC2Patterns.htmlScriptStyleBlock,
+    ].join("|"),
     "gmi",
 );
 
-const commentRegex = new RegExp(SC2Patterns.commentBlock, "gmi");
+/**
+ * Text the macro walk erased because SugarCube doesn't parse it for macros
+ * or markup: a comment (`/* * /`, `/% %/`, `<!-- -->`) or a no-parse block
+ * (`"""`, `{{{ }}}`, `<nowiki>`, `<html>`, `<script>`, `<style>`).
+ */
+export interface ErasedSpan {
+    /**
+     * Index of the span in the walked text.
+     */
+    at: number;
+    /**
+     * The span's raw text.
+     */
+    text: string;
+    kind: "comment" | "no-parse";
+}
 
 /**
- * Erase the text SugarCube doesn't parse for macros or markup.
+ * Run a global regex from an index.
  *
- * This includes:
- *   - `"""remove"""`
- *   - `<nowiki>remove</nowiki>`
- *   - `{{{remove}}}`
- *   - `<style>remove</style>`
- *   - `<script>remove</script>`
- *   - `<html>remove</html>`
- *   - `/* remove * /`
- *   - `/% remove %/`
- *   - `<!-- remove -->`
- *
- * @param text Text to erase from.
- * @param onComment Called with each comment erased.
- * @returns The text with the unparsed parts replaced by spaces.
+ * @param regex Global regex.
+ * @param text Text to search.
+ * @param at Index to start at.
+ * @returns The first match at or after the index, if any.
  */
-export function eraseNonParsedText(
+function execAt(
+    regex: RegExp,
     text: string,
-    onComment?: (m: RegExpExecArray | null) => void,
-): string {
-    return eraseMatches(
-        eraseMatches(text, noParseRegex),
-        commentRegex,
-        onComment,
-    );
+    at: number,
+): RegExpExecArray | null {
+    regex.lastIndex = at;
+    return regex.exec(text);
 }
 
 /**
@@ -143,6 +150,14 @@ export interface WalkedMacro extends ResolvedMacroName {
      */
     inScriptBody: boolean;
     /**
+     * Whether the macro counts for container nesting but SugarCube never
+     * runs it: a same-name opening tag inside an open container's intact
+     * unparsed text or inside a `<<script>>` body, or the closing tag that
+     * closes such a tag. Pass it to `update()`, but give it no reference,
+     * tokens or checks.
+     */
+    inert: boolean;
+    /**
      * The open `<<script>>` macro this macro closes, if it's a `<</script>>`
      * that ends a script body.
      */
@@ -150,16 +165,32 @@ export interface WalkedMacro extends ResolvedMacroName {
 }
 
 /**
- * Walk the complete macros in passage text, tracking which container
- * macros are open.
+ * Walk the complete macros in raw passage text, tracking which container
+ * macros are open, and erase the unparsed text SugarCube doesn't look in
+ * for macros or markup.
  *
- * Macros inside a `<<script>>` body, except the `<</script>>` that ends it,
- * are marked `inScriptBody` and should otherwise be ignored. The walk doesn't
- * change the open macros by itself: call `update()` with a walked macro to
- * open or close it.
+ * SugarCube finds a container's body end in the raw text, so unparsed text
+ * counts only if it ends before the next *body boundary*: the first raw
+ * closing tag of any open container. Unparsed text that a boundary cuts off
+ * is plain text. A `<<script>>` body has no unparsed text, and only
+ * `<<script>>` and `<</script>>` count in it.
+ *
+ * Macros inside a `<<script>>` body, except script tags, are marked
+ * `inScriptBody` and should otherwise be ignored. The walk doesn't change
+ * the open macros by itself: call `update()` with each walked macro that's
+ * a container (including inert ones) to open or close it.
  */
 export class MacroWalk {
     private nextId = 0;
+    private readonly inertIds = new Set<number>(); // Open macros SugarCube never runs
+    private version = 0; // Changes when the open macros change
+    private raw = "";
+    private erased = ""; // Final up to `pos`, tentative after
+    private pos = 0;
+    private tentative: ErasedSpan[] = []; // Spans at or after `pos` with the open macros as of `tentativeVersion`
+    private tentativeVersion = -1;
+    private typedBoundary: number | undefined;
+    private _erasedSpans: ErasedSpan[] = [];
 
     /**
      * @param knownMacros Known macros. Only known macros open or close.
@@ -174,12 +205,38 @@ export class MacroWalk {
     /**
      * The open `<<script>>` macro whose body the walk is in, if any.
      *
-     * Nothing inside a script body opens, so its `<<script>>` is always the
-     * innermost open macro.
+     * Nothing inside a script body runs, so its `<<script>>` is the innermost
+     * open macro that isn't inert.
      */
     get openScript(): MacroLocationInfo | undefined {
-        const innermost = this.openMacros.at(-1);
-        return innermost?.name === "script" ? innermost : undefined;
+        if (this.openMacros.at(-1)?.name !== "script") return undefined;
+        const live = this.openMacros.findLast((m) => !this.isInert(m));
+        return live?.name === "script" ? live : undefined;
+    }
+
+    /**
+     * The walked text with the unparsed text erased so far: final up to the
+     * last walked macro, and as the open macros stand after it.
+     */
+    get erasedText(): string {
+        return this.erased;
+    }
+
+    /**
+     * The unparsed text erased so far, in order.
+     */
+    get erasedSpans(): readonly ErasedSpan[] {
+        return this._erasedSpans;
+    }
+
+    /**
+     * Whether an open macro is one SugarCube never runs.
+     *
+     * @param opening The open macro.
+     * @returns True if it's inert.
+     */
+    isInert(opening: MacroLocationInfo): boolean {
+        return this.inertIds.has(opening.id);
     }
 
     /**
@@ -192,39 +249,52 @@ export class MacroWalk {
     }
 
     /**
-     * Walk the complete macros in text.
+     * Walk the complete macros in raw text.
      *
-     * @param text Text to walk, with unparsed text erased.
+     * @param text Raw text to walk.
+     * @param typedBoundary Index of a closing tag being typed, which ends
+     * the open containers' bodies like a complete one.
      * @yields Each macro, in order.
      */
-    *macros(text: string): Generator<WalkedMacro> {
-        for (const m of text.matchAll(macroRegex)) {
-            const [, prefix, rawName, preBodySpace] = m;
-            const resolved = resolveMacroName(
-                prefix,
-                rawName,
-                this.knownMacros,
-            );
-            const info = this.knownMacros[resolved.name];
+    *macros(text: string, typedBoundary?: number): Generator<WalkedMacro> {
+        this.raw = this.erased = text;
+        this.pos = 0;
+        this.tentative = [];
+        this.tentativeVersion = -1;
+        this.typedBoundary = typedBoundary;
+        this._erasedSpans = [];
 
-            // Inside a <<script>> macro, only its <</script>> counts
-            const openScript = this.openScript;
-            const isScriptClose = info?.name === "script" && !resolved.isOpen;
-            const inScriptBody = openScript !== undefined && !isScriptClose;
+        for (;;) {
+            // Nothing opens in a script body but another <<script>>
+            if (this.openMacros.at(-1)?.name === "script") {
+                // A script body has no unparsed text
+                this.setTentative([]);
+                const m = execAt(macroRegex, text, this.pos);
+                if (m === null) return;
+                this.pos = m.index + m[0].length;
+                yield this.walkInScriptBody(m);
+                continue;
+            }
 
-            yield {
-                ...resolved,
-                inScriptBody,
-                match: m as RegExpExecArray,
-                bodyIndex:
-                    m.index +
-                    2 + // <<
-                    (prefix?.length ?? 0) +
-                    rawName.length +
-                    preBodySpace.length,
-                info,
-                closesScript: isScriptClose ? openScript : undefined,
-            };
+            if (this.tentativeVersion !== this.version) {
+                this.setTentative(this.findUnparsedText());
+            }
+            const m = execAt(macroRegex, this.erased, this.pos);
+            const committedEnd = m === null ? Infinity : m.index + m[0].length;
+            while (
+                this.tentative.length > 0 &&
+                this.tentative[0].at < committedEnd
+            ) {
+                const span = this.tentative.shift() as ErasedSpan;
+                this._erasedSpans.push(span);
+                yield* this.inertOpeners(span);
+            }
+            if (m === null) {
+                this.pos = text.length;
+                return;
+            }
+            this.pos = committedEnd;
+            yield this.walked(m, false);
         }
     }
 
@@ -242,7 +312,8 @@ export class MacroWalk {
         macro: WalkedMacro,
         onClosing?: (opening: MacroLocationInfo) => void,
     ): MacroLocationInfo | undefined {
-        if (!macro.info?.container || macro.inScriptBody) return undefined;
+        if (!macro.info?.container) return undefined;
+        if (macro.inScriptBody && !macro.inert) return undefined;
         if (macro.isOpen) {
             const opening: MacroLocationInfo = {
                 name: macro.info.name,
@@ -251,16 +322,186 @@ export class MacroWalk {
                 id: this.newMacroId(),
             };
             this.openMacros.push(opening);
+            if (macro.inert) this.inertIds.add(opening.id);
+            ++this.version;
             return opening;
         }
-        for (let i = this.openMacros.length - 1; i >= 0; --i) {
-            const opening = this.openMacros[i];
-            if (opening.name === macro.info.name) {
-                onClosing?.(opening);
-                this.openMacros.splice(i, 1);
-                return opening;
+        const i = this.openMacros.findLastIndex(
+            (m) => m.name === macro.info?.name,
+        );
+        if (i === -1) return undefined;
+        const opening = this.openMacros[i];
+        onClosing?.(opening);
+        this.openMacros.splice(i, 1);
+        this.inertIds.delete(opening.id);
+        ++this.version;
+        return opening;
+    }
+
+    /**
+     * Replace the tentative spans after `pos` and re-erase the text after it.
+     *
+     * @param spans The new tentative spans.
+     */
+    private setTentative(spans: ErasedSpan[]): void {
+        if (this.tentative.length === 0 && spans.length === 0) {
+            this.tentativeVersion = this.version;
+            return;
+        }
+        const parts = [this.erased.slice(0, this.pos)];
+        let at = this.pos;
+        for (const span of spans) {
+            parts.push(
+                this.raw.slice(at, span.at),
+                " ".repeat(span.text.length),
+            );
+            at = span.at + span.text.length;
+        }
+        parts.push(this.raw.slice(at));
+        this.erased = parts.join("");
+        this.tentative = spans;
+        this.tentativeVersion = this.version;
+    }
+
+    /**
+     * Find the next body boundary at or after `pos`: the first raw closing
+     * tag of an open container, or the closing tag being typed.
+     *
+     * @returns The boundary's index, or Infinity if there's none.
+     */
+    private findBoundary(): number {
+        if (this.openMacros.length === 0) return Infinity;
+        let boundary =
+            this.typedBoundary !== undefined && this.typedBoundary >= this.pos
+                ? this.typedBoundary
+                : Infinity;
+        const openNames = new Set(this.openMacros.map((m) => m.name));
+        for (
+            let m = execAt(macroRegex, this.raw, this.pos);
+            m !== null && m.index < boundary;
+            m = execAt(macroRegex, this.raw, m.index + m[0].length)
+        ) {
+            const resolved = resolveMacroName(m[1], m[2], this.knownMacros);
+            const info = this.knownMacros[resolved.name];
+            if (!resolved.isOpen && info && openNames.has(info.name)) {
+                boundary = m.index;
             }
         }
-        return undefined;
+        return boundary;
+    }
+
+    /**
+     * Find the unparsed text at or after `pos` that ends before the next
+     * body boundary.
+     *
+     * @returns The unparsed text's spans.
+     */
+    private findUnparsedText(): ErasedSpan[] {
+        const boundary = this.findBoundary();
+        const spans: ErasedSpan[] = [];
+        let at = this.pos;
+        for (
+            let m = execAt(unparsedRegex, this.raw, at);
+            m !== null && m.index < boundary;
+            m = execAt(unparsedRegex, this.raw, at)
+        ) {
+            const end = m.index + m[0].length;
+            if (end <= boundary) {
+                spans.push({
+                    at: m.index,
+                    text: m[0],
+                    kind: m[1] !== undefined ? "comment" : "no-parse",
+                });
+                at = end;
+            } else {
+                // Cut off by the boundary: plain text
+                at = m.index + 1;
+            }
+        }
+        return spans;
+    }
+
+    /**
+     * Find the inert opening tags in intact unparsed text: same-name
+     * opening tags of open containers.
+     *
+     * @param span The unparsed text.
+     * @yields Each inert opening tag.
+     */
+    private *inertOpeners(span: ErasedSpan): Generator<WalkedMacro> {
+        if (this.openMacros.length === 0) return;
+        const end = span.at + span.text.length;
+        for (
+            let m = execAt(macroRegex, this.raw, span.at);
+            m !== null && m.index < end;
+            m = execAt(macroRegex, this.raw, m.index + 2)
+        ) {
+            if (m.index + m[0].length > end) continue;
+            const resolved = resolveMacroName(m[1], m[2], this.knownMacros);
+            const info = this.knownMacros[resolved.name];
+            if (
+                resolved.isOpen &&
+                info?.container &&
+                this.openMacros.some((o) => o.name === info.name)
+            ) {
+                yield this.walked(m, false, true);
+            }
+        }
+    }
+
+    /**
+     * Walk a macro in a `<<script>>` body.
+     *
+     * @param m The macro's match.
+     * @returns The walked macro.
+     */
+    private walkInScriptBody(m: RegExpExecArray): WalkedMacro {
+        const resolved = resolveMacroName(m[1], m[2], this.knownMacros);
+        const info = this.knownMacros[resolved.name];
+        if (info?.name !== "script") return this.walked(m, true);
+        // A <<script>> nests; a <</script>> closes the innermost one
+        if (resolved.isOpen) return this.walked(m, true, true);
+        const innermost = this.openMacros.at(-1) as MacroLocationInfo;
+        if (this.isInert(innermost)) return this.walked(m, false, true);
+        return { ...this.walked(m, false), closesScript: innermost };
+    }
+
+    /**
+     * Build a walked macro.
+     *
+     * @param m The macro's match.
+     * @param inScriptBody Whether it's hidden in a script body.
+     * @param inert Whether it's inert, if known. Otherwise a closing tag is
+     * inert if the open macro it closes is.
+     * @returns The walked macro.
+     */
+    private walked(
+        m: RegExpExecArray,
+        inScriptBody: boolean,
+        inert?: boolean,
+    ): WalkedMacro {
+        const [, prefix, rawName, preBodySpace] = m;
+        const resolved = resolveMacroName(prefix, rawName, this.knownMacros);
+        const info = this.knownMacros[resolved.name];
+        if (inert === undefined) {
+            const closes =
+                !resolved.isOpen && info?.container
+                    ? this.openMacros.findLast((o) => o.name === info.name)
+                    : undefined;
+            inert = closes !== undefined && this.isInert(closes);
+        }
+        return {
+            ...resolved,
+            inScriptBody,
+            inert,
+            match: m,
+            bodyIndex:
+                m.index +
+                2 + // <<
+                (prefix?.length ?? 0) +
+                rawName.length +
+                preBodySpace.length,
+            info,
+        };
     }
 }

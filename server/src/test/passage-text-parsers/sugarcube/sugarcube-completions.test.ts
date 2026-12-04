@@ -1052,6 +1052,11 @@ describe("SugarCube Completions", () => {
             ["<<script>>x<</sc|", ["script"]],
             ["<<script>>x<</i|", undefined],
             ['<<script>>"<</|"', ["script"]],
+            // A closing tag being typed ends the body, so a comment it's in
+            // is plain text
+            ["<<script>>/* <</| */", ["script"]],
+            ["<<if true>>/* <</| */", ["if"]],
+            ["/* <</| */", undefined],
             // Ticket 28's closing name comes before script completions
             ["<<script>>x<</s|", ["script"]],
             // A script passage has no macros to close
