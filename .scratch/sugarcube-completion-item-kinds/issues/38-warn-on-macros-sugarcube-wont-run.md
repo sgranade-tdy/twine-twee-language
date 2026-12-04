@@ -18,7 +18,7 @@ Found during ticket 35's triage.
 - Which shields get the warning: all of them, or only link text and HTML attribute values, where authors likely expect the macro to run?
 - One diagnostic code that widens `SugarCubeLinkSetterIgnoresMacros`, or a new one? Its severity and wording, including a hint toward attribute directives (`@title`) for HTML attributes.
 - Whether it covers a `<<` that doesn't form a complete tag.
-- Whether it also covers a macro tag that a regex literal in an earlier tag swallows, as in `<<set $x to 4/2>> a <<set $y to 6/3>>`, where SugarCube sees one tag (ticket 36). Moved to ticket 39.
+- Whether it also covers a macro tag that a regex literal in an earlier tag swallows, as in `<<set $x to 4/2>> a <<set $y to 6/3>>`, where SugarCube sees one tag (ticket 36). Moved to ticket 39, which closed: the regex literal piece is only in the 2.38 alpha (`.out-of-scope/sugarcube-2.38-alpha-behavior.md`).
 
 **Blocked by:** 35, 37 (runs after them in lane G; see `../spec.md`)
 
@@ -41,7 +41,7 @@ Found during ticket 35's triage.
 3. A new code, `hidden-macro` (`SugarCubeHiddenMacro`), at Warning severity. `link-setter-ignores-macros` stays as it is, since users may suppress it by name, and a macro it already warns on doesn't also get the new warning.
 4. The warning covers the whole tag, `<<` through `>>`.
 5. The messages are in the brief below. Minor rewording is fine.
-6. A macro tag swallowed by a regex literal in an earlier tag (ticket 36) is a different cause with a different fix: ticketed as 39.
+6. A macro tag swallowed by a regex literal in an earlier tag is a different cause with a different fix: ticketed as 39, later closed because only the 2.38 alpha has regex literals in tags.
 
 ### Agent brief
 
@@ -88,7 +88,7 @@ After 35 and 37, the macro walk hides macro tags inside shields (links, images, 
 - [ ] `npm test` passes.
 
 **Out of scope:**
-- Macro tags swallowed by a regex literal (ticket 39).
+- Macro tags swallowed by a regex literal (2.38 alpha only; see `.out-of-scope/sugarcube-2.38-alpha-behavior.md`).
 - Changing `SugarCubeLinkSetterIgnoresMacros` or its code string.
 - Completions inside hidden macros.
 - A quick fix that rewrites an attribute into an attribute directive.
