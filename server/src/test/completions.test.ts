@@ -1431,6 +1431,20 @@ describe("Completions", () => {
             });
         }
 
+        const binaryOperators = [
+            "and",
+            "eq",
+            "gt",
+            "gte",
+            "is",
+            "isnot",
+            "lt",
+            "lte",
+            "neq",
+            "or",
+            "to",
+        ];
+        const unaryOperators = ["def", "ndef", "not"];
         // The keywords that complete at the `|`, in sorted order, and
         // whether other completions follow them
         for (const [text, keywords, othersFollow] of [
@@ -1445,27 +1459,20 @@ describe("Completions", () => {
             // TwineScript operators after an operand
             ["<<set $gold t|", ["to"], true],
             ["<<if $gold g|", ["gt", "gte"], false],
-            [
-                "<<set $gold |",
-                [
-                    "and",
-                    "eq",
-                    "gt",
-                    "gte",
-                    "is",
-                    "isnot",
-                    "lt",
-                    "lte",
-                    "neq",
-                    "or",
-                    "to",
-                ],
-                true,
-            ],
+            ["<<set $gold |", binaryOperators, true],
+            ["<<if $x /* c */ |", binaryOperators, true],
+            ["<<set $x++ |", binaryOperators, true],
+            ['<<if $x is "and" |', binaryOperators, true],
             // Unary TwineScript operators where an operand goes
             ["<<if $gold and n|", ["ndef", "not"], false],
-            ["<<for _v range |", ["def", "ndef", "not"], true],
+            ["<<for _v range |", unaryOperators, true],
+            ["<<if |", unaryOperators, true],
+            ["<<set $a to setup.f($b, |", unaryOperators, true],
+            ["<<print ++ |", unaryOperators, true],
             // Positions that don't take a keyword
+            ["<<set |", [], true],
+            ["<<set $a to 1, |", [], true],
+            ["<<if $x @ |", [], true],
             ["<<timed t|", [], true],
             ["<<type 40ms class |", [], true],
             ["<<set t|", [], true],

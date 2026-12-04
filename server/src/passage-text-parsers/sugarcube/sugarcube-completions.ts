@@ -8,11 +8,14 @@ import {
     TextEdit,
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
+import { tokTypes } from "acorn";
 
 import { EmbeddedDocument } from "../../embedded-languages";
+import { LexedToken, tokenize } from "../../js-tokenize";
 import { ProjectIndex, References } from "../../project-index";
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
+import { desugar } from "./sc2/sc2-twinescript";
 import { MacroInfo, MacroParent } from "./macros";
 import {
     apiIntroducedIn,
@@ -982,23 +985,34 @@ const binaryTwineScriptOperators = [
 ];
 // TwineScript operators that go before an operand
 const unaryTwineScriptOperators = ["not", "def", "ndef"];
-// Words an operand follows
-const operandPrecedingWords = new Set([
-    ...binaryTwineScriptOperators,
-    ...unaryTwineScriptOperators,
-    "delete",
-    "in",
-    "instanceof",
-    "new",
-    "of",
-    "range", // `<<for>>`'s range form
-    "typeof",
-    "void",
-]);
+
+/**
+ * Does an operand go after a token?
+ *
+ * @param tokens Tokens up to and including the token.
+ * @param i Index of the token.
+ * @param isFor True if the tokens are a `<<for>>` macro's arguments.
+ * @returns True if an operand goes next.
+ */
+function operandGoesAfter(
+    tokens: readonly LexedToken[],
+    i: number,
+    isFor: boolean,
+): boolean {
+    const token = tokens[i];
+    // Acorn reads `<<for>>`'s `range` as a name
+    if (isFor && token.type === tokTypes.name && token.value === "range")
+        return true;
+    // `++` and `--` are prefix unless an operand comes before them
+    if (token.type === tokTypes.incDec)
+        return i === 0 || operandGoesAfter(tokens, i - 1, isFor);
+    return token.type.beforeExpr;
+}
 
 /**
  * Get the TwineScript operators that can go at an argument's position: binary
- * ones after a complete operand, and unary ones where an operand goes.
+ * ones after a complete operand, and unary ones where an operand goes, except
+ * at the start of a setter macro's assignment.
  *
  * @param document Document containing the macro.
  * @param site The position's argument site.
@@ -1009,24 +1023,53 @@ function twineScriptOperatorsAt(
     site: ArgumentSite,
 ): string[] {
     const { macro, path } = site;
-    if (!macro.info?.twineScriptArguments || site.in !== "expression")
-        return [];
+    const kind = macro.info?.twineScriptArguments;
+    if (kind === undefined || site.in !== "expression") return [];
     if (!/^[A-Za-z]*$/.test(path.text)) return [];
-    // The macro's text from after its `<<` and name to the path
-    const before = document
-        .getText()
-        .slice(macro.start + 2 + macro.name.length, path.start);
-    const trimmed = before.trimEnd();
-    const lastWord = /[\w$]+$/.exec(trimmed)?.[0];
+    // The macro's text from after its `<<` and name to the path, as
+    // JavaScript, so that `to` is `=`
+    const before = desugar(
+        document
+            .getText()
+            .slice(macro.start + 2 + macro.name.length, path.start),
+    ).desugared;
+    const { tokens, complete } = tokenize(before);
+    // A lexing fault, such as an unterminated string, hides what comes next
+    if (!complete) return [];
+
+    let depth = 0;
+    for (const token of tokens) {
+        if (
+            token.type === tokTypes.parenL ||
+            token.type === tokTypes.bracketL ||
+            token.type === tokTypes.braceL ||
+            token.type === tokTypes.dollarBraceL
+        )
+            depth++;
+        else if (
+            token.type === tokTypes.parenR ||
+            token.type === tokTypes.bracketR ||
+            token.type === tokTypes.braceR
+        )
+            depth = Math.max(0, depth - 1);
+    }
+    const last = tokens.at(-1);
+    // A setter macro's assignments start its arguments, and follow a `,` or
+    // `;` outside brackets. `not` and the like make no sense there.
+    const startsAssignment =
+        kind === "setter" &&
+        (last === undefined ||
+            (depth === 0 &&
+                (last.type === tokTypes.comma || last.type === tokTypes.semi)));
     let operators: string[];
-    if (
-        trimmed === "" ||
-        /[([{,;!=<>&|+\-*/%?:~^]$/.test(trimmed) ||
-        (lastWord !== undefined && operandPrecedingWords.has(lastWord))
+    if (startsAssignment) return [];
+    else if (
+        last === undefined ||
+        operandGoesAfter(tokens, tokens.length - 1, macro.name === "for")
     )
         operators = unaryTwineScriptOperators;
-    else if (trimmed !== before && /[\w$)\]}"'`]$/.test(trimmed))
-        operators = binaryTwineScriptOperators;
+    // Whitespace or a comment separates a binary operator from its operand
+    else if (last.end < before.length) operators = binaryTwineScriptOperators;
     else return [];
     return operators.filter((op) => op.startsWith(path.text));
 }

@@ -1,23 +1,21 @@
-import { MacroInfo, parseArgsAsTwineScript } from "./types";
+import { MacroInfo } from "./types";
 
 export const equalsMacro: MacroInfo = {
     name: "=",
-    twineScriptArguments: true,
+    twineScriptArguments: "expression",
     syntax: "<<= expression>>",
     description:
         "Outputs a string representation of the result of the given expression. This macro is an alias for `<<print>>`.",
     since: "2.0.0",
-    parseArgs: parseArgsAsTwineScript,
 };
 
 export const minusMacro: MacroInfo = {
     name: "-",
-    twineScriptArguments: true,
+    twineScriptArguments: "expression",
     syntax: "<<- expression>>",
     description:
         "Outputs a string representation of the result of the given expression. This macro is functionally identical to `<<print>>`, save that it also encodes HTML special characters in the output.",
     since: "2.0.0",
-    parseArgs: parseArgsAsTwineScript,
 };
 
 export const doMacro: MacroInfo = {
@@ -51,12 +49,11 @@ export const nobrMacro: MacroInfo = {
 
 export const printMacro: MacroInfo = {
     name: "print",
-    twineScriptArguments: true,
+    twineScriptArguments: "expression",
     syntax: "<<print expression>>",
     description:
         "Outputs a string representation of the result of the given expression.",
     since: "2.0.0",
-    parseArgs: parseArgsAsTwineScript,
 };
 
 export const redoMacro: MacroInfo = {

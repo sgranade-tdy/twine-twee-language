@@ -863,6 +863,9 @@ function argMatchesLiteral(value: string, arg: Arg): boolean {
         case ArgType.Bareword:
             return arg.value === value;
         case ArgType.Number:
+            // TODO: Due to IEEE-754 floats display not being completely sane to compare as
+            // strings, it would probably be a good idea to warn the user if their format
+            // contains literals that look like they're meant to be floats.
             return arg.value.toString() === value;
         case ArgType.Null:
         case ArgType.Undefined:
@@ -874,6 +877,28 @@ function argMatchesLiteral(value: string, arg: Arg): boolean {
         default:
             return false;
     }
+}
+
+/**
+ * Check an argument against a parameter type, as `Variant.validate` checks
+ * them.
+ * (SRG added)
+ *
+ * @param type The parameter type.
+ * @param args The arguments.
+ * @param index Index of the argument to check.
+ * @returns The type's message, or null if there is none, and whether the
+ * message is an error rather than a warning.
+ */
+function checkArgType(
+    type: ParameterType,
+    args: Arg[],
+    index: number,
+): [string | null, boolean] {
+    const arg = args[index];
+    if (isAlwaysArgument(arg)) return [null, false];
+    const [message, isError] = type.validate({ arg, index, arguments: args });
+    return [message, message !== null && isError];
 }
 
 /**
@@ -890,10 +915,7 @@ function argMatchesType(
     args: Arg[],
     index: number,
 ): boolean {
-    const arg = args[index];
-    if (isAlwaysArgument(arg)) return true;
-    const [message, isError] = type.validate({ arg, index, arguments: args });
-    return message === null || !isError;
+    return !checkArgType(type, args, index)[1];
 }
 
 /**
@@ -1258,50 +1280,25 @@ class Variant {
                     argFormatTypes,
                     correctRank,
                 );
-                if (isAlwaysArgument(arg)) {
+                // (SRG: matching shared with completions)
+                if (argMatchesLiteral(format.value, arg)) {
                     return success;
                 } else if (arg.type === ArgType.String) {
-                    if (arg.text === format.value) {
-                        return success;
-                    } else {
-                        return makeError(
-                            Status.Failure,
-                            `Found string, but its value was not the expected '${format.value}'`,
-                            argIndex,
-                            argFormatTypes,
-                            correctTypeRank,
-                        );
-                    }
+                    return makeError(
+                        Status.Failure,
+                        `Found string, but its value was not the expected '${format.value}'`,
+                        argIndex,
+                        argFormatTypes,
+                        correctTypeRank,
+                    );
                 } else if (arg.type === ArgType.Bareword) {
-                    if (arg.value === format.value) {
-                        return success;
-                    } else {
-                        return makeError(
-                            Status.Failure,
-                            `Found text, but its value was not the expected '${format.value}'`,
-                            argIndex,
-                            argFormatTypes,
-                            correctTypeRank,
-                        );
-                    }
-                } else if (
-                    // Handle cases that have their own ArgType but make sense to be literals.
-                    (format.value === "null" && arg.type === ArgType.Null) ||
-                    (format.value === "undefined" &&
-                        arg.type === ArgType.Undefined) ||
-                    (format.value === "true" && arg.type === ArgType.True) ||
-                    (format.value === "false" && arg.type === ArgType.False) ||
-                    (format.value === "NaN" && arg.type === ArgType.NaN)
-                ) {
-                    return success;
-                } else if (
-                    arg.type === ArgType.Number &&
-                    arg.value.toString() === format.value
-                ) {
-                    // TODO: Due to IEEE-754 floats display not being completely sane to compare as
-                    // strings, it would probably be a good idea to warn the user if their format
-                    // contains literals that look like they're meant to be floats.
-                    return success;
+                    return makeError(
+                        Status.Failure,
+                        `Found text, but its value was not the expected '${format.value}'`,
+                        argIndex,
+                        argFormatTypes,
+                        correctTypeRank,
+                    );
                 } else {
                     return makeError(
                         Status.Failure,
@@ -1322,19 +1319,10 @@ class Variant {
                         argIndex,
                         {},
                     );
-                } else if (isAlwaysArgument(arg)) {
-                    return makeSuccess(
-                        argIndex + 1,
-                        argFormatTypes,
-                        correctRank,
-                    );
                 }
 
-                const [resultMsg, isError] = type.validate({
-                    arg,
-                    index: argIndex,
-                    arguments: args,
-                });
+                // (SRG: checking shared with completions)
+                const [resultMsg, isError] = checkArgType(type, args, argIndex);
 
                 if (resultMsg !== null) {
                     if (isError) {

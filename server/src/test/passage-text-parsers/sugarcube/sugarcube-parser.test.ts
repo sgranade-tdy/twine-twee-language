@@ -4406,6 +4406,40 @@ describe("SugarCube Parser", () => {
             };
         };
 
+        // Setter macros' assignments are writes, other macros' are reads
+        for (const [passage, kind] of [
+            ["<<set $a = $b.c>>", OSugarCubeSymbolKind.VariableSet],
+            ["<<run $a = $b.c>>", OSugarCubeSymbolKind.VariableSet],
+            ["<<if $a = $b.c>><</if>>", OSugarCubeSymbolKind.Variable],
+            [
+                "<<if 1>><<elseif $a = $b.c>><</if>>",
+                OSugarCubeSymbolKind.Variable,
+            ],
+            [
+                "<<switch $a = $b.c>><<case 1>><</switch>>",
+                OSugarCubeSymbolKind.Variable,
+            ],
+            ["<<print $a = $b.c>>", OSugarCubeSymbolKind.Variable],
+            ["<<= $a = $b.c>>", OSugarCubeSymbolKind.Variable],
+            ["<<- $a = $b.c>>", OSugarCubeSymbolKind.Variable],
+        ] as const) {
+            it(`should parse the arguments of ${passage} as TwineScript`, () => {
+                const { references, tokens, errors } = parse(passage);
+
+                expect(errors).to.be.empty;
+                expect(references.map((r) => [r.contents, r.kind])).to.eql([
+                    ["$a", kind],
+                    ["$b", OSugarCubeSymbolKind.Variable],
+                    ["$b.c", OSugarCubeSymbolKind.Property],
+                ]);
+                expect(
+                    tokens
+                        .filter((t) => t.tokenType === ETokenType.operator)
+                        .map((t) => passage.slice(t.char, t.char + t.length)),
+                ).to.eql(["="]);
+            });
+        }
+
         it("should index and diagnose every statement in a <<set>> macro", () => {
             const { references, errors } = parse(
                 '<<set $a to "x"; $b to Setting.getValue("v")>>',

@@ -25,7 +25,12 @@ import { ParseLevel } from "../../parser-types";
 import { ProjectIndex, ProjSymbol } from "../../project-index";
 import { ETokenModifier, ETokenType } from "../../semantic-tokens";
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
-import { allMacros, MacroInfo, MacroParent } from "./macros";
+import {
+    allMacros,
+    MacroInfo,
+    MacroParent,
+    parseArgsAsTwineScript,
+} from "./macros";
 import { createSugarCubeScriptExtractor } from "./sugarcube-script-symbols";
 import {
     MacroLocationInfo,
@@ -408,6 +413,11 @@ function parseMacroArgs(
         if (macroInfo.parseArgs(args, argsIndex, state, sugarcubeState)) {
             return; // A return of true means we're done parsing
         }
+    } else if (macroInfo?.twineScriptArguments !== undefined) {
+        parseArgsAsTwineScript(args, argsIndex, state, sugarcubeState, {
+            isSetterContext: macroInfo.twineScriptArguments === "setter",
+        });
+        return;
     }
 
     // If we have information about a macro and its arguments
