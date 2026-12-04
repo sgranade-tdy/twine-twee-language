@@ -1091,6 +1091,11 @@ describe("SugarCube Completions", () => {
                 ["Other", "Passage", "StoryData", "StoryInit"],
             ],
             ["/* <<pr| */", undefined],
+            // Complete markup that starts first takes openers and macro
+            // tags; a link being typed doesn't
+            ["[[a/*b->P]] <<pr| */", ["print", "prepend"]],
+            ['<a title="<<pr|">', undefined],
+            ["[[<<pr|", ["print", "prepend"]],
             // Script code gets APIs
             [":: S [script]\nSa|", ["Save"]],
             [":: S [script]\nSave.b|", ["Save.base64", "Save.browser"]],

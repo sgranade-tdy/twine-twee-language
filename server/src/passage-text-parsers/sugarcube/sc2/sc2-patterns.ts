@@ -66,6 +66,20 @@ export const twineScriptVariable = "[$_][$A-Za-z_][\\w$]*";
  */
 export const identifier = "[A-Za-z$_][\\w$]*";
 /**
+ * A naked variable with the accessors SugarCube's `nakedVariable` parser
+ * takes with it: `.prop`, `[0]`, `["key"]`, `['key']` and `[$v]`.
+ *
+ * Follows `src/markup/parserlib.js` at v2.37.3, with `nakedVariable`'s
+ * sigil-run rules. Has no capturing groups.
+ */
+export const nakedVariableWithAccessors = `${nakedVariable}(?:\\.${identifier}|\\[\\d+\\]|\\["(?:\\\\.|[^"\\\\])+"\\]|\\['(?:\\\\.|[^'\\\\])+'\\]|\\[${twineScriptVariable}\\])*`;
+/**
+ * A URL that SugarCube's `urlLink` parser turns into a link.
+ *
+ * Equal to SugarCube's `Patterns.url` (`src/lib/patterns.js` at v2.37.3).
+ */
+export const url = `(?:file|https?|mailto|ftp|javascript|irc|news|data):[^\\s'"]+`;
+/**
  * Blocks that act as a comment block.
  */
 export const commentBlock = [
@@ -128,6 +142,11 @@ export const htmlAttrValue = `(?:"[^"]*?"|'[^']*?'|[^\\s"'=<>\`]+)`;
  */
 export const htmlTag = `<${htmlTagName}(?:\\s+${htmlAttrName}(?:\\s*=\\s*${htmlAttrValue})?)*\\s*\\/?>`;
 /**
+ * An `<svg>` opening tag, as SugarCube's `svgTag` parser matches it
+ * (`src/markup/parserlib.js` at v2.37.3).
+ */
+export const svgTag = "<[Ss][Vv][Gg][^>]*>";
+/**
  * CSS ID or class sigil.
  */
 const cssIdOrClassSigil = "[#.]";
@@ -151,6 +170,12 @@ const conjoinedCssIdsOrClasses = `(${spaceNoTerminator}*)((?:${cssIdOrClassSigil
  *   5, 6:       [space] #id.classname.otherClass; <- can have spaces in between IDs and classnames
  */
 export const inlineCss = `${cssStyle}|${conjoinedCssIdsOrClasses}`;
+/**
+ * The legacy `style(value):` form of inline CSS, which SugarCube's
+ * `Patterns.inlineCss` also reads (`src/lib/patterns.js` at v2.37.3).
+ * Has no capturing groups.
+ */
+export const legacyInlineCss = `${anyLetter}+\\([^\\)\\|\\n]+\\):`;
 /**
  * Script macro.
  */
