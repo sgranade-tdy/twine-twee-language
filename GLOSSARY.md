@@ -266,6 +266,11 @@ directives. That exception is why it isn't unparsed text, unlike an
 `<html>` block. An `<svg>` with no matching close is dropped, and what
 follows it is parsed. _Avoid_: "SVG tag", which is only the opening tag.
 
+**Hidden macro**: a complete tag for a known macro that sits inside markup
+SugarCube matches first (the list under **Unparsed text**, apart from
+macro tags) or inside an SVG block. SugarCube outputs it as text and never
+runs it. _Avoid_: "ignored macro", "shielded macro".
+
 **Special attribute**: an HTML attribute SugarCube acts on: `data-passage`
 (a link or media passage) and `data-setter` (TwineScript run when the link
 is used). Names match in any case.
