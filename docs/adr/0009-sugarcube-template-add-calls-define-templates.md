@@ -1,6 +1,6 @@
 # In SugarCube script code, `Template.add` calls define templates
 
-Status: accepted; extends ADR-0008
+Status: accepted, amended 2026-12-04; extends ADR-0008
 
 SugarCube 2.29.0 added templates: `Template.add("yolo", "YOLO")` in script
 code, then `?yolo` in markup. Nothing indexed them, so `?yo` completed
@@ -14,8 +14,12 @@ lands there and rename rewrites it. A literal `Template.delete`, `has` or
 `get` name is a reference. A name that doesn't match SugarCube's template
 name pattern (`[A-Za-z][\w-]*`) names nothing, since SugarCube throws on it.
 
-`Template` is recognized as a bare unbound name, `SugarCube.Template` or
-`window.SugarCube.Template`, so a local binding named `Template` shadows it.
+`Template` is recognized only as a bare unbound name, so a local binding
+named `Template` shadows it. Unlike `Setting`, SugarCube doesn't export
+`Template` to the `SugarCube` object: `SugarCube.Template.add(…)` throws in
+every version, the `not-exported` diagnostic reports it, and it defines
+nothing. (Amended 2026-12-04 while implementing ticket 23. The first draft
+also recognized `SugarCube.Template` and `window.SugarCube.Template`.)
 Calls are indexed whatever format version a project targets, as `Setting`
 calls are.
 

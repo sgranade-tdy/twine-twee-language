@@ -505,6 +505,39 @@ function generateMacroNameCompletions(
     };
 }
 
+/**
+ * Generate completions for a template's name after `?` in markup.
+ *
+ * Every template the project adds is offered, and the client filters them.
+ *
+ * @param document Document in which to generate the completions.
+ * @param name Document offsets of the template's name (after the `?`), which
+ * a completion replaces.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateTemplateNameCompletions(
+    document: TextDocument,
+    { nameStart, nameEnd }: { nameStart: number; nameEnd: number },
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    const candidates = getSugarCubeDefinitions(
+        OSugarCubeSymbolKind.Template,
+        index,
+    ).map((def) => ({
+        label: def.contents,
+        kind: CompletionItemKind.Constant,
+    }));
+    if (candidates.length === 0) return null;
+    return {
+        candidates,
+        editRange: Range.create(
+            document.positionAt(nameStart),
+            document.positionAt(nameEnd),
+        ),
+    };
+}
+
 // Completion kind for each kind of SugarCube API
 const apiCompletionKinds: Record<
     SugarCubeApiKind,
@@ -1326,6 +1359,7 @@ export function generateCompletions(
         document,
         position,
         api.allMacros(),
+        index.getStoryData()?.storyFormat?.formatVersion,
     );
     // What path completions read from the context, for a path
     const pathSite = (path: Path): PathSite => ({ path, widget });
@@ -1348,6 +1382,9 @@ export function generateCompletions(
                 index,
                 api,
             );
+            break;
+        case "template-name":
+            generated = generateTemplateNameCompletions(document, site, index);
             break;
         case "macro-close-name":
             generated = generateMacroCloseNameCompletions(
