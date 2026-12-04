@@ -21,7 +21,7 @@ Take the macro keywords from the parsed parameter definitions (`sc2/t3lt-paramet
 
 **Blocked by:** 24 (Build a completion context classifier), which supplies the argument's position and parameter type, and 07 (Respect strings and comments in macro arguments)
 
-**Status:** ready-for-agent (first pass done in ef060f5 and the follow-up's main commit after it; the `Or` fix in ticket 30 remains)
+**Status:** done
 
 - [x] Each row of the table above has a test
 - [x] A keyword isn't offered at an argument position that doesn't take it
@@ -92,7 +92,7 @@ The review found that the current text check offers the before-operand operators
 Keep `reachableArgIndexes`. `Parameters.validate` answers how well arguments match, keeping only the best-ranked variant and the first `|` branch that succeeds, so it can't list what could come next. For example, it never reports a literal after a type in an `|` (`text | 'fast'`).
 
 - [x] Change the literal and type branches of `Variant.validate`'s crawl (`sc2/t3lt-parameters.ts`) to call `argMatchesLiteral` and `argMatchesType`, keeping their error messages. Behavior doesn't change. Record it under this ticket's `## T3LT changes`, and name it in the commit message.
-- [ ] Separate commit, on a new ticket in this lane: in the crawl's `FormatKind.Or` branch, when the left side fails and the right succeeds, `Object.assign(infoRight.argFormatTypes, infoLeft.argFormatTypes)` copies the failed left side's format types over the right's. With `number | 'auto'` and the argument `auto`, the argument should come out as the literal match but probably comes out as `number`. That feeds the parser's semantic tokens and its `"text"` handling. Write a failing test first. If the bug is real and authors would see it, swap the assignment order and record it on the new ticket under `## T3LT changes` with that example, so it can go upstream. If it isn't, drop it and say so here.
+- [x] Separate commit, on a new ticket in this lane (done as ticket 30, which drops the merge instead of swapping it; see that ticket's `## T3LT changes`): in the crawl's `FormatKind.Or` branch, when the left side fails and the right succeeds, `Object.assign(infoRight.argFormatTypes, infoLeft.argFormatTypes)` copies the failed left side's format types over the right's. With `number | 'auto'` and the argument `auto`, the argument should come out as the literal match but probably comes out as `number`. That feeds the parser's semantic tokens and its `"text"` handling. Write a failing test first. If the bug is real and authors would see it, swap the assignment order and record it on the new ticket under `## T3LT changes` with that example, so it can go upstream. If it isn't, drop it and say so here.
 
 ### 4. One field for TwineScript arguments
 

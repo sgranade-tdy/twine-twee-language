@@ -1224,10 +1224,9 @@ class Variant {
 
                 const infoRight = crawl(format.right, argIndex);
                 if (!isFailure(infoRight.status)) {
-                    Object.assign(
-                        infoRight.argFormatTypes,
-                        infoLeft.argFormatTypes,
-                    );
+                    // SRG: return the right side's format types alone. Merging
+                    // the failed left side's types into them overwrote the
+                    // types of the arguments the right side matched.
                     return infoRight;
                 }
 
