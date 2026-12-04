@@ -1084,11 +1084,25 @@ describe("SugarCube Completions", () => {
             ['<<set $z to "/*" + $go| */', ["$gold"]],
             [
                 '<<link "/*" "Oth|">> */',
-                ["Other", "Passage", "StoryData", "StoryInit"],
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
             ],
             [
                 '<<link "/*" "Oth| */',
-                ["Other", "Passage", "StoryData", "StoryInit"],
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
             ],
             ["/* <<pr| */", undefined],
             // Complete markup that starts first takes openers and macro
