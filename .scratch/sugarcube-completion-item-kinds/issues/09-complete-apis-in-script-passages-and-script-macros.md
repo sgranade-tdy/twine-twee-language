@@ -32,3 +32,8 @@ A `<<script TwineScript>>` body is TwineScript, so it also gets story variable a
 - [ ] `JSON.re|` in a script passage offers `JSON.reviveWrapper` at 2.36.0, and nothing at 2.37.0
 - [ ] Neither task objects nor `JSON.reviveWrapper` are offered in a macro expression
 - [ ] `$go|` in a `<<script TwineScript>>` body offers `$gold` when the project sets it, and doesn't in a plain `<<script>>` body
+- [ ] `<</s|` in a `<<script>>` body still offers only `script` (ticket 28), not `setup`
+
+## Comments
+
+- 2026-12-04: Ticket 28 has landed (lane D). In the classifier's script branch (`classifyCompletionContext` in `sugarcube-completion-context.ts`), `closeNameSiteAt` runs before the `script` site: a position after `<</` and any word characters in a `<<script>>` body is a `macro-close-name` site with `closable` holding only the open `<<script>>`. Keep that order when this ticket routes `script` sites to the API and variable generators, so `<</s|` offers `script` and not `setup`. Ticket 28 left the test row showing this to whichever of 09 and 28 landed second, which is this ticket: add `<<script>>x<</s|` → `["script"]` to the completions table, beside 28's rows. Script passages are unaffected: 28 keeps `<</` there a `script` site, since a script passage has no macros.
