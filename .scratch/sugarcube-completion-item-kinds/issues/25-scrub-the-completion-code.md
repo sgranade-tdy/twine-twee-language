@@ -15,5 +15,129 @@ Look at:
 
 **Status:** ready-for-agent
 
-- [ ] Every completion test passes, with test changes limited to the shared helpers
-- [ ] No completion generator in the server scans characters to find its context
+- [ ] Phases 1 and 2 change tests only; phases 3 to 8 change tests only in the shared helpers, apart from the rows that pin phase 7's Chapbook behavior changes
+- [ ] No completion generator in `completions.ts` or SugarCube's completion modules scans characters to find its context (Chapbook's scans move to ticket 43)
+- [ ] Chapbook's variable and property completions run on the same generator as SugarCube's, with each behavior change pinned by a test
+
+## Scope decisions
+
+Settled 2026-12-04, while planning:
+
+- **Chapbook's scans are out.** Chapbook has no classifier, so every Chapbook completion finds its context by hand. Building one is ticket 43. Chapbook still gets the shared list builder, the shared path completions and the test helpers here.
+- **Bugs found while planning get their own tickets**, so this one stays a refactor: 44 (item defaults drop SugarCube's edit range), 45 (passage names in a `<-` link's display text), 46 (expression start for `<<endname` and `<</name`), 47 (bareword audio vs passage arguments). A phase here may fix one in passing only if the refactor forces it: add the test, note it under Outcome, and close that ticket.
+- **Chapbook's variable completions take SugarCube's behavior** (phase 7), and each change gets a test: properties filtered by segment count (today `a.` offers `c` from `a.b.c`), the edit range running to the end of the identifier, unset references offered too, and possibly no offer of the identifier being typed (check whether Chapbook's index records a half-typed one).
+
+## Plan
+
+One phase per session. Each phase lands as its own commit, with `npm test` passing, and checks itself off here with a line on what changed. Phases 1 and 2 go first, so that later phases touch tests only through the helpers. After that, phases 3, 4 and 5 don't depend on each other; 6 goes after 4, 7 after 6, and 8 after 7. Line numbers below are from 2026-12-04 and will drift.
+
+### Phase 1: Test helpers
+
+Phase 1 is test-only. Behavior doesn't change, and every test keeps its meaning.
+
+- [ ] **1a. SugarCube.** In `sugarcube-completions.test.ts`, give `completionListAt` (:39) an options bag (`project: "fixture" | "empty"`, `macros`, `widgets`, `passages`, `references`), add `editRangeAt`, and move every hand-built test onto it:
+  - Variables :158 to :310, :498, :555
+  - Macros :599 to :939, :1362, :1398
+  - API :1418 to :1600, :1833
+
+  Then drop the per-ticket helpers `apiCompletions`/`apiCompletionLabels`, `macroNameLabels` and `insertedPassageText`. Watch the assertion styles: the Variables table uses `?? []` with `have.members`, the Macros table `eql` with `undefined`. `sugarcube-completion-context.test.ts` already has one helper and needs no work.
+- [ ] **1b. Server.** In `completions.test.ts`, add `linkCompletionsAt`, `tagCompletionsAt` (to replace `completeInHeader`), `storyDataCompletionsAt` and `completeInSugarCubeAt` (to take the `|` handling out of the tables at :1450 and :1529). Make these merges:
+  - fold "In a header with metadata" into "Tags"
+  - move the SugarCube special-tag tests (:1333 to :1414) to the tag tests
+  - fold "Passage-wide Embedded Documents vs Other Completions" into "Embedded Documents"
+
+  "At the end of the document" stays its own block (worker and timeout).
+- [ ] **1c. Chapbook Variables and Modifiers.** Add `chapbookCompletionsAt(textWithCursor, { modifiers, inserts, customModifiers, customInserts, references, embedded })` and the builders `customModifierSymbol` and `customInsertSymbol`. Turn each built-in/custom pair of tests into one table keyed by source.
+- [ ] **1d. Chapbook Inserts.** Do the same conversion for the "Inserts" block (36 tests), using 1c's helper.
+
+### Phase 2: Prune the tests
+
+Phase 2 is test-only. Merge rather than delete wherever a row pins its own boundary.
+
+- [ ] Merge the SugarCube labels tables (:314, :968, :1792) into one, and the kind and edit tables (:394, :1723) into one.
+- [ ] Fold the loose API tests into the tables: :1535, :1567, :1635, :1639, :1699, :1706.
+- [ ] Drop the redundant tests the audit found, after checking each one again:
+
+  | Drop | Covered by |
+  | --- | --- |
+  | :1645 | :1729 |
+  | :1695 | the `Sa` kind row |
+  | :1668 | :1712 |
+  | :1418 | the `clon` kind row and the `<<= Sa\|` edit row |
+  | :807 | :771 (same `info.arguments` branch) |
+  | :939 | the `<<if $x>>\|` row |
+  | :1001 | :1009 |
+  | `completions.test.ts` :1291 | :1227 |
+
+  Also keep only one or two of the `<<cas|`, `<<opt|` and `<<bre|` rows beside `<<els|`.
+- [ ] In `completions.test.ts`, keep the SugarCube rows that repeat classifier rows (:1450, :1481, :1507) only for what the generator adds (edit range, or null).
+
+### Phase 3: One catalog list of completable APIs
+
+- [ ] Add `completableApis: ReadonlyMap<string, { since: string; scriptOnly: boolean }>` to `sugarcube-api.ts`, built from `apis.filter((api) => !api.hasMembers)`. Only `object()` nodes take members, so a leaf is completable. `scriptOnly` is `api.host || api.kind === "task-object"`. The story data objects come in as leaves, so `generateApiCompletions`'s separate `storyDataObjects` loop goes away; they default to 2.0.0 and aren't deprecated, so nothing changes.
+- [ ] `generateApiCompletions` reads only `completableApis`, and its splice comment goes. Use `scriptOnly` for the host cut-back check (`JSON`).
+- [ ] Delete `memberlessApiObjectIntroducedIn`, which has no other caller. Drop `scriptOnlyApiIntroducedIn` if nothing else calls it. `apiIntroducedIn` and `apiObjectIntroducedIn` stay, because `sugarcube-script-symbols.ts` reads them.
+
+### Phase 4: Take the remaining scans out of SugarCube's generators
+
+- [ ] Add a passage-reference site to the classifier for `data-passage` values and image-link targets, with the value's start, end and encoding. Reuse `squareBracketMarkupAt`, and the tag walk in `twineScriptAttributeStartAt`. `generateDataPassageCompletions` and `generateImageLinkCompletions` become one `generatePassageNameCompletions` call. Delete `dataPassageValueRegex`, `imageLinkRegex` and the `[` line rescan in `generateArgumentValueCompletions`. Today's `lastIndexOf("<")` doesn't skip a `<` operator the way the classifier does, so any row that changes is a finding: record it under Outcome.
+- [ ] Have the classifier report a value's end on the argument and passage-reference sites, and delete `delimitedTextEnd` (3 callers).
+- [ ] Put the end of an existing `>>` (only spaces before it) on the `macro-name` and `macro-close-name` sites, using `findMacroEnd`. Drop the `indexOf(">>")` look-ahead in `generateMacroNameCompletions` and `closingBracketsRegex`.
+- [ ] Optionally, have the classifier report the audio token's end, so `audioIdAfterRegex` reads the token, not the document. `audioIdBeforeRegex` splits a known token, which is allowed.
+- [ ] In the classifier, extract `tagStartBefore` from `isInHtmlTag` and `twineScriptAttributeStartAt`, and give `htmlTagPrefixRegex` and `twineScriptAttributeValueRegex` one shared tag-prefix constant.
+
+### Phase 5: Classify Twine links
+
+- [ ] Replace `generateTwineLinkCompletions`'s character scan with a `twineLinkSiteAt(text, offset)` next to `parseLink` in `parser.ts`. It parses the `[[` prefix as if the link closed at the cursor, reuses `parseLink`'s divider rules, and returns the passage part's range or nothing.
+- [ ] Move the SugarCube-only `][` setter rule out of shared code. One way is an optional story-format hook beside `linkTargetIsCode` that SugarCube answers from `parseSquareBracketedMarkup`.
+- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass. Where they disagree, stop and record it here before changing behavior. Ticket 45's `<-` case may fall out of this.
+- [ ] Tag completions' `lastIndexOf(",")` and whitespace searches stay, since they split tokens inside the header helper's tag range.
+
+### Phase 6: Make SugarCube's generators alike
+
+- [ ] `definitionCandidates(symbolKind, itemKind, index)` and `rangedCompletions(document, start, end, candidates)`, null when empty, used by:
+  - the template generator
+  - the audio `ids()` closure
+  - the definitions block in macro names
+  - the 11 `Range.create(positionAt, positionAt)` sites
+- [ ] One `macroCandidate(name, isContainer, hasArguments, range)` for the two macro-name snippet blocks. Widget definitions pass `hasArguments=false`, as today.
+- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`.
+- [ ] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. Give the argument site an `expressionStart` (the classifier's `headEnd`) and its TwineScript kind. Ticket 46 says the old start is wrong for `<<endname` and `<</name`; if a row changes, follow the scope decision above.
+- [ ] One `generatePathCompletions(document, path, widget, index, apis: "none" | "macro" | "script")` replacing `generatePathCompletions`, `generateSigilPathCompletions`, `generateTwineScriptPathCompletions` and `generateScriptCompletions`.
+- [ ] Tidy the dispatch:
+  - pass every generator its site the same way, and drop `PathSite`
+  - extract `generateMarkupTwineScriptCompletions` from the `twinescript` case
+  - have `generateArgumentValueCompletions` stop returning three states (`null | undefined | list`)
+  - add an `end` to `Path` instead of computing `path.start + path.text.length` in 5 places
+  - inline `withKeywordsFirst`, and `generateMarkupCompletions` once phase 4 leaves it a wrapper
+- [ ] Remove the `pathEndingAt` export. Keep `deferredEmbeddedDocuments`, which the `StoryFormatParser` interface requires and Chapbook reads; mark it unused.
+
+### Phase 7: Share list building and path completions across formats
+
+- [ ] Move `CompletionCandidate`, `GeneratedCompletions` and `buildCompletionList` out of `sugarcube-completions.ts` to a module both formats and `completions.ts` import. Use it for the hand-built `CompletionList` + `itemDefaults` blocks:
+  - Chapbook: :201, :230, :351, :481, :524
+  - `completions.ts`: about :349, :408, :522
+
+  Chapbook's insert merge then joins candidates instead of splicing `.items`. Ticket 44 fixes `removeCompletionListItemDefaults`; if it hasn't landed, don't change that function here.
+- [ ] Add a shared `generateIndexedPathCompletions` with SugarCube's rules:
+  - index path → variable or property kinds by segment count
+  - prefix and segment-count filtering
+  - last-segment labels
+  - edit range to `identifierEnd`
+  - optional exclusion of the identifier being typed
+  - extra variables, for widget specials
+
+  SugarCube keeps sigils, state roots, the `SugarCube.` prefix, story data objects and its API fallback in front of it.
+- [ ] Move Chapbook's `generateVariableAndPropertyCompletions` onto it. Chapbook still finds the path with its own regex until ticket 43. Pin each behavior change from the scope decisions with a test, and list them under Outcome.
+- [ ] Compare the three passage-name generators (Chapbook's `generatePassageCompletions`, SugarCube's `generatePassageNameCompletions` with `escapeStringText`, and the header one in `completions.ts`), and share the quoting where it's the same.
+
+### Phase 8: Sort order
+
+- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then the context's own values such as audio IDs or passage names, then everything else) instead of the `"0"`/`"1"` prefixes in `withCandidatesFirst` that nest into `10x` and `11x`. Close names (innermost first) keep their order inside a tier.
+- [ ] Decide the order inside the API list, which mixes five kinds sorted by label, and across the generators that never set sortText (Chapbook, links, tags, headers). Keywords are the only group that shares a list with the others today: variables and APIs never do, and passage names never meet either.
+- [ ] Tests assert order, not literal sortText, so the existing order tests (`sugarcube-completions.test.ts` :1124 and :1140, the keyword table in `completions.test.ts` :1507) should pass unchanged. Add an order row for any list whose order the decision changes.
+
+### Phase 9: Final sweep
+
+- [ ] Grep `completions.ts` and the SugarCube completion modules for `lastIndexOf`, `indexOf`, `charAt`, character loops and line regexes that find context, and run `npm test`.
+- [ ] Write the Outcome section, tick the criteria at the top, and set the status to done.
