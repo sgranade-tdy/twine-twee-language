@@ -1030,6 +1030,7 @@ describe("SugarCube Completions", () => {
             ["<<script>>$go|", undefined],
             // A TwineScript body has sigiled variables
             ["<<script TwineScript>>$go|", ["$gold"]],
+            ["<<script TwineScript>>$player.na|", ["name"]],
             ["<<script TwineScript>>Sa|", ["Save"]],
             // Task objects and SugarCube's members of host objects only in
             // script code

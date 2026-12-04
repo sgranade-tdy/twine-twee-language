@@ -673,29 +673,22 @@ export const apiIntroducedIn: ReadonlyMap<string, string> = new Map(
         .map((api) => [api.path, api.since]),
 );
 
-/**
- * A SugarCube API that only script code uses: a task object, or one of
- * SugarCube's members of a host object.
- */
-export interface ScriptOnlyApi {
-    kind: SugarCubeApiKind;
-    /** SugarCube version it was introduced in. */
-    since: string;
-}
+// SugarCube's members of host objects (`JSON.reviveWrapper`), without the
+// host objects themselves
+const hostMemberApis = apis.filter(
+    (api) => api.host && memberKinds.has(api.kind),
+);
 
 /**
- * SugarCube APIs that only script code uses, keyed by full path: the task
- * objects (`prerender`), and SugarCube's members of host objects
- * (`JSON.reviveWrapper`) but not the host objects themselves.
+ * SugarCube version each API that only script code uses was introduced in,
+ * keyed by full path: the task objects (`prerender`), and SugarCube's members
+ * of host objects (`JSON.reviveWrapper`) but not the host objects themselves.
  */
-export const scriptOnlyApis: ReadonlyMap<string, ScriptOnlyApi> = new Map(
-    apis
-        .filter(
-            (api) =>
-                api.kind === "task-object" ||
-                (api.host && memberKinds.has(api.kind)),
-        )
-        .map((api) => [api.path, { kind: api.kind, since: api.since }]),
+export const scriptOnlyApiIntroducedIn: ReadonlyMap<string, string> = new Map(
+    [
+        ...sugarCubeApis.filter((api) => api.kind === "task-object"),
+        ...hostMemberApis,
+    ].map((api) => [api.path, api.since]),
 );
 
 /**
@@ -720,11 +713,12 @@ export const memberlessApiObjectIntroducedIn: ReadonlyMap<string, string> =
     );
 
 /**
- * Kind of each SugarCube API, keyed by full path, namespaces included
- * (`Save`, `Save.browser`, `Save.browser.slot.save`).
+ * Kind of each SugarCube API, keyed by full path, namespaces and SugarCube's
+ * members of host objects included (`Save`, `Save.browser`,
+ * `Save.browser.slot.save`, `JSON.reviveWrapper`).
  */
 export const apiKinds: ReadonlyMap<string, SugarCubeApiKind> = new Map(
-    sugarCubeApis.map((api) => [api.path, api.kind]),
+    [...sugarCubeApis, ...hostMemberApis].map((api) => [api.path, api.kind]),
 );
 
 /**

@@ -22,7 +22,7 @@ import {
     apiKinds,
     deprecatedApis,
     memberlessApiObjectIntroducedIn,
-    scriptOnlyApis,
+    scriptOnlyApiIntroducedIn,
     storyDataObjects,
     sugarCubeExports,
     sugarCubeGlobal,
@@ -573,23 +573,20 @@ function generateApiCompletions(
     // text. An object with members comes from its members' paths, so
     // it's offered only if one of them is.
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
-    const scriptOnlyIntroducedIn = inScript
-        ? [...scriptOnlyApis].map(([path, api]): [string, string] => [
-              path,
-              api.since,
-          ])
-        : [];
     for (const [path, availabilityVersion] of [
         ...apiIntroducedIn,
         ...memberlessApiObjectIntroducedIn,
-        ...scriptOnlyIntroducedIn,
+        ...(inScript ? scriptOnlyApiIntroducedIn : []),
     ]) {
-        // A script-only path cut back is a host object (`JSON`), which
-        // isn't SugarCube's
-        const isScriptOnly = scriptOnlyApis.has(path);
+        // Cutting a script-only path back to its first segment leaves a host
+        // object (`JSON`), which SugarCube doesn't provide, so offer only
+        // the whole path
+        const isCutBackHostObject =
+            scriptOnlyApiIntroducedIn.has(path) &&
+            path.indexOf(".", pathText.length) !== -1;
         if (
             path.startsWith(pathText) &&
-            (!isScriptOnly || path.indexOf(".", pathText.length) === -1) &&
+            !isCutBackHostObject &&
             isExportedOrUnprefixed(path) &&
             (formatVersion === undefined ||
                 isVersionAtLeast(formatVersion, availabilityVersion))
@@ -623,9 +620,7 @@ function generateApiCompletions(
             // A label cut back to a namespace takes the namespace's kind.
             // The SugarCube global is an object.
             const apiKind: SugarCubeApiKind | undefined =
-                c === sugarCubeGlobal
-                    ? "object"
-                    : (apiKinds.get(c) ?? scriptOnlyApis.get(c)?.kind);
+                c === sugarCubeGlobal ? "object" : apiKinds.get(c);
             return {
                 label: prefix + c,
                 kind:
