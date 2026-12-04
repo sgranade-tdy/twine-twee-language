@@ -255,6 +255,11 @@ hides markup and macros. It counts only if it ends before the next body
 boundary; one cut off by a boundary is plain text.
 _Avoid_: "erased text", which names our implementation.
 
+**Template**: a named piece of markup or a function a SugarCube project adds
+with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown
+`?name` is plain text, not an error. _Avoid_: "template literal", which is the
+JavaScript string form.
+
 ## Diagnostics
 
 **Diagnostic code**: a member of `DiagnosticCodes`, with default message,
