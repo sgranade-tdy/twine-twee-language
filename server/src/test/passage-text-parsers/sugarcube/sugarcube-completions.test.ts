@@ -1077,6 +1077,20 @@ describe("SugarCube Completions", () => {
             ["<html><<se|</html>", undefined],
             ["<script><<se|</script>", undefined],
             ["<style><<se|</style>", undefined],
+            // An opener inside a macro tag, complete or being typed, is
+            // part of the tag
+            ['<<set $z to "/*">> <<pr| */', ["print", "prepend"]],
+            ['<<set $z to "/*" + $go|>> */', ["$gold"]],
+            ['<<set $z to "/*" + $go| */', ["$gold"]],
+            [
+                '<<link "/*" "Oth|">> */',
+                ["Other", "Passage", "StoryData", "StoryInit"],
+            ],
+            [
+                '<<link "/*" "Oth| */',
+                ["Other", "Passage", "StoryData", "StoryInit"],
+            ],
+            ["/* <<pr| */", undefined],
             // Script code gets APIs
             [":: S [script]\nSa|", ["Save"]],
             [":: S [script]\nSave.b|", ["Save.base64", "Save.browser"]],

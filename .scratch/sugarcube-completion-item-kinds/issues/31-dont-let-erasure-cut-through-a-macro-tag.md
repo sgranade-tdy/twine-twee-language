@@ -20,7 +20,7 @@ Found during ticket 29's triage.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -63,21 +63,30 @@ Unparsed text is found without regard to macro tags, so an opener inside a tag's
 **Acceptance criteria** (rows in the existing tables; `|` is the cursor):
 
 Parser:
-- [ ] `<<set $z to "/*">> text <<set $w to 1>> */`: both `<<set>>` macros and `$w` are parsed; no comment token.
-- [ ] `<<set $x to "{{{">> t <<set $y to 1>> }}}`: `$y` is parsed.
-- [ ] `<<print "<!--">> a <<set $y to 1>> -->`: `$y` is parsed.
-- [ ] `<< "/*" >> <<set $y to 1>> */`: `<<set>>` is hidden, and there's a comment token.
-- [ ] `<<if true>><<set $z to "/*">><</if>> */`: the `<<if>>` closes; no comment.
-- [ ] `/* <<set $a to 1>> */`: unchanged.
+- [x] `<<set $z to "/*">> text <<set $w to 1>> */`: both `<<set>>` macros and `$w` are parsed; no comment token.
+- [x] `<<set $x to "{{{">> t <<set $y to 1>> }}}`: `$y` is parsed.
+- [x] `<<print "<!--">> a <<set $y to 1>> -->`: `$y` is parsed.
+- [x] `<< "/*" >> <<set $y to 1>> */`: `<<set>>` is hidden, and there's a comment token.
+- [x] `<<if true>><<set $z to "/*">><</if>> */`: the `<<if>>` closes; no comment.
+- [x] `/* <<set $a to 1>> */`: unchanged.
 
 Completions:
-- [ ] `<<set $z to "/*">> <<pr|` followed by ` */`: offers `print`.
-- [ ] `<<set $z to "/*" + $go|` followed by `>> */`: offers `$gold`.
-- [ ] `/* <<pr| */`: offers nothing.
+- [x] `<<set $z to "/*">> <<pr|` followed by ` */`: offers `print`.
+- [x] `<<set $z to "/*" + $go|` followed by `>> */`: offers `$gold`.
+- [x] `/* <<pr| */`: offers nothing.
 
 General:
-- [ ] `npm test` passes.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - Links and HTML tags shielding openers (ticket 35).
 - Changing the macro tag pattern itself (ticket 36).
+
+### Implementation notes (2026-12-04)
+
+Done on `lane-g-macro-walk`. The parser rows are in the parser's body-boundary table, and the completion rows are in the completions table next to the rows for a `<<` in unparsed text.
+
+- **Walk.** `UnparsedTextScanner.findUnparsedText` takes whichever starts first, a raw complete macro or an unparsed-text opener, and records a macro that starts first. `next()` hands out those recorded macros, then searches the raw text after the last pending span, so only one loop decides which comes first. Before, `next()` matched macros in the erased text. Ticket 35's shields belong in the same loop.
+- **Typed tag.** When the classifier finds the position in a named tag that has no `>>`, it classifies with the raw text from that tag's `<<` on. Extra rows: `<<set $z to "/*" + $go| */` offers `$gold`, and `<<link "/*" "Oth| */` offers passage names, which the erased text hid.
+- **Comments inside a complete tag.** A `/* */` inside a complete tag is no longer erased, so `<<= /* Sa| */>>` now has `/*` as an earlier argument, as the unclosed `<<= /* Sa|` already did. The site is still `in: comment`, so completions don't change. SugarCube's argument lexer (`parseArgs`) has no comment state, though `<<=` and `<<print>>` evaluate the raw arguments as JavaScript, where the comment is real.
+- **Row text.** The `<<pr|` row offers `print` and `prepend`, since both start with `pr`. An extra parser row pins a `<<` that never forms a tag: `<<set $x /* note */ text` keeps its comment.
