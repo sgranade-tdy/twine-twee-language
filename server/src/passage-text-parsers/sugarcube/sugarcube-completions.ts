@@ -1183,11 +1183,33 @@ function generateArgumentValueCompletions(
         );
         if (passages !== null) return passages;
     }
-    // A string or comment gets no APIs
-    const pathSite: PathSite = { path: site.path, widget };
-    return site.in === "expression"
-        ? generatePathCompletions(document, pathSite, index)
-        : generateSigilPathCompletions(document, pathSite, index);
+    return generateTwineScriptPathCompletions(
+        document,
+        site.in,
+        { path: site.path, widget },
+        index,
+    );
+}
+
+/**
+ * Generate completions for a path in TwineScript, where a string or
+ * comment gets no APIs.
+ *
+ * @param document Document in which to generate the completions.
+ * @param spot What the path is in.
+ * @param site The path and widget at the completion position.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateTwineScriptPathCompletions(
+    document: TextDocument,
+    spot: "expression" | "string" | "comment",
+    site: PathSite,
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    return spot === "expression"
+        ? generatePathCompletions(document, site, index)
+        : generateSigilPathCompletions(document, site, index);
 }
 
 /**
@@ -1251,6 +1273,14 @@ export function generateCompletions(
                 document,
                 site,
                 widget,
+                index,
+            );
+            break;
+        case "twinescript":
+            generated = generateTwineScriptPathCompletions(
+                document,
+                site.in,
+                pathSite(site.path),
                 index,
             );
             break;

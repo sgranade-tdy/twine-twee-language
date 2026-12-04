@@ -15,8 +15,16 @@ Both link rows also hit a link completion bug: `generateTwineLinkCompletions` tr
 
 **Blocked by:** 24 (Build a completion context classifier), and 07 (Respect strings and comments in macro arguments), since attribute values sit inside quotes and both change how completions find the expression.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Passage-name completions in a link's passage part are unchanged
-- [ ] Text outside these contexts (`Sa|` in passage prose) still gets nothing
+- [x] Each row of the table above has a test
+- [x] Passage-name completions in a link's passage part are unchanged
+- [x] Text outside these contexts (`Sa|` in passage prose) still gets nothing
+
+## Comments
+
+- 2026-12-04: Done. The classifier has a `twinescript` site for link setters (image setters too), `data-setter` values, and `@attr` and `sc-eval:attr` values. It routes the same way as macro arguments: APIs and variables in an expression, sigiled variables only in a string or comment. `generateTwineLinkCompletions` offers no passage names after a `][`, for every story format, and ends a passage name's edit range at `][`.
+  Left out:
+  - Attribute names match case-sensitively (`DATA-SETTER` gets nothing), the same as the parser's `sc2AttrsAndDirectives`. Browsers lowercase attribute names, so SugarCube probably honors `DATA-SETTER`. Change both together if that matters.
+  - TwineScript operator keywords (`to`, `eq`, ...) aren't offered in these sites. `twineScriptOperatorsAt` reads a macro argument site.
+  - `data-passage` values that are TwineScript still get only passage names.
