@@ -23,7 +23,7 @@ Found during ticket 35's triage.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -80,26 +80,26 @@ Nothing treats `<svg>` specially. Macros, links, naked variables, comments and e
 **Acceptance criteria** (rows in the existing tables; `|` is the cursor):
 
 Parser:
-- [ ] `<svg><<set $w to 1>></svg>`: no `<<set>>` or `$w` reference.
-- [ ] `<svg>[[P]] $v</svg>`: no reference to `P` or `$v`.
-- [ ] `<svg>/* x */</svg>`: no comment token.
-- [ ] `<svg>/* </svg> <<set $w to 1>> */`: `$w` is parsed; no comment token.
-- [ ] `<svg><a data-passage="P" @title="$x" data-setter="$y to 1">t</a></svg>`: references to `P`, `$x` and `$y` (unchanged).
-- [ ] `<svg><rect @title="$x" data-passage="Q"/></svg>`: no reference to `$x` or `Q`.
-- [ ] `<svg><a @data-passage="$p">t</a></svg>`: no `$p` reference.
-- [ ] `<svg><svg></svg><<set $w to 1>></svg>`: no `<<set>>` or `$w` reference.
-- [ ] `<svg> <<set $w to 1>>`: unchanged (`<<set>>` and `$w` are parsed).
-- [ ] `<<if true>><svg><</if>></svg>`: the `<<if>>` closes.
-- [ ] `<<if true>>[[<<if x>>]] A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
-- [ ] `<<if true>><svg><<if x>></svg> A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
+- [x] `<svg><<set $w to 1>></svg>`: no `<<set>>` or `$w` reference.
+- [x] `<svg>[[P]] $v</svg>`: no reference to `P` or `$v`.
+- [x] `<svg>/* x */</svg>`: no comment token.
+- [x] `<svg>/* </svg> <<set $w to 1>> */`: `$w` is parsed; no comment token.
+- [x] `<svg><a data-passage="P" @title="$x" data-setter="$y to 1">t</a></svg>`: references to `P`, `$x` and `$y` (unchanged).
+- [x] `<svg><rect @title="$x" data-passage="Q"/></svg>`: no reference to `$x` or `Q`.
+- [x] `<svg><a @data-passage="$p">t</a></svg>`: no `$p` reference.
+- [x] `<svg><svg></svg><<set $w to 1>></svg>`: no `<<set>>` or `$w` reference.
+- [x] `<svg> <<set $w to 1>>`: unchanged (`<<set>>` and `$w` are parsed).
+- [x] `<<if true>><svg><</if>></svg>`: the `<<if>>` closes.
+- [x] `<<if true>>[[<<if x>>]] A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
+- [x] `<<if true>><svg><<if x>></svg> A <</if>> B <</if>>`: the outer `<<if>>` closes at the second `<</if>>`; the first is inert.
 
 Completions:
-- [ ] `<svg><<pr|</svg>`: offers no macro names.
-- [ ] `<svg><a data-passage="|"></a></svg>`: offers passage names.
-- [ ] `<svg><rect @title="$go|"/></svg>`: offers nothing.
+- [x] `<svg><<pr|</svg>`: offers no macro names.
+- [x] `<svg><a data-passage="|"></a></svg>`: offers passage names.
+- [x] `<svg><rect @title="$go|"/></svg>`: offers nothing.
 
 General:
-- [ ] `npm test` passes.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - SugarCube 2.38's rewritten `svgTag` post-processing.
@@ -115,3 +115,17 @@ Found while reviewing the glossary's **Inert macro tag** after 35. SugarCube's `
 | `<<if true>>[[<<if x>>]] A <</if>> B <</if>>` | the first `<</if>>` closes the outer `<<if>>`; the second is stray | the first `<</if>>` pairs with the `<<if x>>` in the link; the second closes the outer `<<if>>` |
 
 SVG blocks need the same treatment, so this ticket covers both. The glossary's **Inert macro tag** now names claimed markup and SVG blocks.
+
+### Implementation notes (2026-12-04)
+
+Done on `sugarcube-api-improvements`. The parser rows are at the end of the parser's body-boundary table, and the completion rows follow ticket 35's rows in the completions table.
+
+- **Shape.** An SVG block is claimed markup with an `svgBlock.visibleTags` field. The scanner erases the block except those tags, so the parser's later passes, including the attribute pass, see only them. A block that crosses the next body boundary, or has no matching close, falls back to claiming its `<svg>` tag alone.
+- **Closing tags.** SugarCube 2.37.3's lookahead is `/<(\/?)[Ss][Vv][Gg][^>]*>/gm`, so `</svg >` and `</svg⏎>` close a block too. Found in review; there's a row for `</svg⏎>`.
+- **Inert tags.** A same-name tag that starts inside claimed markup or an SVG block is inert, even if it ends past it: SugarCube's `parseBody` counts every raw `<<`. That includes a tag whose first `<` a rejected link's opener claimed (`<<if true>>[[<<if x>> A <</if>> B <</if>>`, an extra row). Unparsed text still needs the whole tag inside it, as before.
+- **Classifier.** A new `svg-block` site, which offers nothing, covers a position inside a block and outside its visible tags. Without it, `<svg><rect @title="$go|"/></svg>` offered variables as plain markup, and `<svg><rect data-passage="|"/></svg>` offered passage names.
+- **Left as is.** We find the visible tags by scanning the block's text for HTML tags, but SugarCube queries the parsed DOM. So a commented-out `<!-- <a data-passage="P"> -->` stays visible to us, as does an `<image>` inside `<foreignObject>`, which the browser turns into an `<img>`. Both are rare.
+
+## T3LT changes
+
+- `server/src/passage-text-parsers/sugarcube/sc2/sc2-patterns.ts`: added `svgNestingTag`, SugarCube 2.37.3's `svgTag` lookahead, which counts `<svg>` and `</svg>` tags to find an SVG block's end. Example: in `<svg><svg></svg><<set $w to 1>></svg>`, the block ends at the second `</svg>`, so `<<set>>` doesn't run.

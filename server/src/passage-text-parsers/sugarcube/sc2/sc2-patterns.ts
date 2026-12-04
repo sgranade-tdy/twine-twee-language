@@ -147,6 +147,12 @@ export const htmlTag = `<${htmlTagName}(?:\\s+${htmlAttrName}(?:\\s*=\\s*${htmlA
  */
 export const svgTag = "<[Ss][Vv][Gg][^>]*>";
 /**
+ * An `<svg>` or `</svg>` tag, as SugarCube's `svgTag` parser's lookahead
+ * counts them to find the end of an SVG block (`src/markup/parserlib.js`
+ * at v2.37.3). Group 1 is `/` for a closing tag.
+ */
+export const svgNestingTag = "<(\\/?)[Ss][Vv][Gg][^>]*>";
+/**
  * CSS ID or class sigil.
  */
 const cssIdOrClassSigil = "[#.]";

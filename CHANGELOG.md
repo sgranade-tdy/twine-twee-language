@@ -75,6 +75,7 @@ Four big changes:
 - SugarCube: Macro names with hyphens (such as a widget named `my-widget`) now complete.
 - SugarCube: Passage header lines, `<<script>>` macro bodies and script passages no longer get stray variable or API completions.
 - SugarCube: `<style>` blocks now match SugarCube. A `<style>` tag with attributes such as `type="text/css"` gets CSS parsing, a closing macro tag such as `<</if>>` inside a `<style>` block still closes its macro, and a `<style>` tag with no `</style>` no longer hides the rest of the passage.
+- SugarCube: Macros, links and variables inside an `<svg>…</svg>` element are no longer parsed, as SugarCube outputs the element as raw HTML. `data-passage`, `data-setter` and attribute directives on `<a>` and `<image>` elements with a `data-passage` attribute still are. A container macro tag inside a link or an HTML tag now counts when finding its closing tag, as in SugarCube.
 
 ## [1.1.5] - 2026 04 12
 
