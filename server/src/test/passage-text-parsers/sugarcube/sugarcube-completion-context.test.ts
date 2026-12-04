@@ -217,7 +217,7 @@ describe("SugarCube Completion Context", () => {
         ['<span title="x">?yo|', "template-name 17-19"],
         ["a < b ?yo|", "template-name 7-9"],
         ["If a <b then\n?yo|", "template-name 14-16"],
-        ["<span title=\"x\n?yo|\">", 'markup "yo"@16'],
+        ['<span title="x\n?yo|">', 'markup "yo"@16'],
         ['<SPAN TITLE="?yo|">', 'markup "yo"@14'],
         ['<span DATA-SETTER="$x to ?yo|">', 'twinescript expression "yo"@26'],
         ["[[$a ?yo|", 'markup "yo"@6'],
