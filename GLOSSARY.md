@@ -260,6 +260,22 @@ with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown
 `?name` is plain text, not an error. _Avoid_: "template literal", which is the
 JavaScript string form.
 
+**Audio track**: a SugarCube sound a project caches under an ID
+(`<<cacheaudio>>`, `SimpleAudio.tracks.add`). A track ID has no colons or
+whitespace.
+
+**Audio group**: a named set of audio tracks (`<<createaudiogroup>>`,
+`SimpleAudio.groups.add`). A group ID starts with `:`. SugarCube reserves
+`:all`, `:looped`, `:muted`, `:paused`, `:playing`, `:stopped` and `:not`.
+
+**Playlist**: an ordered list of audio tracks (`<<createplaylist>>`,
+`SimpleAudio.lists.add`), with its own ID. _Avoid_: "list", which the
+`SimpleAudio` API uses but is too generic.
+
+**Audio selector**: the string `<<audio>>` and `SimpleAudio.select` take:
+track and group IDs separated by whitespace, with `:not(…)` to exclude
+tracks from a group.
+
 ## Diagnostics
 
 **Diagnostic code**: a member of `DiagnosticCodes`, with default message,
