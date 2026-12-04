@@ -41,7 +41,11 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 | F: variables | 19 → 18 → 20 → 08 | 19, 18 and 08 all edit `generateVariableAndPropertyCompletions` and its edit range. 20's examples assume 19 is done. 08 goes last: it gives the classifier's `Path` an end offset, which lanes C and E read. |
 | A: link setters | 10, after 07 | Lane A already edits `generateTwineLinkCompletions`. 21 is done. |
 
-**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged (21 has landed, but 24 changed `sugarcube-parser.ts`, so re-read the ticket first). 29 once triaged: it changes the macro walk the parser shares, so it doesn't run in parallel with other edits to `sugarcube-macro-walk.ts`. Then 25 last.
+**Phase 3:** 22 and 23 once triaged (22 goes in lane C, after 07), and 26 once triaged (21 has landed, but 24 changed `sugarcube-parser.ts`, so re-read the ticket first). Lane G below. Then 25 last.
+
+| Lane | Tickets | Why grouped |
+| --- | --- | --- |
+| G: macro walk | 29 → 31, 31 once triaged | Both change how `sugarcube-macro-walk.ts` erases unparsed text, which the parser and the classifier share. 31 builds on 29's walk-owned erasure. Nothing else edits the macro walk in parallel. |
 
 **Worktree notes:**
 
@@ -69,3 +73,4 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 - 2026-12-03: Ticket 28's review found that a `<</script>>` or `<</` in a `/* */` comment in a `<<script>>` body is erased before the macro walk, so the parser and the classifier miss it. Ticketed as 29, needs triage.
 - 2026-12-03: Amended ticket 28's decision that the closing tag generator infers a script body from the innermost open container. The script body rule stays in the macro walk (`MacroWalk.openScript`). The classifier puts a `closable` list on each `macro-close-name` site, so the closing tag generator no longer infers a script body from `openContainers`.
 - 2026-12-04: Ticket 17's follow-up confirmed that an argument failing an `|`'s left side took that side's type, so `<<checkbox>>` values such as `"off"` were highlighted as keywords. Fixed as ticket 30 in lane C.
+- 2026-12-04: Triaged 29. SugarCube finds every container's closing tag in the raw text, not only `<<script>>`'s, so 29 widens to all container bodies. Decided in grilling: unparsed text counts only if it ends before the next body boundary (terms in `GLOSSARY.md`), same-name opening tags nest even where they never run, and the macro walk owns erasure. Crossed nesting stays a known difference. Commenting out a macro's arguments was ticketed as 31. Both are in the new lane G.
