@@ -18,6 +18,7 @@ Found during ticket 35's triage.
 - Which shields get the warning: all of them, or only link text and HTML attribute values, where authors likely expect the macro to run?
 - One diagnostic code that widens `SugarCubeLinkSetterIgnoresMacros`, or a new one? Its severity and wording, including a hint toward attribute directives (`@title`) for HTML attributes.
 - Whether it covers a `<<` that doesn't form a complete tag.
+- Whether it also covers a macro tag that a regex literal in an earlier tag swallows, as in `<<set $x to 4/2>> a <<set $y to 6/3>>`, where SugarCube sees one tag (ticket 36).
 
 **Blocked by:** 35 (runs after it in lane G; see `../spec.md`)
 
