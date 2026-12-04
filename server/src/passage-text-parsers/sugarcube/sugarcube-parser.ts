@@ -1207,22 +1207,9 @@ function parseAndRemoveMacros(
             if (macroInfo.parents) {
                 // Make sure we're within our parent
                 const parentNames = MacroParent.namesOf(macroInfo.parents);
-                let parentMacroInfo: MacroLocationInfo | undefined;
-                for (
-                    let i = sugarcubeState.unclosedMacros.length - 1;
-                    i >= 0;
-                    --i
-                ) {
-                    if (
-                        parentNames.includes(
-                            sugarcubeState.unclosedMacros[i].name,
-                        ) &&
-                        !walk.isInert(sugarcubeState.unclosedMacros[i])
-                    ) {
-                        parentMacroInfo = sugarcubeState.unclosedMacros[i];
-                        break;
-                    }
-                }
+                const parentMacroInfo = walk.liveOpenMacros.findLast((m) =>
+                    parentNames.includes(m.name),
+                );
                 if (parentMacroInfo !== undefined) {
                     // Record the child and check the number of times it's appeared (if there's a limit)
                     if (macroChildren[parentMacroInfo.id] === undefined) {
@@ -1310,7 +1297,7 @@ function parseAndRemoveMacros(
     const erasedText = walk.erasedText;
 
     // We need to produce semantic tokens for comments
-    for (const span of walk.erasedSpans) {
+    for (const span of walk.unparsedSpans) {
         if (span.kind === "comment") {
             capturePreSemanticTokenFor(
                 span.text,
@@ -1333,8 +1320,7 @@ function parseAndRemoveMacros(
     }
 
     // If we have any lingering open tags, they're missing their close tags
-    for (const openTag of sugarcubeState.unclosedMacros) {
-        if (walk.isInert(openTag)) continue;
+    for (const openTag of walk.liveOpenMacros) {
         // If it's a widget, capture the range as being from its opening to the passage's end
         if (openTag.name === (knownMacros["widget"]?.name || "widget")) {
             sugarcubeState.widgetMacroRanges.push(

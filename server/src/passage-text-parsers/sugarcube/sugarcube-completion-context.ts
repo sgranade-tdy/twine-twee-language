@@ -882,7 +882,7 @@ export function classifyCompletionContext(
         info: macros[m.name],
         start: passage.start + m.at,
     });
-    const liveMacros = walk.openMacros.filter((m) => !walk.isInert(m));
+    const liveMacros = walk.liveOpenMacros;
     const openContainers = liveMacros.map(toContainer).reverse();
     // In a `<<script>>` body, a closing macro can close only the script
     const closable =

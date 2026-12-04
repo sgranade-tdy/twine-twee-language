@@ -5311,6 +5311,18 @@ describe("SugarCube Parser", () => {
                 ["if@2"],
                 ["fn@2+2", "comment@11+18"],
             ],
+            [
+                "<<if true>>/* <<if x>> <</if>> */<</if>>",
+                [],
+                ["if@2"],
+                ["fn@2+2", "comment@11+22", "fn@35+3"],
+            ],
+            [
+                "<<if true>>/* <<if x>> */ t /* <</if>> */<</if>>",
+                [],
+                ["if@2"],
+                ["fn@2+2", "comment@11+14", "comment@28+13", "fn@43+3"],
+            ],
             ['<<if true>>"""<</if>>"""', [], ["if@2"], ["fn@2+2", "fn@16+3"]],
             ["/* <<if true>> */ text", [], [], ["comment@0+17"]],
         ] as const) {
