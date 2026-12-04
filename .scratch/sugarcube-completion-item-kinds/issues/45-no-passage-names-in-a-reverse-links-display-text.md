@@ -4,12 +4,16 @@
 
 The scan's divider precedence (leftmost `|` or `->` wins) also differs from `parseLink` (`parser.ts`: any `|`, then `->`, then `<-`). Ticket 25's phase 5 moves link completions onto a classifier that reuses `parseLink`, which may fix this in passing. If it does, add the test there and close this ticket.
 
-**Blocked by:** 25 phase 5 (the link classifier), to avoid fixing the scan it replaces
+**Blocked by:** none (first blocked on 25's phase 5; done ahead of it on 2026-12-04, so the test guards that phase)
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] `[[Target<-disp|]]` offers no passage names, with a test
-- [ ] Every existing row in the "Links" block passes unchanged
+- [x] `[[Target<-disp|]]` offers no passage names, with a test
+- [x] Every existing row in the "Links" block passes unchanged
+
+## Outcome
+
+Reproduced: `[[ Testy <- di|]]` offered passage names. The scan now notes a `<-` it passes on the way back to `[[`, and offers nothing when it found no `|` or `->` before the position. A `|` or `->` to the right already stopped it, so this matches `parseLink`, where any `|` or `->` in the link wins over `<-`. A table in the "Links" block pins the display text, a passage name before `<-` (the range ends at `<-`), and a `|` after a `<-`.
 
 ## Comments
 
