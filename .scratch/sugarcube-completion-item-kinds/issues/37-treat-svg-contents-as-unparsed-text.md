@@ -51,7 +51,7 @@ Found during ticket 35's triage.
 2. An SVG block hides everything inside it (macros, links, naked variables, unparsed-text openers, other elements' attributes), except that `<a>` and `<image>` elements with a literal `data-passage` keep their special attributes and attribute directives. `<a @data-passage="$p">` doesn't qualify.
 3. Nothing inside an SVG block gets a SugarCube comment token.
 4. An unclosed `<svg>` gets no diagnostic; what follows it is parsed.
-5. An SVG block that would cross the next body boundary doesn't count, and its `<svg>` is then 35's opening-tag shield. Body boundaries inside a block still end the body.
+5. An SVG block that would cross the next body boundary doesn't count, and its `<svg>` tag is then claimed markup (35). Body boundaries inside a block still end the body.
 6. The macro walk owns SVG blocks, and the parser's attribute pass is unchanged.
 7. Completions follow the walk.
 8. New glossary terms: **SVG block**, **Special attribute**, **Attribute directive**. **Unparsed text** is unchanged, since an SVG block still has attributes SugarCube reads.
@@ -62,13 +62,13 @@ Found during ticket 35's triage.
 **Summary:** The macro walk takes an SVG block whole, hiding the macros and markup inside it, except the special attributes and attribute directives of `<a>` and `<image>` elements with a `data-passage` attribute, as SugarCube 2.37.3 does.
 
 **Current behavior:**
-Nothing treats `<svg>` specially. Macros, links, naked variables, comments and every element's attributes inside an `<svg>…</svg>` are parsed, though SugarCube inserts the element as raw HTML. After 35, only the `<svg>` opening tag is a shield.
+Nothing treats `<svg>` specially. Macros, links, naked variables, comments and every element's attributes inside an `<svg>…</svg>` are parsed, though SugarCube inserts the element as raw HTML. After 35, only the `<svg>` opening tag is claimed markup.
 
 **Desired behavior:**
 - The macro walk's earliest-match scan (after 35) takes an SVG block: an `<svg>` opening tag (SugarCube's `svgTag` pattern) through its matching `</svg>`, counting nested `<svg>` and `</svg>` tags the way SugarCube's `svgTag` lookahead does. Nothing inside opens unparsed text, is walked as a macro, or gets a comment token.
 - Inside the block, the opening tag of each `<a>` or `<image>` element with a literal `data-passage` attribute stays visible to the parser's attribute pass, so its `data-passage`, `data-setter` and attribute directives are parsed as they are today. Everything else in the block is hidden from the later passes.
-- An `<svg>` with no matching `</svg>` isn't a block: it stays 35's opening-tag shield, what follows is parsed, and there's no diagnostic.
-- An SVG block that would cross the next body boundary doesn't count (same as 35's shields). Body boundaries are still found inside blocks.
+- An `<svg>` with no matching `</svg>` isn't a block: its `<svg>` tag stays claimed markup (35), what follows is parsed, and there's no diagnostic.
+- An SVG block that would cross the next body boundary doesn't count (same as claimed markup in 35). Body boundaries are still found inside blocks.
 - Behavior is the same for every story format version.
 - The classifier follows the walk: attribute completions work in qualifying `<a>`/`<image>` opening tags, and nothing else in a block gets completions.
 

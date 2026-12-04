@@ -20,9 +20,9 @@ const unparsedRegex = new RegExp(
 );
 // Matches a no-parse block that is a `<style>` block
 const styleBlockRegex = /^<style/i;
-// The start of markup SugarCube matches whole, in its parsers' order, so
-// the first alternative that matches at an index is the one SugarCube takes
-const shieldRegex = new RegExp(
+// The start of claimed markup, in SugarCube's parser order, so the first
+// alternative that matches at an index is the one SugarCube takes
+const claimedMarkupRegex = new RegExp(
     [
         "(?<link>\\[\\[[^[])",
         SC2Patterns.url,
@@ -42,36 +42,36 @@ const inlineCssRegex = new RegExp(
 );
 
 /**
- * Markup that SugarCube matches whole when it starts before a macro tag or
- * unparsed text, so the openers and macro tags inside it are part of it:
- * a link, an image, an HTML or `<svg>` tag, a `@@` style's CSS, a naked
- * variable with its accessors, a URL, or `//`.
+ * Claimed markup: markup SugarCube takes whole when it starts before a
+ * macro tag or unparsed text, so the openers and macro tags that start
+ * inside it are part of it: a link, an image, an HTML or `<svg>` tag, a
+ * `@@` style's CSS, a naked variable with its accessors, a URL, or `//`.
  */
-export interface Shield {
+export interface ClaimedMarkup {
     /**
-     * Index of the shield in the walked text.
+     * Index of the claimed markup in the walked text.
      */
     at: number;
     /**
-     * The shield's length.
+     * The claimed markup's length.
      */
     length: number;
     /**
      * Whether it's a link or image that SugarCube's square-bracket parser
-     * rejects, such as one still being typed. It shields only the opener
+     * rejects, such as one still being typed. It claims only the opener
      * its pattern matched.
      */
     failed: boolean;
 }
 
 /**
- * Find how far a shield reaches.
+ * Find how far claimed markup reaches.
  *
  * @param raw Raw text.
- * @param m The shield's match against `shieldRegex`.
- * @returns The shield.
+ * @param m The markup's match against `claimedMarkupRegex`.
+ * @returns The claimed markup.
  */
-function toShield(raw: string, m: RegExpExecArray): Shield {
+function toClaimedMarkup(raw: string, m: RegExpExecArray): ClaimedMarkup {
     const { link, image, style } = m.groups ?? {};
     if (link !== undefined || image !== undefined) {
         const markup = parseSquareBracketedMarkup(raw, m.index);
@@ -291,9 +291,9 @@ interface Pending {
      */
     macros: RegExpExecArray[];
     /**
-     * The shields, which hide any opener or macro inside them.
+     * The claimed markup, which hides any opener or macro inside it.
      */
-    shields: Shield[];
+    claimed: ClaimedMarkup[];
     /**
      * Where the scan stopped: the boundary, or the end of the text.
      */
@@ -313,14 +313,14 @@ interface ScanStep {
      */
     committed: UnparsedSpan[];
     /**
-     * The shields taken before the macro's end, in order.
+     * The claimed markup taken before the macro's end, in order.
      */
-    committedShields: Shield[];
+    committedClaimedMarkup: ClaimedMarkup[];
 }
 
 /**
  * Scan raw passage text for complete macros, erasing the unparsed text
- * that ends before the next body boundary and skipping shields.
+ * that ends before the next body boundary and skipping claimed markup.
  *
  * What the scan found after the last macro is pending: it's found as the
  * open containers stand, and found again after `invalidate()`.
@@ -328,9 +328,9 @@ interface ScanStep {
 class UnparsedTextScanner {
     private erased: string; // Final up to `pos`, pending after
     private pos = 0;
-    private pending: Pending = { spans: [], macros: [], shields: [], end: 0 }; // At or after `pos`
+    private pending: Pending = { spans: [], macros: [], claimed: [], end: 0 }; // At or after `pos`
     private stale = true; // Whether the pending scan needs running again
-    private readonly shieldsAt = new Map<number, Shield>(); // Shields by index
+    private readonly claimedByIndex = new Map<number, ClaimedMarkup>(); // Claimed markup by index
 
     /**
      * @param raw Raw text to scan.
@@ -357,10 +357,10 @@ class UnparsedTextScanner {
     }
 
     /**
-     * The shields after the last macro, as the open containers stand.
+     * The claimed markup after the last macro, as the open containers stand.
      */
-    get pendingShields(): readonly Shield[] {
-        return this.pending.shields;
+    get pendingClaimedMarkup(): readonly ClaimedMarkup[] {
+        return this.pending.claimed;
     }
 
     /**
@@ -373,20 +373,20 @@ class UnparsedTextScanner {
     /**
      * Scan to the next complete macro.
      *
-     * @returns The macro, and the unparsed text and shields before its end.
+     * @returns The macro, and the unparsed text and claimed markup before its end.
      */
     next(): ScanStep {
         if (this.nesting.inScriptBody()) {
-            // A script body has no unparsed text or shields
+            // A script body has no unparsed text or claimed markup
             this.setPending({
                 spans: [],
                 macros: [],
-                shields: [],
+                claimed: [],
                 end: this.raw.length,
             });
             const match = execAt(macroRegex, this.raw, this.pos);
             if (match !== null) this.pos = match.index + match[0].length;
-            return { match, committed: [], committedShields: [] };
+            return { match, committed: [], committedClaimedMarkup: [] };
         }
 
         if (this.stale) {
@@ -411,7 +411,7 @@ class UnparsedTextScanner {
                 false,
             );
             pending.macros = after.macros;
-            pending.shields.push(...after.shields);
+            pending.claimed.push(...after.claimed);
             pending.end = after.end;
             match = pending.macros.shift();
         }
@@ -421,7 +421,7 @@ class UnparsedTextScanner {
         return {
             match: match ?? null,
             committed: takeBefore(pending.spans, end),
-            committedShields: takeBefore(pending.shields, end),
+            committedClaimedMarkup: takeBefore(pending.claimed, end),
         };
     }
 
@@ -451,8 +451,8 @@ class UnparsedTextScanner {
      * Find the next body boundary at or after `pos`: the raw closing tag
      * that ends an open container's body, or the closing tag being typed.
      *
-     * As in SugarCube, raw same-name tags nest inside a body. Shields
-     * don't hide a boundary.
+     * As in SugarCube, raw same-name tags nest inside a body. Claimed
+     * markup doesn't hide a boundary.
      *
      * @returns The boundary's index, or Infinity if there's none.
      */
@@ -479,25 +479,28 @@ class UnparsedTextScanner {
     }
 
     /**
-     * Find the first shield at or after an index that ends by the boundary.
+     * Find the first claimed markup at or after an index that ends by the boundary.
      *
      * @param at Index to start at.
      * @param boundary The next body boundary.
-     * @returns The shield, or null if there's none before the boundary.
+     * @returns The claimed markup, or null if there's none before the boundary.
      */
-    private findShield(at: number, boundary: number): Shield | null {
+    private findClaimedMarkup(
+        at: number,
+        boundary: number,
+    ): ClaimedMarkup | null {
         for (
-            let m = execAt(shieldRegex, this.raw, at);
+            let m = execAt(claimedMarkupRegex, this.raw, at);
             m !== null && m.index < boundary;
-            m = execAt(shieldRegex, this.raw, m.index + 1)
+            m = execAt(claimedMarkupRegex, this.raw, m.index + 1)
         ) {
-            let shield = this.shieldsAt.get(m.index);
-            if (shield === undefined) {
-                shield = toShield(this.raw, m);
-                this.shieldsAt.set(m.index, shield);
+            let claimed = this.claimedByIndex.get(m.index);
+            if (claimed === undefined) {
+                claimed = toClaimedMarkup(this.raw, m);
+                this.claimedByIndex.set(m.index, claimed);
             }
-            // A shield that crosses the boundary doesn't count
-            if (shield.at + shield.length <= boundary) return shield;
+            // Claimed markup that crosses the boundary doesn't count
+            if (claimed.at + claimed.length <= boundary) return claimed;
         }
         return null;
     }
@@ -506,9 +509,10 @@ class UnparsedTextScanner {
      * Scan from an index up to the next body boundary.
      *
      * As in SugarCube, whichever starts first, a complete macro, unparsed
-     * text or a shield, is taken whole, so an opener inside a macro or
-     * shield is part of it, as is a macro inside a shield. At the same
-     * index, unparsed text comes before a shield.
+     * text or claimed markup, is taken whole, so an opener inside a macro
+     * or claimed markup is part of it, as is a macro that starts inside
+     * claimed markup. At the same index, unparsed text comes before
+     * claimed markup.
      *
      * @param from Index to start at.
      * @param boundary The next body boundary. A macro there is taken.
@@ -519,13 +523,13 @@ class UnparsedTextScanner {
         const found: Pending = {
             spans: [],
             macros: [],
-            shields: [],
+            claimed: [],
             end: Math.min(boundary, this.raw.length),
         };
         // The next of each kind, kept while it's at or after `at`
         let macro: RegExpExecArray | null | undefined;
         let unparsed: RegExpExecArray | null | undefined;
-        let shield: Shield | null | undefined;
+        let claimed: ClaimedMarkup | null | undefined;
         for (let at = from; ;) {
             if (macro === undefined || (macro !== null && macro.index < at))
                 macro = execAt(macroRegex, this.raw, at);
@@ -535,13 +539,13 @@ class UnparsedTextScanner {
                     (unparsed !== null && unparsed.index < at))
             )
                 unparsed = execAt(unparsedRegex, this.raw, at);
-            if (shield === undefined || (shield !== null && shield.at < at))
-                shield = this.findShield(at, boundary);
+            if (claimed === undefined || (claimed !== null && claimed.at < at))
+                claimed = this.findClaimedMarkup(at, boundary);
 
             const macroAt = macro?.index ?? Infinity;
             const unparsedAt = unparsed?.index ?? Infinity;
-            const shieldAt = shield?.at ?? Infinity;
-            const first = Math.min(macroAt, unparsedAt, shieldAt);
+            const claimedAt = claimed?.at ?? Infinity;
+            const first = Math.min(macroAt, unparsedAt, claimedAt);
             if (first === Infinity || first > boundary) break;
             if (macro && macroAt === first) {
                 found.macros.push(macro);
@@ -566,9 +570,9 @@ class UnparsedTextScanner {
                     // Cut off by the boundary: plain text
                     at = unparsedAt + 1;
                 }
-            } else if (shield) {
-                found.shields.push(shield);
-                at = shieldAt + shield.length;
+            } else if (claimed) {
+                found.claimed.push(claimed);
+                at = claimedAt + claimed.length;
             }
         }
         return found;
@@ -598,12 +602,12 @@ function takeBefore<T extends { at: number }>(items: T[], end: number): T[] {
  * tag that ends an open container's body, after raw same-name tags nest.
  * Unparsed text that a boundary cuts off is plain text. As in SugarCube's
  * earliest-match scan, whichever starts first, a complete macro, unparsed
- * text or a shield (markup SugarCube matches whole, such as a link), is
+ * text or claimed markup (markup SugarCube takes whole, such as a link), is
  * taken whole, so an opener inside a macro is part of the macro, and an
- * opener or macro inside a shield is part of the shield. A shield that
- * would cross the next boundary doesn't count. A `<<script>>` body has no
- * unparsed text or shields, and only `<<script>>` and `<</script>>` count
- * in it.
+ * opener or macro that starts inside claimed markup is part of the markup.
+ * Claimed markup that would cross the next boundary doesn't count. A
+ * `<<script>>` body has no unparsed text or claimed markup, and only
+ * `<<script>>` and `<</script>>` count in it.
  *
  * Macros inside a `<<script>>` body, except script tags, are marked
  * `inScriptBody` and should otherwise be ignored. The walk doesn't change
@@ -616,7 +620,7 @@ export class MacroWalk {
     private text = "";
     private scanner: UnparsedTextScanner | undefined;
     private _unparsedSpans: UnparsedSpan[] = [];
-    private _shields: Shield[] = [];
+    private _claimedMarkup: ClaimedMarkup[] = [];
 
     /**
      * @param knownMacros Known macros. Only known macros open or close.
@@ -664,23 +668,26 @@ export class MacroWalk {
     }
 
     /**
-     * The shields the walk skipped, in order: final up to the last walked
+     * The claimed markup the walk skipped, in order: final up to the last walked
      * macro, and as the open macros stand after it.
      */
-    get shields(): readonly Shield[] {
-        return [...this._shields, ...(this.scanner?.pendingShields ?? [])];
+    get claimedMarkup(): readonly ClaimedMarkup[] {
+        return [
+            ...this._claimedMarkup,
+            ...(this.scanner?.pendingClaimedMarkup ?? []),
+        ];
     }
 
     /**
-     * Find the complete shield an index is in, among the shields walked so
-     * far. A failed link or image's opener doesn't count.
+     * Find the complete claimed markup an index is in, among what the walk
+     * has skipped so far. A failed link or image's opener doesn't count.
      *
      * @param index Index in the walked text.
-     * @returns The shield, if any.
+     * @returns The claimed markup, if any.
      */
-    completeShieldAt(index: number): Shield | undefined {
-        return this.shields.find(
-            (s) => !s.failed && s.at <= index && index < s.at + s.length,
+    completeClaimedMarkupAt(index: number): ClaimedMarkup | undefined {
+        return this.claimedMarkup.find(
+            (c) => !c.failed && c.at <= index && index < c.at + c.length,
         );
     }
 
@@ -704,7 +711,7 @@ export class MacroWalk {
     *macros(text: string, typedBoundary?: number): Generator<WalkedMacro> {
         this.text = text;
         this._unparsedSpans = [];
-        this._shields = [];
+        this._claimedMarkup = [];
         const scanner = new UnparsedTextScanner(
             text,
             this.knownMacros,
@@ -718,8 +725,8 @@ export class MacroWalk {
 
         for (;;) {
             const inScriptBody = this.inScriptBody();
-            const { match, committed, committedShields } = scanner.next();
-            this._shields.push(...committedShields);
+            const { match, committed, committedClaimedMarkup } = scanner.next();
+            this._claimedMarkup.push(...committedClaimedMarkup);
             for (const span of committed) {
                 this._unparsedSpans.push(span);
                 yield* this.inertTags(span);

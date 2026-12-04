@@ -5451,7 +5451,7 @@ describe("SugarCube Parser", () => {
                 ["P@4", "$x@7"],
                 [],
             ],
-            // A shield that crosses a body boundary doesn't count
+            // Claimed markup that crosses a body boundary doesn't count
             [
                 '<<if true>><a title="<</if>>">',
                 [],

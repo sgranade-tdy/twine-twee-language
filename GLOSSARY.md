@@ -250,13 +250,18 @@ ends the body of a container X open at a position, after raw same-name
 macro tags inside the body nest. SugarCube looks for it in the raw text, so
 a comment or no-parse block can't hide it.
 
+**Claimed markup**: markup SugarCube takes whole when it starts before any
+unparsed text or macro tag: a link, image, HTML tag, `<svg>` tag, `@@`
+style's CSS, naked variable with its accessors, URL, or `//` italics. A link
+or image SugarCube rejects claims only the opener its pattern matched
+(`[[x`, `[img[`). _Avoid_: "shield", "first-matched markup".
+
 **Unparsed text**: a comment (`/* */`, `/% %/`, `<!-- -->`) or no-parse
 block (`{{{ }}}`, `"""`, `<nowiki>`, `<html>`, `<script>`, `<style>`) that
-hides markup and macros. It counts only if it starts outside any markup
-SugarCube matches first (a complete macro tag, link, image, HTML tag,
-`@@` style, naked variable, URL, or `//` italics) and ends before the next
-body boundary. An opener inside such markup is part of the markup, and one
-cut off by a boundary is plain text.
+hides markup and macros. It counts only if it starts outside any complete
+macro tag or claimed markup and ends before the next body boundary. An
+opener inside a macro tag or claimed markup is part of it, and one cut off
+by a boundary is plain text.
 _Avoid_: "erased text", which names our implementation.
 
 **SVG block**: an `<svg>` element through its matching `</svg>`, counting
@@ -267,10 +272,11 @@ directives. That exception is why it isn't unparsed text, unlike an
 `<html>` block. An `<svg>` with no matching close is dropped, and what
 follows it is parsed. _Avoid_: "SVG tag", which is only the opening tag.
 
-**Hidden macro**: a complete tag for a known macro that sits inside markup
-SugarCube matches first (the list under **Unparsed text**, apart from
-macro tags) or inside an SVG block. SugarCube outputs it as text and never
-runs it. _Avoid_: "ignored macro", "shielded macro".
+**Hidden macro**: a complete tag for a known macro that starts inside
+claimed markup or sits inside an SVG block. SugarCube outputs it as text and
+never runs it. A tag whose first `<` a rejected link's opener claimed
+(`[[<<print 1>>`) is hidden too. _Avoid_: "ignored macro", "shielded
+macro".
 
 **Special attribute**: an HTML attribute SugarCube acts on: `data-passage`
 (a link or media passage) and `data-setter` (TwineScript run when the link
