@@ -22,7 +22,7 @@ Decided in ticket 10's follow-up grilling (2026-12-04).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] Macro argument keyword rows are unchanged
+- [x] Each row of the table above has a test
+- [x] Macro argument keyword rows are unchanged
