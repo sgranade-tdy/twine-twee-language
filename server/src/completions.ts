@@ -282,6 +282,7 @@ function generateTwineLinkCompletions(
     let i = completionOffset;
     let linkBeginOffset: number | undefined;
     let arrowOrPipeOffset: number | undefined;
+    let passedReverseArrow = false;
     // Find where the link should begin: [[, -> or |
     for (; i >= 1; i--) {
         // Don't go further back than the current line
@@ -300,7 +301,14 @@ function generateTwineLinkCompletions(
             (text[i - 1] === "-" && text[i] === ">")
         ) {
             arrowOrPipeOffset = i + 1;
+        } else if (text[i - 1] === "<" && text[i] === "-") {
+            passedReverseArrow = true;
         }
+    }
+    // Without a `|` or `->`, a `<-` before the position puts it in the
+    // display text of a [[target<-display]] link
+    if (passedReverseArrow && arrowOrPipeOffset === undefined) {
+        return undefined;
     }
     if (linkBeginOffset !== undefined) {
         // If we found an arrow or pipe, that's where the link should begin
