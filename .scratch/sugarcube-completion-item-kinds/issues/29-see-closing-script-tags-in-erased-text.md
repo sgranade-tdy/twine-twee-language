@@ -22,7 +22,7 @@ Found by ticket 28's spec review.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -59,7 +59,7 @@ Found by ticket 28's spec review.
 The SugarCube parser and the completion context classifier both erase every comment (`/* */`, `/% %/`, `<!-- -->`) and no-parse block (`{{{ }}}`, `"""`, `<nowiki>`, `<html>`, `<script>`, `<style>`) across the whole passage (`eraseNonParsedText`) before they run `MacroWalk`. A closing tag inside erased text is never seen, so a body SugarCube would end stays open, the macros after it aren't parsed, and comment tokens can cover text SugarCube treats as live. Inside a `<<script>>` body the walk ignores every macro except `<</script>>`, including `<<script>>` opening tags that SugarCube counts.
 
 **Desired behavior:**
-- The walk reads the raw passage text from left to right. At any position, the next *body boundary* is the first raw `<<X>>`, `<</X>>` or `<<endX>>` for any container X that is open there. Unparsed text hides macros and markup only if it ends before that boundary; when it doesn't, it's plain text (SugarCube's comment regex finds no end inside the body). With no container open, there's no boundary, and unparsed text works as today.
+- The walk reads the raw passage text from left to right. At any position, the next *body boundary* is the raw closing macro tag (`<</X>>` or `<<endX>>`) that ends the body of a container X open there, after raw same-name macro tags inside the body nest. Unparsed text hides macros and markup only if it ends before that boundary; when it doesn't, it's plain text (SugarCube's comment regex finds no end inside the body). With no container open, there's no boundary, and unparsed text works as today.
 - The walk recomputes the boundary when a container opens or closes.
 - A `<<script>>` body has no unparsed text: only `<<script>>`, `<</script>>` and `<<endscript>>` count there, wherever they appear.
 - A raw same-name opening tag inside a body nests: it pushes an open entry, so the next matching closing tag closes it and not the outer macro. When SugarCube never runs that tag (it's inside intact unparsed text, or in a script body), it gets no reference, no macro semantic tokens, no availability or argument diagnostics, and no child bookkeeping. If the outer macro ends up without a closing tag, the existing "Closing macro not found" diagnostic falls on the outer opening tag.
@@ -74,27 +74,39 @@ The SugarCube parser and the completion context classifier both erase every comm
 **Acceptance criteria:**
 
 Parser (each row a test in the existing parser tables; check diagnostics, references and comment tokens):
-- [ ] `<<script>>/* <</script>> */<<set $x to 1>>`: no "not found" diagnostic; references to `script` (both tags) and `set`, and `$x`; no comment token over the `<</script>>`.
-- [ ] `<<script>>/* note */ x = 1;<</script>>`: unchanged from today.
-- [ ] `<<script>>s='"""';<</script>> after """ <<set $y to 1>>`: the script closes, and `<<set>>` and `$y` are parsed.
-- [ ] `<<script>>s = "<<script>>";<</script>>`: the outer `<<script>>` gets "Closing macro <</script>> not found", and the inner one gets no reference.
-- [ ] `<<if true>>/* <</if>> */<</if>>`: the `<<if>>` closes at the first `<</if>>`; the last `<</if>>` gets "Opening macro <<if>> not found"; no comment token.
-- [ ] `<<if true>>/* <<set $a to 1>> <</if>> */`: `<<set>>` and `$a` are parsed, and there's no comment token.
-- [ ] `<<if true>>/* <<set $a to 1>> */<</if>>`: unchanged from today (`<<set>>` hidden, comment token present).
-- [ ] `<<if true>>/* <<if false>> */<</if>>`: the outer `<<if>>` gets "Closing macro <</if>> not found", and the inner `<<if>>` gets no reference or tokens.
-- [ ] `<<if true>>"""<</if>>"""`: the `<<if>>` closes inside the no-parse block.
-- [ ] `/* <<if true>> */ text`: unchanged; a top-level comment still hides macros.
+- [x] `<<script>>/* <</script>> */<<set $x to 1>>`: no "not found" diagnostic; references to `script` (both tags) and `set`, and `$x`; no comment token over the `<</script>>`.
+- [x] `<<script>>/* note */ x = 1;<</script>>`: unchanged from today.
+- [x] `<<script>>s='"""';<</script>> after """ <<set $y to 1>>`: the script closes, and `<<set>>` and `$y` are parsed.
+- [x] `<<script>>s = "<<script>>";<</script>>`: the outer `<<script>>` gets "Closing macro <</script>> not found", and the inner one gets no reference.
+- [x] `<<if true>>/* <</if>> */<</if>>`: the `<<if>>` closes at the first `<</if>>`; the last `<</if>>` gets "Opening macro <<if>> not found"; no comment token.
+- [x] `<<if true>>/* <<set $a to 1>> <</if>> */`: `<<set>>` and `$a` are parsed, and there's no comment token.
+- [x] `<<if true>>/* <<set $a to 1>> */<</if>>`: unchanged from today (`<<set>>` hidden, comment token present).
+- [x] `<<if true>>/* <<if false>> */<</if>>`: the outer `<<if>>` gets "Closing macro <</if>> not found", and the inner `<<if>>` gets no reference or tokens.
+- [x] `<<if true>>"""<</if>>"""`: the `<<if>>` closes inside the no-parse block.
+- [x] `/* <<if true>> */ text`: unchanged; a top-level comment still hides macros.
 
 Completions (rows in the existing completions or classifier tables; `|` is the cursor):
-- [ ] `<<script>>/* <</| */`: offers `script`.
-- [ ] `<<if true>>/* <</| */`: offers `if`.
-- [ ] `/* <</| */` with no container open: offers nothing.
+- [x] `<<script>>/* <</| */`: offers `script`.
+- [x] `<<if true>>/* <</| */`: offers `if`.
+- [x] `/* <</| */` with no container open: offers nothing.
 
 General:
-- [ ] The parser and the classifier no longer erase before the walk.
-- [ ] `npm test` passes.
+- [x] The parser and the classifier no longer erase before the walk.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - Crossed nesting. The walk closes a tag against the innermost open macro of the same name, while SugarCube's bodies are recursive, so `<<if>><<for>><</if>><</for>>` comes out clean here and broken in SugarCube. This ticket keeps today's handling.
 - Unparsed-text openers inside a macro's own arguments, such as `<<set $z to "/*">>` (ticket 31).
 - Malformed closing tags with arguments (`<</if x>>`), which SugarCube rejects. Keep today's handling.
+
+### Implementation notes (2026-12-04)
+
+Done on `lane-g-macro-walk` (commits 22e9b70, b1bc7e9, f87245d, 6218958). Where the result differs from the text above:
+
+- **Body boundary.** The brief first defined it as the first raw `<<X>>`, `<</X>>` or `<<endX>>`. That contradicts the row `<<if true>>/* <<if false>> */<</if>>`, and it misses SugarCube's nesting: in `<<if true>>/* <<if x>> <</if>> */<</if>>` the comment is intact in SugarCube. The boundary is now the closing tag that ends the body after same-name tags nest, and the brief and the glossary say so. Inert open macros count as nesting already done, and intact unparsed text yields inert closing tags as well as opening ones. Two parser rows pin the nesting cases.
+- **First row.** It also gets "Unterminated comment", since SugarCube runs `/* ` as the script body. "References to `script` (both tags)" holds as the parser has always done it: only opening tags get references, and the closing tag gets a macro token.
+- **Script-body comments.** The macro walk no longer erases a script body, so its block comments get comment tokens from Acorn's `onComment`, which keeps the "unchanged" row's token. `/% %/` and `<!-- -->` in a script body no longer get one, and neither does a quoted `/* */`.
+- **`<<endX>>` in a script body.** It no longer gets the deprecation warning, since SugarCube never runs it.
+- **Completions.** Any `<</name` being typed at the cursor counts as a body boundary.
+- **Not covered.** The shared `findAndParseHtml` still blanks `<style>…</style>` before the walk, so `<<if true>><style><</if>></style>` still reports the `<<if>>` unclosed.
+- **Code.** `MacroWalk` (glossary: **Inert macro tag**) gives callers `liveOpenMacros`. A private `UnparsedTextScanner` in the same module finds boundaries and unparsed text.
