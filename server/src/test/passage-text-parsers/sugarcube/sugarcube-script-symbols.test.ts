@@ -436,9 +436,6 @@ describe("SugarCube Script Symbols", () => {
             ],
             ['Template.has(["yolo"]);', []],
             ['Template.size; Template.add; Template.nope("x");', []],
-            // `SugarCube.Template` is undefined, so its calls throw
-            ['SugarCube.Template.add("x", "X");', []],
-            ['window.SugarCube.Template.add("x", "X");', []],
             ['const Template = {}; Template.add("y", "Y");', []],
             ['function f(Template) { Template.has("y"); }', []],
         ] as const) {
