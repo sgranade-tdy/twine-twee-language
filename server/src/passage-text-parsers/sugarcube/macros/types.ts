@@ -83,6 +83,11 @@ export interface MacroInfo {
      */
     parsedArguments?: Parameters;
     /**
+     * Are the macro's arguments a TwineScript expression, as `<<set>>`'s and
+     * `<<if>>`'s are?
+     */
+    twineScriptArguments?: boolean;
+    /**
      * Macro that is a parent of this macro.
      */
     parents?: (string | MacroParent)[];

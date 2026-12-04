@@ -666,6 +666,22 @@ function generateSigilPathCompletions(
 type ArgumentSite = Extract<CompletionSite, { kind: "argument" }>;
 
 /**
+ * Convert the arguments before the one a position is in to T3LT arguments.
+ *
+ * @param document Document containing the macro.
+ * @param site The position's argument site.
+ * @returns The T3LT arguments.
+ */
+function earlierT3LTArgs(document: TextDocument, site: ArgumentSite): Arg[] {
+    const args: Arg[] = [];
+    for (const token of site.earlierArguments) {
+        const arg = argumentTokenToT3LTArg(token, document);
+        if (arg !== undefined) args.push(arg);
+    }
+    return args;
+}
+
+/**
  * Get the parameter type of the macro argument a position is in, from the
  * macro's parameter variant that best matches the arguments before it.
  *
@@ -680,11 +696,7 @@ function argumentParameterType(
 ): string | undefined {
     const parameters = site.macro.info?.parsedArguments;
     if (parameters === undefined) return undefined;
-    const args: Arg[] = [];
-    for (const token of site.earlierArguments) {
-        const arg = argumentTokenToT3LTArg(token, document);
-        if (arg !== undefined) args.push(arg);
-    }
+    const args = earlierT3LTArgs(document, site);
     // A string stands in for the argument being typed
     const position = document.positionAt(site.path.start);
     args.push({
@@ -935,6 +947,141 @@ function generateMarkupCompletions(
 }
 
 /**
+ * Get the literals a macro's parameters accept at an argument's position.
+ *
+ * @param document Document containing the macro.
+ * @param site The position's argument site.
+ * @returns The literals that start with the argument's text.
+ */
+function macroKeywordsAt(document: TextDocument, site: ArgumentSite): string[] {
+    const parameters = site.macro.info?.parsedArguments;
+    if (parameters === undefined || site.in === "comment") return [];
+    // Only a word being typed, as a bareword or a string's text, completes
+    const prefix = site.path.text;
+    const tokenText = site.currentArgument?.text ?? "";
+    const argumentText = site.in === "string" ? tokenText.slice(1) : tokenText;
+    if (argumentText !== prefix) return [];
+    return [
+        ...parameters.literalsAfter(earlierT3LTArgs(document, site)),
+    ].filter((literal) => literal.startsWith(prefix));
+}
+
+// TwineScript operators that go between operands
+const binaryTwineScriptOperators = [
+    "to",
+    "eq",
+    "neq",
+    "is",
+    "isnot",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "and",
+    "or",
+];
+// TwineScript operators that go before an operand
+const unaryTwineScriptOperators = ["not", "def", "ndef"];
+// Words an operand follows
+const operandPrecedingWords = new Set([
+    ...binaryTwineScriptOperators,
+    ...unaryTwineScriptOperators,
+    "delete",
+    "in",
+    "instanceof",
+    "new",
+    "of",
+    "range", // `<<for>>`'s range form
+    "typeof",
+    "void",
+]);
+
+/**
+ * Get the TwineScript operators that can go at an argument's position: binary
+ * ones after a complete operand, and unary ones where an operand goes.
+ *
+ * @param document Document containing the macro.
+ * @param site The position's argument site.
+ * @returns The operators that start with the word being typed.
+ */
+function twineScriptOperatorsAt(
+    document: TextDocument,
+    site: ArgumentSite,
+): string[] {
+    const { macro, path } = site;
+    if (!macro.info?.twineScriptArguments || site.in !== "expression")
+        return [];
+    if (!/^[A-Za-z]*$/.test(path.text)) return [];
+    // The macro's text from after its `<<` and name to the path
+    const before = document
+        .getText()
+        .slice(macro.start + 2 + macro.name.length, path.start);
+    const trimmed = before.trimEnd();
+    const lastWord = /[\w$]+$/.exec(trimmed)?.[0];
+    let operators: string[];
+    if (
+        trimmed === "" ||
+        /[([{,;!=<>&|+\-*/%?:~^]$/.test(trimmed) ||
+        (lastWord !== undefined && operandPrecedingWords.has(lastWord))
+    )
+        operators = unaryTwineScriptOperators;
+    else if (trimmed !== before && /[\w$)\]}"'`]$/.test(trimmed))
+        operators = binaryTwineScriptOperators;
+    else return [];
+    return operators.filter((op) => op.startsWith(path.text));
+}
+
+/**
+ * Put keyword completions ahead of other completions.
+ *
+ * @param document Document in which to generate the completions.
+ * @param path Path the keywords replace.
+ * @param keywords The keywords.
+ * @param others The other completions.
+ * @returns The combined completions, or null if there are none.
+ */
+function withKeywordsFirst(
+    document: TextDocument,
+    path: Path,
+    keywords: string[],
+    others: GeneratedCompletions | null,
+): GeneratedCompletions | null {
+    if (keywords.length === 0) return others;
+    const editRange = Range.create(
+        document.positionAt(path.start),
+        document.positionAt(path.start + path.text.length),
+    );
+    // Keywords replace their own range if the list's is different
+    const sameRange =
+        others === null ||
+        (others.editRange !== undefined &&
+            document.offsetAt(others.editRange.start) === path.start &&
+            document.offsetAt(others.editRange.end) ===
+                path.start + path.text.length);
+    const keywordCandidates = keywords.map((keyword) => {
+        const candidate: CompletionCandidate = {
+            label: keyword,
+            kind: CompletionItemKind.Keyword,
+            sortText: `0${keyword}`,
+        };
+        if (!sameRange)
+            candidate.textEdit = TextEdit.replace(editRange, keyword);
+        return candidate;
+    });
+    if (others === null) return { candidates: keywordCandidates, editRange };
+    return {
+        candidates: [
+            ...keywordCandidates,
+            ...others.candidates.map((c) => ({
+                ...c,
+                sortText: `1${c.sortText ?? c.label}`,
+            })),
+        ],
+        editRange: others.editRange,
+    };
+}
+
+/**
  * Generate completions for a macro argument.
  *
  * @param document Document in which to generate the completions.
@@ -944,6 +1091,33 @@ function generateMarkupCompletions(
  * @returns Completions, or null if there are none.
  */
 function generateArgumentCompletions(
+    document: TextDocument,
+    site: ArgumentSite,
+    widget: CompletionContext["widget"],
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    return withKeywordsFirst(
+        document,
+        site.path,
+        [
+            ...macroKeywordsAt(document, site),
+            ...twineScriptOperatorsAt(document, site),
+        ],
+        generateArgumentValueCompletions(document, site, widget, index),
+    );
+}
+
+/**
+ * Generate completions for a macro argument's value: passage names,
+ * variables, and APIs.
+ *
+ * @param document Document in which to generate the completions.
+ * @param site The position's argument site.
+ * @param widget Kind of the innermost widget around the position, if any.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateArgumentValueCompletions(
     document: TextDocument,
     site: ArgumentSite,
     widget: CompletionContext["widget"],

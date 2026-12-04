@@ -2,6 +2,7 @@ import { MacroInfo, parseArgsAsTwineScript } from "./types";
 
 export const equalsMacro: MacroInfo = {
     name: "=",
+    twineScriptArguments: true,
     syntax: "<<= expression>>",
     description:
         "Outputs a string representation of the result of the given expression. This macro is an alias for `<<print>>`.",
@@ -11,6 +12,7 @@ export const equalsMacro: MacroInfo = {
 
 export const minusMacro: MacroInfo = {
     name: "-",
+    twineScriptArguments: true,
     syntax: "<<- expression>>",
     description:
         "Outputs a string representation of the result of the given expression. This macro is functionally identical to `<<print>>`, save that it also encodes HTML special characters in the output.",
@@ -49,6 +51,7 @@ export const nobrMacro: MacroInfo = {
 
 export const printMacro: MacroInfo = {
     name: "print",
+    twineScriptArguments: true,
     syntax: "<<print expression>>",
     description:
         "Outputs a string representation of the result of the given expression.",
@@ -89,7 +92,10 @@ export const silentlyMacro: MacroInfo = {
 export const typeMacro: MacroInfo = {
     name: "type",
     container: true,
-    arguments: true,
+    // SugarCube reads the options in any order, and repeats are allowed
+    arguments: [
+        "text &+ ...(('class' &+ text) | ('element' &+ text) | ('id' &+ text) | 'keep' | 'none' | ('skipkey' &+ text) | ('start' &+ text))",
+    ],
     syntax: "<<type speed [start delay] [class classes] [element tag] [id ID] [keep|none] [skipkey key]>>...</type>>",
     description:
         "Outputs its contents a character—technically, a code point—at a time, mimicking a teletype/typewriter. Can type most content: links, markup, macros, etc.",

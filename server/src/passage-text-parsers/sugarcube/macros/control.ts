@@ -17,6 +17,7 @@ import { MacroInfo, parseArgsAsTwineScript } from "./types";
 
 export const ifMacro: MacroInfo = {
     name: "if",
+    twineScriptArguments: true,
     container: true,
     syntax: "<<if conditional>> … [<<elseif conditional>> …] [<<else>> …] <</if>>",
     description:
@@ -68,6 +69,7 @@ export const ifMacro: MacroInfo = {
 
 export const elseifMacro: MacroInfo = {
     name: "elseif",
+    twineScriptArguments: true,
     parents: ["if"],
     syntax: "<<elseif conditional>>",
     description:
@@ -97,6 +99,7 @@ const forMacroInOfRegex = /^\S+\s+(in|of)\s+\S+/i;
 
 export const forMacro: MacroInfo = {
     name: "for",
+    twineScriptArguments: true,
     container: true,
     syntax: "<<for [conditional]>> … <</for>>\n<<for [init] ; [conditional] ; [post]>> … <</for>>\n<<for [keyVariable ,] valueVariable range collection>> … <</for>>",
     description:
@@ -238,6 +241,7 @@ export const continueMacro: MacroInfo = {
 
 export const switchMacro: MacroInfo = {
     name: "switch",
+    twineScriptArguments: true,
     container: true,
     syntax: "<<switch expression>>\n\t[<<case valueList>> …]\n\t[<<default>> …]\n<</switch>>",
     description:

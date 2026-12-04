@@ -780,6 +780,29 @@ export class Parameters {
     }
 
     /**
+     * Find the literals any variant accepts as the argument after the given
+     * ones.
+     * (SRG added for completions)
+     *
+     * @param args The parsed arguments before the one to find literals for.
+     * @returns The literals' values.
+     */
+    literalsAfter(args: Arg[]): Set<string> {
+        const literals = new Set<string>();
+        for (const variant of this.variants) {
+            if (variant.format !== null) {
+                reachableArgIndexes(
+                    variant.format,
+                    new Set([0]),
+                    args,
+                    literals,
+                );
+            }
+        }
+        return literals;
+    }
+
+    /**
      * Whether the variants are empty.
      */
     isEmpty(): boolean {
@@ -824,6 +847,126 @@ interface ArgumentWarning {
     // Index into arguments
     index: number;
 }
+/**
+ * Does an argument match a literal, as `Variant.validate` matches them?
+ * (SRG added)
+ *
+ * @param value The literal's value.
+ * @param arg The argument.
+ * @returns True if the argument matches.
+ */
+function argMatchesLiteral(value: string, arg: Arg): boolean {
+    if (isAlwaysArgument(arg)) return true;
+    switch (arg.type) {
+        case ArgType.String:
+            return arg.text === value;
+        case ArgType.Bareword:
+            return arg.value === value;
+        case ArgType.Number:
+            return arg.value.toString() === value;
+        case ArgType.Null:
+        case ArgType.Undefined:
+        case ArgType.True:
+        case ArgType.False:
+        case ArgType.NaN:
+            // These types' names are the literals they match
+            return arg.type === value;
+        default:
+            return false;
+    }
+}
+
+/**
+ * Does an argument match a parameter type, with at most a warning?
+ * (SRG added)
+ *
+ * @param type The parameter type.
+ * @param args The arguments.
+ * @param index Index of the argument to match.
+ * @returns True if the argument matches.
+ */
+function argMatchesType(
+    type: ParameterType,
+    args: Arg[],
+    index: number,
+): boolean {
+    const arg = args[index];
+    if (isAlwaysArgument(arg)) return true;
+    const [message, isError] = type.validate({ arg, index, arguments: args });
+    return message === null || !isError;
+}
+
+/**
+ * Find the argument indexes a format can reach, and the literals it accepts
+ * as the argument after the last one.
+ *
+ * Unlike `Variant.validate`, it follows every way the format can match, not
+ * just the first that succeeds.
+ * (SRG added for completions)
+ *
+ * @param format The format.
+ * @param starts Argument indexes the format starts matching at.
+ * @param args The arguments.
+ * @param literals Set to add the accepted literals' values to.
+ * @returns The indexes after the arguments the format matches.
+ */
+function reachableArgIndexes(
+    format: Format,
+    starts: ReadonlySet<number>,
+    args: Arg[],
+    literals: Set<string>,
+): Set<number> {
+    const reach = (f: Format, from: ReadonlySet<number>) =>
+        reachableArgIndexes(f, from, args, literals);
+    switch (format.kind) {
+        case FormatKind.Literal:
+        case FormatKind.Type: {
+            const ends = new Set<number>();
+            for (const i of starts) {
+                if (i === args.length) {
+                    if (format.kind === FormatKind.Literal)
+                        literals.add(format.value);
+                } else if (
+                    i < args.length &&
+                    (format.kind === FormatKind.Literal
+                        ? argMatchesLiteral(format.value, args[i])
+                        : argMatchesType(format.type, args, i))
+                ) {
+                    ends.add(i + 1);
+                }
+            }
+            return ends;
+        }
+        case FormatKind.AndNext:
+            return reach(format.right, reach(format.left, starts));
+        case FormatKind.MaybeNext: {
+            const left =
+                format.left === undefined ? starts : reach(format.left, starts);
+            return new Set([...left, ...reach(format.right, left)]);
+        }
+        case FormatKind.Or:
+            return new Set([
+                ...reach(format.left, starts),
+                ...reach(format.right, starts),
+            ]);
+        case FormatKind.Repeat: {
+            const reached = new Set(starts);
+            let frontier: ReadonlySet<number> = starts;
+            while (frontier.size > 0) {
+                const next = new Set<number>();
+                for (const i of reach(format.right, frontier)) {
+                    if (!reached.has(i)) {
+                        reached.add(i);
+                        next.add(i);
+                    }
+                }
+                frontier = next;
+            }
+            return reached;
+        }
+    }
+}
+
 /**
  * One of the variant of arguments that a macro takes.
  */

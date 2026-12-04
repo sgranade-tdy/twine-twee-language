@@ -2836,6 +2836,29 @@ describe("SugarCube Parser", () => {
         });
 
         describe("built-in macros", () => {
+            // `<<type>>` options SugarCube accepts, in any order and with
+            // repeats
+            for (const args of [
+                "40ms",
+                '40ms start 1s keep class "a b" class c skipkey x',
+                "40ms id x element span none",
+            ]) {
+                it(`should not raise an error for <<type ${args}>>`, () => {
+                    const header = ":: Passage\n";
+                    const passage = `<<type ${args}>>text<</type>>`;
+                    const callbacks = new MockCallbacks();
+                    const state = buildParsingState({
+                        content: header + passage,
+                        callbacks: callbacks,
+                    });
+                    const parser = uut.getSugarCubeParser("2.37.3");
+
+                    parser?.parsePassageText(passage, header.length, state);
+
+                    expect(callbacks.errors).to.be.empty;
+                });
+            }
+
             // Added this test to make sure the <<script>> macro isn't mistaken for the <script> HTML tag
             it("should capture a reference for the script macro", () => {
                 const header = ":: Passage\n";
