@@ -75,6 +75,10 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
   Also keep only one or two of the `<<cas|`, `<<opt|` and `<<bre|` rows beside `<<els|`.
 - [ ] In `completions.test.ts`, keep the SugarCube rows that repeat classifier rows (:1450, :1481, :1507) only for what the generator adds (edit range, or null).
+- [ ] Left over from 1b's review, in `completions.test.ts`:
+  - Turn the three `tt3-disable` tests in "Tags" ("should suggest diagnostic codes after a diagnostic-disabling tag" and the two after it) into one table of text, expected codes and edit range.
+  - Make "should set the edit range to cover a partly typed tag" (`:: Testy [ta|]`) a row of the header-rule table if the row can still check that the labels come out in order. If it can't, keep the test.
+  - Add an `embeddedCompletionsAt` helper for "Embedded Documents". Six tests there repeat the same setup: `buildDocument`, an `inner-uri` `EmbeddedDocument`, and `generateCompletions` with `mockApi`. The three passage-wide tests differ only in content, position and whether a story format is set.
 
 ### Phase 3: One catalog list of completable APIs
 
