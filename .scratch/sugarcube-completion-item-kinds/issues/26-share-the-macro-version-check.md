@@ -16,10 +16,10 @@ One behavior to settle while doing it: the semantic token check doesn't mark a T
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Completions, diagnostics and semantic tokens call the same `MacroInfo` checks
-- [ ] Every existing macro version test still passes
+- [x] Completions, diagnostics and semantic tokens call the same `MacroInfo` checks
+- [x] Every existing macro version test still passes
 
 ## Comments
 
@@ -55,14 +55,19 @@ Macro name completions (`isMacroOffered`), the parser's availability diagnostics
 - The T3LT custom macro reader: stores `true` instead of `"0.1"`.
 
 **Acceptance criteria:**
-- [ ] Completions, the availability diagnostics and the macro token's `deprecated` modifier all call `MacroInfo.availability` or `MacroInfo.isDeprecated`.
-- [ ] A row in the semantic token tests: a custom macro read from T3LT YAML with `deprecated: true`, parsed with no format version, has the `deprecated` modifier.
-- [ ] The completions test that builds a custom macro with `deprecated: "0.1"` builds it with `deprecated: true`, and still expects the macro to be dropped.
-- [ ] Unit tests for `availability` and `isDeprecated`, covering before `since`, at `since`, at `removed`, at `deprecated`, `deprecated: true`, and a missing version.
-- [ ] The diagnostic messages are unchanged, and every existing macro version test passes.
-- [ ] `npm test` passes.
+- [x] Completions, the availability diagnostics and the macro token's `deprecated` modifier all call `MacroInfo.availability` or `MacroInfo.isDeprecated`.
+- [x] A row in the semantic token tests: a custom macro read from T3LT YAML with `deprecated: true`, parsed with no format version, has the `deprecated` modifier.
+- [x] The completions test that builds a custom macro with `deprecated: "0.1"` builds it with `deprecated: true`, and still expects the macro to be dropped.
+- [x] Unit tests for `availability` and `isDeprecated`, covering before `since`, at `since`, at `removed`, at `deprecated`, `deprecated: true`, and a missing version.
+- [x] The diagnostic messages are unchanged, and every existing macro version test passes.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - Chapbook's own version checks.
 - Version checks for APIs, special passages and special tags.
 - Changing which deprecated macros completions offer, beyond the no-version case above.
+
+### Implementation (2026-12-04)
+
+- `MacroInfo.availability` returns a named `MacroAvailability` type (`"available" | "not-yet" | "removed"`) so the parser and completions compare against one declared union.
+- Review suggested sharing the version-window logic with Chapbook's `ChapbookFunctionInfo.exists` and `isDeprecated`. Left alone: Chapbook's checks are out of scope, and the two now differ (`deprecated: true`, a three-valued availability).
