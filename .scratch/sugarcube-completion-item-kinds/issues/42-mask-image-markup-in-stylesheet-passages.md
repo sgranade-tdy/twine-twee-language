@@ -32,7 +32,7 @@ Found during ticket 41's triage.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Out of scope:**
 - References to variables or passages from image markup in a stylesheet passage. SugarCube uses the source as literal text there.
@@ -78,13 +78,13 @@ The shared parser makes a CSS embedded document of a `stylesheet`-tagged passage
 - Ticket 41's masking of image markup in CSS embedded documents.
 
 **Acceptance criteria:**
-- [ ] SugarCube, stylesheet passage `body{background:[img[bg.png]];color:red}`: the CSS document is `body{background:url(        );color:red}` (`url(` + 8 spaces + `)`, the length of `[img[bg.png]]`), and the CSS service reports no errors on it.
-- [ ] SugarCube, `body{background:[img[$bg]]}`: the CSS document is masked, and there's no reference to `$bg`.
-- [ ] SugarCube, `body{background:[img[a.png]]]}`: the CSS document is unchanged, with no diagnostics from the parser.
-- [ ] SugarCube, a stylesheet passage without image markup: the CSS document is the passage text, as today.
-- [ ] A story format parser without the hook (or no story format): `[img[bg.png]]` stays raw in the CSS document.
-- [ ] The existing SugarCube stylesheet test runs through the shared parser and still gets a CSS document.
-- [ ] `npm test` passes.
+- [x] SugarCube, stylesheet passage `body{background:[img[bg.png]];color:red}`: the CSS document is `body{background:url(        );color:red}` (`url(` + 8 spaces + `)`, the length of `[img[bg.png]]`), and the CSS service reports no errors on it.
+- [x] SugarCube, `body{background:[img[$bg]]}`: the CSS document is masked, and there's no reference to `$bg`.
+- [x] SugarCube, `body{background:[img[a.png]]]}`: the CSS document is unchanged, with no diagnostics from the parser.
+- [x] SugarCube, a stylesheet passage without image markup: the CSS document is the passage text, as today.
+- [x] A story format parser without the hook (or no story format): `[img[bg.png]]` stays raw in the CSS document.
+- [x] The existing SugarCube stylesheet test runs through the shared parser and still gets a CSS document.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - References to variables or passages from image markup in a stylesheet passage.

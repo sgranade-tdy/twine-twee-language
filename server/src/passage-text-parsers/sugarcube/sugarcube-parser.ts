@@ -65,6 +65,7 @@ import {
 import { createVariableAndPropertyReferences } from "./sugarcube-utils";
 import {
     ArgumentToken,
+    LinkMarkupData,
     MacroParse,
     parseSugarCubePassageRefOrTwinescriptExpr,
     parseSquareBracketedMarkup,
@@ -1420,17 +1421,44 @@ function parseAndRemoveMacros(
 }
 
 /**
- * Image markup in a `<style>` block.
+ * Image markup in CSS.
  *
  * From `cssImage` in SugarCube's `patterns.js` (v2.37.3).
  */
 const cssImageRegex = /\[[<>]?[Ii][Mm][Gg]\[(?:\s|\S)*?\]\]+/g;
 
 /**
- * Parse image markup in a `<style>` block's CSS.
+ * Mask the image markup in CSS.
  *
  * SugarCube rewrites each image markup that parses fully to `url("…")`
- * and leaves the rest alone. It evaluates the source as it does any image's.
+ * and leaves the rest alone.
+ *
+ * @param css The CSS.
+ * @param onImage Called with each image markup that parses fully and its index in the CSS (zero-based).
+ * @returns The CSS with each parsed image markup replaced by a same-length `url()`.
+ */
+function maskCssImages(
+    css: string,
+    onImage?: (markupData: LinkMarkupData, at: number) => void,
+): string {
+    return css.replace(cssImageRegex, (image: string, at: number) => {
+        const markupData = parseSquareBracketedMarkup(image, 0);
+        if (
+            markupData.error !== undefined ||
+            markupData.endPosition < image.length
+        ) {
+            return image;
+        }
+        onImage?.(markupData, at);
+        return `url(${" ".repeat(image.length - "url()".length)})`;
+    });
+}
+
+/**
+ * Parse image markup in a `<style>` block's CSS.
+ *
+ * SugarCube evaluates each image's source as it does any image's. It drops
+ * the link and setter.
  *
  * @param css The block's CSS.
  * @param cssIndex Index of the CSS in the document (zero-based).
@@ -1444,23 +1472,14 @@ function parseStyleBlockImages(
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
 ): string {
-    return css.replace(cssImageRegex, (image: string, at: number) => {
-        const markupData = parseSquareBracketedMarkup(image, 0);
-        if (
-            markupData.error !== undefined ||
-            markupData.endPosition < image.length
-        ) {
-            return image;
-        }
-        // Only the source is used; SugarCube drops the link and setter
+    return maskCssImages(css, (markupData, at) =>
         parseSugarCubeImageSource(
             markupData,
             cssIndex + at,
             state,
             sugarcubeState,
-        );
-        return `url(${" ".repeat(image.length - "url()".length)})`;
-    });
+        ),
+    );
 }
 
 const htmlTagRegex = new RegExp(SC2Patterns.htmlTag, "gm");
@@ -1632,17 +1651,6 @@ function checkPassageTags(
             sugarcubeState,
         );
         isHtmlPassage = false;
-    } else if (tagNames.includes("stylesheet")) {
-        state.callbacks.onEmbeddedDocument(
-            EmbeddedDocument.create(
-                "stylesheet",
-                "css",
-                passageText,
-                textIndex,
-                state.textDocument,
-            ),
-        );
-        isHtmlPassage = false;
     } else if (mediaTags.length === 1) {
         isHtmlPassage = false;
         const mediaTag = findSpecialTag(mediaTags[0].contents);
@@ -1706,6 +1714,33 @@ function checkPassageTags(
                 true,
             ),
         );
+}
+
+/**
+ * Parse the text of a SugarCube stylesheet passage.
+ *
+ * SugarCube's `StyleWrapper` (`stylewrapper.js`, v2.37.3) rewrites image
+ * markup to `url()`. It uses the source as literal text, so the image markup
+ * has no references.
+ *
+ * @param passageText Passage text to parse.
+ * @param textIndex Index of the text in the document (zero-based).
+ * @param state Parsing state.
+ */
+export function parseStylesheetPassage(
+    passageText: string,
+    textIndex: number,
+    state: ParsingState,
+): void {
+    state.callbacks.onEmbeddedDocument(
+        EmbeddedDocument.create(
+            "stylesheet",
+            "css",
+            maskCssImages(passageText),
+            textIndex,
+            state.textDocument,
+        ),
+    );
 }
 
 /**

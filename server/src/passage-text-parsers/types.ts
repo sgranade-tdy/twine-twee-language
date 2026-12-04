@@ -75,13 +75,33 @@ export interface StoryFormatParser {
      * It's up to the story format to check for that.
      *
      * Note also that the passage may be a script passage, which we pass in case the story
-     * format needs to process the contents.
+     * format needs to process the contents. Stylesheet passages go to
+     * `parseStylesheetPassage` instead.
      *
      * @param passageText Text of the passage to parse.
      * @param textIndex Index of the passage in the document (zero-based).
      * @param state Parsing state.
      */
     parsePassageText(
+        passageText: string,
+        textIndex: number,
+        state: ParsingState,
+    ): void;
+    /**
+     * Parse a stylesheet passage's text.
+     *
+     * If the story format doesn't have this, the passage's text becomes a CSS
+     * embedded document as it is. If it does, the story format is responsible
+     * for the passage's CSS embedded document.
+     *
+     * Like `parsePassageText`, this may be called even when state.parseLevel
+     * indicates that the passage contents shouldn't be parsed.
+     *
+     * @param passageText Text of the passage to parse.
+     * @param textIndex Index of the passage in the document (zero-based).
+     * @param state Parsing state.
+     */
+    parseStylesheetPassage?(
         passageText: string,
         textIndex: number,
         state: ParsingState,
