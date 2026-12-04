@@ -23,7 +23,7 @@ Found during ticket 31's triage.
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -88,27 +88,43 @@ Unparsed text is erased before markup is matched, so an opener inside a link (`[
 **Acceptance criteria** (rows in the existing tables; `|` is the cursor):
 
 Parser:
-- [ ] `[[a/*b|P]] text <<set $w to 1>> */`: the link to `P`, `<<set>>` and `$w` are parsed; no error, no comment token.
-- [ ] `<a title="/*">x</a> <<set $w to 1>> */`: `$w` is parsed; no comment token.
-- [ ] The same with `[img[a/*b]]`, `@@color:/*;x@@`, `$x["/*"]`, `http://a/*b`, `<svg title="/*">` and `//*` in place of the HTML tag: `$w` is parsed; no comment token.
-- [ ] `[[a/* <<set $w to 1>> */`: unchanged (the link error and a comment token).
-- [ ] `<a title="<<print $x>>">y</a>`: no `<<print>>` or `$x` reference.
-- [ ] `http://site/<<print $x>>`: no macro reference.
-- [ ] `[[a|P][$x to <<a>>]]`: the setter warning and a syntax error.
-- [ ] `<<if true>><a title="<</if>>">`: the `<<if>>` closes.
-- [ ] `<<if true>><a title="/*<</if>> <<set $w to 1>> */">`: the `<<if>>` closes and `$w` is parsed.
-- [ ] `<html><<set $v to 1>></html>`: unchanged (`$v` is hidden).
+- [x] `[[a/*b|P]] text <<set $w to 1>> */`: the link to `P`, `<<set>>` and `$w` are parsed; no error, no comment token.
+- [x] `<a title="/*">x</a> <<set $w to 1>> */`: `$w` is parsed; no comment token.
+- [x] The same with `[img[a/*b]]`, `@@color:/*;x@@`, `$x["/*"]`, `http://a/*b`, `<svg title="/*">` and `//*` in place of the HTML tag: `$w` is parsed; no comment token.
+- [x] `[[a/* <<set $w to 1>> */`: unchanged (the link error and a comment token).
+- [x] `<a title="<<print $x>>">y</a>`: no `<<print>>` or `$x` reference.
+- [x] `http://site/<<print $x>>`: no macro reference.
+- [x] `[[a|P][$x to <<a>>]]`: the setter warning and a syntax error.
+- [x] `<<if true>><a title="<</if>>">`: the `<<if>>` closes.
+- [x] `<<if true>><a title="/*<</if>> <<set $w to 1>> */">`: the `<<if>>` closes and `$w` is parsed.
+- [x] `<html><<set $v to 1>></html>`: unchanged (`$v` is hidden).
 
 Completions:
-- [ ] `[[a/*b|P]] <<pr|` followed by ` */`: offers `print`.
-- [ ] `<a title="<<pr|">`: offers no macro names.
-- [ ] `[[<<pr|`: offers `print` (unchanged).
+- [x] `[[a/*b|P]] <<pr|` followed by ` */`: offers `print`.
+- [x] `<a title="<<pr|">`: offers no macro names.
+- [x] `[[<<pr|`: offers `print` (unchanged).
 
 General:
-- [ ] `npm test` passes.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - `<svg>` contents as unparsed text (ticket 37).
 - A warning for macros a shield hides (ticket 38).
 - Changing the macro tag pattern (ticket 36).
 - Changing the parser's later link, HTML attribute, style or naked variable passes.
+
+### Implementation notes (2026-12-04)
+
+Done on `lane-g-macro-walk`. The parser rows are in the parser's body-boundary table, and the completion rows are in the completions table after ticket 31's rows.
+
+- **Walk.** `UnparsedTextScanner.scan` picks the earliest of a complete macro, unparsed text and a shield, up to the next body boundary, and records all three. At the same index, unparsed text comes before a shield. One regex finds a shield's start, with its alternatives in SugarCube's parser order, so `<svg` is an `<svg>` tag before an HTML tag. Links and images go through `parseSquareBracketedMarkup`, and a `@@` takes the inline CSS right after it. Shield lengths are cached by index, so a rescan after a container opens or closes doesn't lex a link again.
+- **Past a typed boundary.** When the scan stops at a boundary no macro took (a closing tag being typed), `next()` scans past it for macros and shields, with no unparsed text. Before, it matched raw macros there.
+- **Classifier.** `MacroWalk.completeShieldAt` finds a complete shield among those walked so far and the pending ones. The classifier's search for a `<<` skips one inside a complete shield; a failed link's opener doesn't count, so `[[<<pr|` still offers `print`.
+- **Row text.** In the completions table the cursor is the first `|`, so the link row is `[[a/*b->P]] <<pr| */`. `http://site/<<print $x>>` has no `$x` reference either: the HTML attribute pass takes `<print $x>` as a tag and blanks it. The setter row's syntax error is `Incomplete expression after the operator '='` at the `to`.
+- **Legacy CSS.** SugarCube 2.37.3's `inlineCss` also reads the legacy `style(value):` form, so the walk reads it after a `@@` too, from a separate `SC2Patterns.legacyInlineCss` so the parser's `inlineCss` groups don't change. Extra row: `@@color(/*):x@@ <<set $w to 1>> */`.
+- **Not done.** The parser's naked variable pass keeps its own accessor pattern, which differs from `nakedVariableWithAccessors` only in that a quoted accessor can't span a newline.
+
+## T3LT changes
+
+- `server/src/passage-text-parsers/sugarcube/sc2/sc2-patterns.ts`: added `nakedVariableWithAccessors`, `url` and `svgTag`, from SugarCube 2.37.3's `nakedVariable` parser, `Patterns.url` and `svgTag` parser, so markup SugarCube matches before a comment opener can hide the opener. Example: in `http://a/*b <<set $w to 1>> */`, the URL takes `/*b`, so `<<set>>` runs.
+- `server/src/passage-text-parsers/sugarcube/sc2/sc2-patterns.ts`: added `legacyInlineCss`, the `style(value):` form that SugarCube 2.37.3's `Patterns.inlineCss` reads and ours didn't. Example: in `@@color(/*):x@@ <<set $w to 1>> */`, the style takes `color(/*):`, so `<<set>>` runs.
