@@ -93,7 +93,8 @@ export const noWikiBlock = [
 export const htmlScriptStyleBlock = [
     ["(?!<<)<html>(?!>)", "(?!<<)</html>(?!>)"],
     ["(?!<<)<script[^>]*>(?!>)", "(?!<<)</script>(?!>)"],
-    ["(?!<<)<style[^>]*>(?!>)", "(?!<<)</style>(?!>)"],
+    // As SugarCube's `styleTag`: through the first `</style>`, `>` or not
+    ["<style[^>]*>", "</style>"],
 ]
     .map(([open, close]) => `(?:${open}(?:.|\r?\n)*?${close})`)
     .join("|");

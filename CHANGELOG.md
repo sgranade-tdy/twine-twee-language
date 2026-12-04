@@ -74,6 +74,7 @@ Four big changes:
 - SugarCube: The `<<choice>>` macro is now named "choice" and not "actions", whoops.
 - SugarCube: Macro names with hyphens (such as a widget named `my-widget`) now complete.
 - SugarCube: Passage header lines, `<<script>>` macro bodies and script passages no longer get stray variable or API completions.
+- SugarCube: `<style>` blocks now match SugarCube. A `<style>` tag with attributes such as `type="text/css"` gets CSS parsing, a closing macro tag such as `<</if>>` inside a `<style>` block still closes its macro, and a `<style>` tag with no `</style>` no longer hides the rest of the passage.
 
 ## [1.1.5] - 2026 04 12
 
