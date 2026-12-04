@@ -13,7 +13,7 @@ The scan's divider precedence (leftmost `|` or `->` wins) also differs from `par
 
 ## Outcome
 
-Reproduced: `[[ Testy <- di|]]` offered passage names. The scan now notes a `<-` it passes on the way back to `[[`, and offers nothing when it found no `|` or `->` before the position. A `|` or `->` to the right already stopped it, so this matches `parseLink`, where any `|` or `->` in the link wins over `<-`. A table in the "Links" block pins the display text, a passage name before `<-` (the range ends at `<-`), and a `|` after a `<-`.
+Reproduced: `[[ Testy <- di|]]` offered passage names. The scan now notes a `<-` it passes on the way back to `[[`, and offers nothing when it found no `|` or `->` before the position. Going forward, a `<-` marks where the passage name ends, but the scan keeps looking for a `|` or `->` until the link closes. It used to stop at the `<-`, so `[[ a| <- b | c]]` offered passage names in what `parseLink` reads as display text (found in review). Now any `|` or `->` in the link wins over `<-` on either side of the position, as in `parseLink`. A table in the "Links" block pins the display text, a passage name before `<-` (the range ends at `<-`), a `|` before the position after a `<-`, and a `|` or `->` after a `<-` that follows the position.
 
 ## Comments
 
