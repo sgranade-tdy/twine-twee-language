@@ -296,8 +296,7 @@ function endsInTemplateSubstitution(text: string): boolean {
  * Find what the end of a macro body's text is in.
  *
  * Complete pieces are skipped. A piece that opens and isn't closed by the
- * end of the text holds it, except a `"` or `'` string, which can't span
- * lines.
+ * end of the text holds it.
  *
  * @param text Macro body text up to the position.
  * @returns What the end of the text is in.
@@ -312,7 +311,7 @@ function lexicalSpotAtEnd(text: string): "expression" | "string" | "comment" {
         }
         const c = text[at];
         if (c === '"' || c === "'") {
-            if (!/[\r\n]/.test(text.slice(at))) return "string";
+            return "string";
         } else if (c === "`") {
             return endsInTemplateSubstitution(text.slice(at + 1))
                 ? "expression"

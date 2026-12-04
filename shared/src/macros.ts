@@ -19,8 +19,8 @@ export const sc2MacroBodyPieces = {
     blockComment: `/\\*[^*]*\\*+(?:[^/*][^*]*\\*+)*/`,
     lineComment: `//.*\\n`,
     templateString: `\`(?:\\\\.|[^\`\\\\])*?\``,
-    doubleQuotedString: `"(?:\\\\.|[^"\\\\\\n])*?"`,
-    singleQuotedString: `'(?:\\\\.|[^'\\\\\\n])*?'`,
+    doubleQuotedString: `"(?:\\\\.|[^"\\\\])*?"`,
+    singleQuotedString: `'(?:\\\\.|[^'\\\\])*?'`,
     squareBracketed: `\\[(?:[<>]?[Ii][Mm][Gg])?\\[[^\\r\\n]*?\\]\\]+`,
 } as const;
 

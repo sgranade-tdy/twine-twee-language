@@ -20,7 +20,7 @@ Found during ticket 31's triage.
 
 **Blocked by:** none (runs after 31 in lane G; see `../spec.md`)
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -62,15 +62,27 @@ Found during ticket 31's triage.
 
 **Acceptance criteria** (add rows to existing test tables, not a new describe block per ticket):
 
-- [ ] `<<set $x to "a⏎>>b">>` (with a real newline) parses as one macro spanning the whole text; so does the single-quoted version.
-- [ ] `<<set $x to "a⏎b">> <<set $y to 1>>` still parses as two macros.
-- [ ] `<<set $x to 4/2>> a <<set $y to 6/3>>` still parses as two macros.
-- [ ] `<<foo/>>` is still a self-closing macro.
-- [ ] Completions: in `<<set $x to "a⏎>> <<pr|` followed by `">>`, the position is inside the first tag's string, so no macro names are offered. `|` is the cursor.
-- [ ] The `## T3LT changes` section lists the edit with a reproducing example.
-- [ ] `npm test` passes.
+- [x] `<<set $x to "a⏎>>b">>` (with a real newline) parses as one macro spanning the whole text; so does the single-quoted version.
+- [x] `<<set $x to "a⏎b">> <<set $y to 1>>` still parses as two macros.
+- [x] `<<set $x to 4/2>> a <<set $y to 6/3>>` still parses as two macros.
+- [x] `<<foo/>>` is still a self-closing macro.
+- [x] Completions: in `<<set $x to "a⏎>> <<pr|` followed by `">>`, the position is inside the first tag's string, so no macro names are offered. `|` is the cursor.
+- [x] The `## T3LT changes` section lists the edit with a reproducing example.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - A regex literal piece (2.38 alpha only; see the out-of-scope entry).
 - Making the body greedy.
 - Other differences from SugarCube's macro parser, such as the macro name pattern.
+
+### Implementation notes (2026-12-04)
+
+Done on `sugarcube-api-improvements`. The parser rows are in the parser's body-boundary table, after ticket 31's rows, and the completion row is in the completions table after them too.
+
+- **Row text.** In `<<set $x to "a⏎>>b">>` the references are the same whether the tag ends at the first `>>` or not, so the rows put a macro tag after the `>>` instead: `<<foo "a⏎>><<set $y to 1>>">>` finds no `<<set>>`. They use an unknown macro because `<<set>>`'s TwineScript parse recovers from the unterminated string and reports `set` and `$y` from the rest of the arguments. Our argument parsers still report a quoted string with a newline in it as unterminated, as SugarCube's would.
+- **Self-close row.** The self-close group only keeps the `/` out of the arguments, so the row is `<<set $x to 1/>>` with no syntax error, rather than `<<foo/>>`, which parses the same either way.
+- **Classifier.** `lexicalSpotAtEnd` treated an unclosed `"` or `'` string followed by a newline as closed, to match the old pieces. It now holds the rest of the text like the other pieces, so `<<= "a⏎Sa|` is in a string (row changed in the classifier table). The function also classifies TwineScript in HTML attributes, whose values can span lines, so `<a data-setter="$x to 'a⏎b|">` is now in a string too. No row covers it; a raw newline in a quoted JS string is a syntax error in SugarCube either way.
+
+## T3LT changes
+
+- `shared/src/macros.ts`: the `doubleQuotedString` and `singleQuotedString` pieces of `sc2MacroBodyPieces` (and so `sc2MacroBody`) no longer exclude `\n`, so a quoted string in a macro tag can span lines, as SugarCube 2.37.3's `"(?:\\.|[^"\\])*"` and `'(?:\\.|[^'\\])*'` do. Example: `<<set $x to "a⏎>>b">>` (⏎ a newline) is one macro tag; before, the tag ended at the first `>>`.
