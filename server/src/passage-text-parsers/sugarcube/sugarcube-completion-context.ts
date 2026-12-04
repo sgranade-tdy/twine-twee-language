@@ -143,6 +143,11 @@ export type CompletionSite =
           path: Path;
           macro: MacroRef;
           /**
+           * Document offset of the end of the macro's head: after its `<<`
+           * and name, where its arguments' text starts.
+           */
+          argumentsStart: number;
+          /**
            * Index of the argument the position is in.
            */
           argumentIndex: number;
@@ -473,6 +478,7 @@ function classifyInMacro(
         in: lexicalSpotAtEnd(text.slice(passageOffset + head.headEnd, offset)),
         path: pathEndingAt(text, offset, passageOffset + head.headEnd),
         macro: head.ref,
+        argumentsStart: passageOffset + head.headEnd,
         argumentIndex,
         earlierArguments: tokens.slice(0, argumentIndex),
         currentArgument: tokens.at(argumentIndex),
