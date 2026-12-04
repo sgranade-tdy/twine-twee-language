@@ -53,6 +53,8 @@ Lanes B and C both edit `sugarcube-completions.ts`, but in different functions. 
 
 - In a worktree, `@tt3/shared` resolves to the main checkout's `shared/` unless `client/` and `server/` get local `node_modules/@tt3/shared` symlinks. No ticket here should touch `shared/` as written. If one does (22 or 23 adding diagnostic codes), set up the links before trusting its tests.
 
+**SugarCube source:** a clone of `tmedwards/sugarcube-2` is at `../research-src/sugarcube-2`, relative to the main checkout (`/home/sgranade/repos/research-src/sugarcube-2`). Use it instead of downloading SugarCube's source. It's checked out on `develop`, so read release code at its tag, such as `git -C ../research-src/sugarcube-2 show v2.37.3:src/markup/parserlib.js`, and cite the tag.
+
 ## Comments
 
 - 2026-12-02: Notes for triage, written after `../sugarcube-api-catalog/` landed (branch `sugarcube-api-improvements`).
