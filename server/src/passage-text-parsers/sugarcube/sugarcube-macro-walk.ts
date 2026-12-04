@@ -25,13 +25,13 @@ const styleBlockRegex = /^<style/i;
 const claimedMarkupRegex = new RegExp(
     [
         "(?<link>\\[\\[[^[])",
-        SC2Patterns.url,
+        `(?<url>${SC2Patterns.url})`,
         "(?<image>\\[[<>]?[Ii][Mm][Gg]\\[)",
-        "//",
+        "(?<italics>//)",
         "(?<style>@@)",
-        SC2Patterns.nakedVariableWithAccessors,
+        `(?<variable>${SC2Patterns.nakedVariableWithAccessors})`,
         `(?<svg>${SC2Patterns.svgTag})`,
-        SC2Patterns.htmlTag,
+        `(?<html>${SC2Patterns.htmlTag})`,
     ].join("|"),
     "gm",
 );
@@ -66,6 +66,23 @@ export interface TextSpan {
 }
 
 /**
+ * The kinds of claimed markup: a link, an image, a URL, `//` italics, a `@@`
+ * style's CSS, a naked variable with its accessors, an `<svg>` tag or SVG
+ * block, or an HTML tag.
+ */
+const claimedMarkupKinds = [
+    "link",
+    "url",
+    "image",
+    "italics",
+    "style",
+    "variable",
+    "svg",
+    "html",
+] as const;
+export type ClaimedMarkupKind = (typeof claimedMarkupKinds)[number];
+
+/**
  * Claimed markup: markup SugarCube takes whole when it starts before a
  * macro tag or unparsed text, so the openers and macro tags that start
  * inside it are part of it: a link, an image, an HTML or `<svg>` tag, a
@@ -83,6 +100,10 @@ export interface ClaimedMarkup {
      * The claimed markup's length.
      */
     length: number;
+    /**
+     * What kind of markup it is.
+     */
+    kind: ClaimedMarkupKind;
     /**
      * Whether it's a link or image that SugarCube's square-bracket parser
      * rejects, such as one still being typed. It claims only the opener
@@ -105,20 +126,25 @@ export interface ClaimedMarkup {
  * @returns The claimed markup.
  */
 function toClaimedMarkup(raw: string, m: RegExpExecArray): ClaimedMarkup {
-    const { link, image, style, svg } = m.groups ?? {};
-    if (svg !== undefined) return toSvgBlock(raw, m);
-    if (link !== undefined || image !== undefined) {
+    const groups = m.groups ?? {};
+    // Each kind is the name of its group in `claimedMarkupRegex`
+    const kind = claimedMarkupKinds.find(
+        (k) => groups[k] !== undefined,
+    ) as ClaimedMarkupKind;
+    if (kind === "svg") return toSvgBlock(raw, m);
+    if (kind === "link" || kind === "image") {
         const markup = parseSquareBracketedMarkup(raw, m.index);
         return markup.error === undefined
             ? {
                   at: m.index,
                   length: markup.endPosition - m.index,
+                  kind,
                   failed: false,
               }
-            : { at: m.index, length: m[0].length, failed: true };
+            : { at: m.index, length: m[0].length, kind, failed: true };
     }
     let end = m.index + m[0].length;
-    if (style !== undefined) {
+    if (kind === "style") {
         // SugarCube reads the CSS right after the `@@`
         for (
             let css = execAt(inlineCssRegex, raw, end);
@@ -128,7 +154,7 @@ function toClaimedMarkup(raw: string, m: RegExpExecArray): ClaimedMarkup {
             end += css[0].length;
         }
     }
-    return { at: m.index, length: end - m.index, failed: false };
+    return { at: m.index, length: end - m.index, kind, failed: false };
 }
 
 /**
@@ -139,7 +165,7 @@ function toClaimedMarkup(raw: string, m: RegExpExecArray): ClaimedMarkup {
  * @returns The claimed markup.
  */
 function svgTagAlone(m: RegExpExecArray): ClaimedMarkup {
-    return { at: m.index, length: m[0].length, failed: false };
+    return { at: m.index, length: m[0].length, kind: "svg", failed: false };
 }
 
 /**
@@ -184,6 +210,7 @@ function toSvgBlock(raw: string, m: RegExpExecArray): ClaimedMarkup {
     return {
         at: m.index,
         length: close.index + close[0].length - m.index,
+        kind: "svg",
         failed: false,
         svgBlock: { visibleTags },
     };
@@ -337,6 +364,21 @@ export interface WalkedMacro extends ResolvedMacroName {
      * that ends a script body.
      */
     closesScript?: MacroLocationInfo;
+}
+
+/**
+ * A hidden macro: a complete tag for a known macro that starts inside
+ * claimed markup or an SVG block, so SugarCube outputs it as text.
+ */
+export interface HiddenMacro {
+    /**
+     * The tag's match against `SC2Patterns.fullMacro`.
+     */
+    match: RegExpExecArray;
+    /**
+     * The claimed markup or SVG block it's in.
+     */
+    markup: ClaimedMarkup;
 }
 
 /**
@@ -743,6 +785,7 @@ export class MacroWalk {
     private scanner: UnparsedTextScanner | undefined;
     private _unparsedSpans: UnparsedSpan[] = [];
     private _claimedMarkup: ClaimedMarkup[] = [];
+    private _walkedAt: number[] = []; // Indices of the walked macros that aren't inert
 
     /**
      * @param knownMacros Known macros. Only known macros open or close.
@@ -832,6 +875,50 @@ export class MacroWalk {
     }
 
     /**
+     * Find the hidden macros in the claimed markup the walk has skipped so
+     * far, in order. A known macro tag inside another hidden one doesn't
+     * count separately.
+     *
+     * A hidden tag only has to start inside its markup, but it can't run
+     * into a macro SugarCube runs or into unparsed text after it.
+     *
+     * @returns The hidden macros.
+     */
+    hiddenMacros(): HiddenMacro[] {
+        const taken = [
+            ...this._walkedAt,
+            ...this._unparsedSpans.map((span) => span.at),
+        ];
+        const hidden: HiddenMacro[] = [];
+        let hiddenEnd = 0; // End of the last hidden tag
+        for (const markup of this.claimedMarkup) {
+            const end = markup.at + markup.length;
+            const limit = Math.min(
+                ...taken.filter((at) => at > markup.at),
+                this.text.length,
+            );
+            let m = execAt(macroRegex, this.text, markup.at);
+            while (m !== null && m.index < end) {
+                const known =
+                    m.index >= hiddenEnd &&
+                    m.index + m[0].length <= limit &&
+                    resolveMatch(m, this.knownMacros).info !== undefined;
+                if (known) {
+                    hidden.push({ match: m, markup });
+                    hiddenEnd = m.index + m[0].length;
+                }
+                // Skip any tags inside a hidden one
+                m = execAt(
+                    macroRegex,
+                    this.text,
+                    known ? m.index + m[0].length : m.index + 2,
+                );
+            }
+        }
+        return hidden;
+    }
+
+    /**
      * Get a new macro ID, unique among the IDs of the open macros' entries.
      *
      * @returns The ID.
@@ -852,6 +939,7 @@ export class MacroWalk {
         this.text = text;
         this._unparsedSpans = [];
         this._claimedMarkup = [];
+        this._walkedAt = [];
         const scanner = new UnparsedTextScanner(
             text,
             this.knownMacros,
@@ -886,9 +974,11 @@ export class MacroWalk {
                 yield* this.inertTags(at, end, whole);
             }
             if (match === null) return;
-            yield inScriptBody
+            const walked = inScriptBody
                 ? this.walkInScriptBody(match)
                 : this.toWalkedMacro(match);
+            if (!walked.inert) this._walkedAt.push(match.index);
+            yield walked;
         }
     }
 

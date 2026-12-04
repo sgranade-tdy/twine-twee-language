@@ -24,7 +24,7 @@ Found during ticket 35's triage.
 
 **Category:** enhancement
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Comments
 
@@ -73,21 +73,21 @@ After 35 and 37, the macro walk hides macro tags inside claimed markup (links, i
 
 **Acceptance criteria** (rows in the existing tables):
 
-- [ ] `<a title="<<print $x>>">y</a>`: one `hidden-macro` warning on `<<print $x>>`, with the HTML tag message.
-- [ ] `[[<<print $x>>|P]]`: one warning, with the link message.
-- [ ] `[img[<<print $x>>]]`: one warning, with the link message.
-- [ ] `[[<<print $x>>` (no closing `]]`): one warning, with the link message.
-- [ ] `http://site/<<print $x>>`: one warning, with the URL message.
-- [ ] `$x["<<print 1>>"]`: one warning, with the naked variable message.
-- [ ] `<svg><text><<print $x>></text></svg>`: one warning, with the SVG message.
-- [ ] `<a title="<<print $x>> <<print $y>>">y</a>`: two warnings.
-- [ ] `[[a|P][$x to <<print 1>>]]`: the setter warning only, no `hidden-macro` warning.
-- [ ] `<a title="<<notamacro>>">y</a>` (with no such macro defined): no warning.
-- [ ] `<a title="<<print $x">y</a>`: no warning.
-- [ ] `/* <<print $x>> */` and `<html><<print $x>></html>`: no warning.
-- [ ] `<<print $x>>` on its own: no warning.
-- [ ] Setting `hidden-macro` as suppressed in the project config silences the warning.
-- [ ] `npm test` passes.
+- [x] `<a title="<<print $x>>">y</a>`: one `hidden-macro` warning on `<<print $x>>`, with the HTML tag message.
+- [x] `[[<<print $x>>|P]]`: one warning, with the link message.
+- [x] `[img[<<print $x>>]]`: one warning, with the link message.
+- [x] `[[<<print $x>>` (no closing `]]`): one warning, with the link message.
+- [x] `http://site/<<print $x>>`: one warning, with the URL message.
+- [x] `$x["<<print 1>>"]`: one warning, with the naked variable message.
+- [x] `<svg><text><<print $x>></text></svg>`: one warning, with the SVG message.
+- [x] `<a title="<<print $x>> <<print $y>>">y</a>`: two warnings.
+- [x] `[[a|P][$x to <<print 1>>]]`: the setter warning only, no `hidden-macro` warning.
+- [x] `<a title="<<notamacro>>">y</a>` (with no such macro defined): no warning.
+- [x] `<a title="<<print $x">y</a>`: no warning.
+- [x] `/* <<print $x>> */` and `<html><<print $x>></html>`: no warning.
+- [x] `<<print $x>>` on its own: no warning.
+- [x] Setting `hidden-macro` as suppressed in the project config silences the warning.
+- [x] `npm test` passes.
 
 **Out of scope:**
 - Macro tags swallowed by a regex literal (2.38 alpha only; see `.out-of-scope/sugarcube-2.38-alpha-behavior.md`).

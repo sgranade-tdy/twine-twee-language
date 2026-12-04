@@ -5262,6 +5262,12 @@ describe("SugarCube Parser", () => {
         // [passage, diagnostics as "message@char", references as
         // "name@char", macro and comment tokens as "kind@char+length",
         // optional CSS documents as "text@char"].
+        const hiddenInHtml =
+            'SugarCube won\'t run a macro inside an HTML tag. To set an attribute from TwineScript, use an attribute directive, like `@title="$x"`.';
+        const hiddenInLink =
+            "SugarCube won't run a macro inside link markup. Link text is evaluated as TwineScript, not markup. To build a link with macros, use `<<link>>`.";
+        const hiddenInSvg =
+            "SugarCube won't run a macro inside an `<svg>` element.";
         for (const [passage, diagnostics, references, tokens, css = []] of [
             [
                 "<<script>>/* <</script>> */<<set $x to 1>>",
@@ -5472,8 +5478,15 @@ describe("SugarCube Parser", () => {
                 ["comment@3+21"],
             ],
             // Markup that starts before a macro tag takes it
-            ['<a title="<<print $x>>">y</a>', [], [], []],
-            ["http://site/<<print $x>>", [], [], []],
+            ['<a title="<<print $x>>">y</a>', [`${hiddenInHtml}@10`], [], []],
+            [
+                "http://site/<<print $x>>",
+                [
+                    "SugarCube won't run a macro here: it's part of the URL before it.@12",
+                ],
+                [],
+                [],
+            ],
             // The setter has the macro, so it's a syntax error too
             [
                 "[[a|P][$x to <<a>>]]",
@@ -5500,7 +5513,7 @@ describe("SugarCube Parser", () => {
             // Unparsed text comes before an HTML tag at the same start
             ["<html><<set $v to 1>></html>", [], [], []],
             // An SVG block hides what's inside it, as in SugarCube 2.37.3
-            ["<svg><<set $w to 1>></svg>", [], [], []],
+            ["<svg><<set $w to 1>></svg>", [`${hiddenInSvg}@5`], [], []],
             ["<svg>[[P]] $v</svg>", [], [], []],
             ["<svg>/* x */</svg>", [], [], []],
             [
@@ -5509,8 +5522,13 @@ describe("SugarCube Parser", () => {
                 ["set@17", "$w@21"],
                 ["fn@17+3"],
             ],
-            ["<svg><svg></svg><<set $w to 1>></svg>", [], [], []],
-            ["<svg><<set $w to 1>></svg\n>", [], [], []],
+            [
+                "<svg><svg></svg><<set $w to 1>></svg>",
+                [`${hiddenInSvg}@16`],
+                [],
+                [],
+            ],
+            ["<svg><<set $w to 1>></svg\n>", [`${hiddenInSvg}@5`], [], []],
             // Only an <a> or <image> with a data-passage attribute keeps
             // its special attributes and attribute directives
             [
@@ -5540,19 +5558,19 @@ describe("SugarCube Parser", () => {
             // Same-name tags in claimed markup or an SVG block nest
             [
                 "<<if true>>[[<<if x>>]] A <</if>> B <</if>>",
-                [],
+                [`${hiddenInLink}@13`],
                 ["if@2", "<      >@13"],
                 ["fn@2+2", "fn@38+3"],
             ],
             [
                 "<<if true>><svg><<if x>></svg> A <</if>> B <</if>>",
-                [],
+                [`${hiddenInSvg}@16`],
                 ["if@2"],
                 ["fn@2+2", "fn@45+3"],
             ],
             [
                 "<<if true>>[[<<if x>> A <</if>> B <</if>>",
-                ["unterminated link markup@13"],
+                [`${hiddenInLink}@13`, "unterminated link markup@13"],
                 ["if@2"],
                 ["fn@2+2", "fn@36+3"],
             ],
@@ -7209,6 +7227,95 @@ describe("SugarCube Parser", () => {
                 expect(result.range).to.eql(Range.create(1, 21, 1, 30));
                 expect(syntaxError.message).to.equal("Unexpected token '<'");
             });
+
+            // Markup SugarCube matches before a macro tag, or an SVG block,
+            // hides it. Each row is [passage, hidden tags, message kind].
+            const hiddenMacroMessages = {
+                html: 'SugarCube won\'t run a macro inside an HTML tag. To set an attribute from TwineScript, use an attribute directive, like `@title="$x"`.',
+                link: "SugarCube won't run a macro inside link markup. Link text is evaluated as TwineScript, not markup. To build a link with macros, use `<<link>>`.",
+                svg: "SugarCube won't run a macro inside an `<svg>` element.",
+                url: "SugarCube won't run a macro here: it's part of the URL before it.",
+                variable:
+                    "SugarCube won't run a macro here: it's part of the naked variable before it.",
+                style: "SugarCube won't run a macro here: it's part of the `@@` style before it.",
+            };
+            for (const [passage, flagged, kind] of [
+                ['<a title="<<print $x>>">y</a>', ["<<print $x>>"], "html"],
+                [
+                    '<a title="<<print $x>> <<print $y>>">y</a>',
+                    ["<<print $x>>", "<<print $y>>"],
+                    "html",
+                ],
+                ['<svg title="<<print $x>>">', ["<<print $x>>"], "html"],
+                ["[[<<print $x>>|P]]", ["<<print $x>>"], "link"],
+                ["[img[<<print $x>>]]", ["<<print $x>>"], "link"],
+                ["[[<<print $x>>", ["<<print $x>>"], "link"],
+                ["http://site/<<print $x>>", ["<<print $x>>"], "url"],
+                ['$x["<<print 1>>"]', ["<<print 1>>"], "variable"],
+                ["@@color(<<print 1>>):x@@", ["<<print 1>>"], "style"],
+                [
+                    "<svg><text><<print $x>></text></svg>",
+                    ["<<print $x>>"],
+                    "svg",
+                ],
+                // A tag inside a hidden one doesn't count separately
+                [
+                    "<a title=\"<<print '<<print 1>>'>>\">y</a>",
+                    ["<<print '<<print 1>>'>>"],
+                    "html",
+                ],
+                // The setter warning covers it
+                ["[[a|P][$x to <<print 1>>]]", [], "link"],
+                ['<a title="<<notamacro>>">y</a>', [], "html"],
+                ['<a title="<<print $x">y</a>', [], "html"],
+                ['<a title="<<print $x">y</a> <<print $y>>', [], "html"],
+                ["[[<<print $x|P]] <<print $y>>", [], "link"],
+                ["[[<<print $x> <<print $y>>", [], "link"],
+                // The tag after the opener is in an HTML tag inside the
+                // hidden tag, so it doesn't count separately
+                [
+                    "[[<<print $x <<print $y>>",
+                    ["<<print $x <<print $y>>"],
+                    "link",
+                ],
+                ["/* <<print $x>> */", [], "html"],
+                ["<html><<print $x>></html>", [], "html"],
+                ["<<print $x>>", [], "html"],
+            ] as [string, string[], keyof typeof hiddenMacroMessages][]) {
+                it(`should warn on the hidden macros in ${JSON.stringify(passage)}`, () => {
+                    const header = ":: Passage\n";
+                    const callbacks = new MockCallbacks();
+                    const state = buildParsingState({
+                        content: header + passage,
+                        callbacks: callbacks,
+                    });
+                    const parser = uut.getSugarCubeParser("2.37.3");
+
+                    parser?.parsePassageText(passage, header.length, state);
+                    const result = callbacks.errors
+                        .filter((e) => e.code === "hidden-macro")
+                        .map(({ severity, message, code, range }) => ({
+                            severity,
+                            message,
+                            code,
+                            range,
+                        }));
+
+                    let from = 0;
+                    expect(result).to.eql(
+                        flagged.map((tag) => {
+                            const at = passage.indexOf(tag, from);
+                            from = at + tag.length;
+                            return {
+                                severity: DiagnosticSeverity.Warning,
+                                message: hiddenMacroMessages[kind],
+                                code: "hidden-macro",
+                                range: Range.create(1, at, 1, at + tag.length),
+                            };
+                        }),
+                    );
+                });
+            }
 
             it("should error on a closing macro that isn't a container", () => {
                 const header = ":: Passage\n";

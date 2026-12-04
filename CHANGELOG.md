@@ -36,6 +36,7 @@ Four big changes:
 - SugarCube: Reports if you use API functions or object methods that don't yet exist in your version of SugarCube.
 - SugarCube: Completions now include API methods and objects as well as the `setup` and `settings` objects.
 - SugarCube: Macros inside link setters (such as `[[passage][<<set $var to 1>>]]`) now generate a warning about them not being evaluated.
+- SugarCube: Warns on a macro that SugarCube outputs as text because markup it reads first contains it, such as `<a title="<<print $x>>">`, `[[<<print $x>>|P]]` or a macro inside an `<svg>` element.
 - Chapbook: Story variables and properties in script passages and `[JavaScript]` modifier blocks are now properly indexed, including those set in calls to `engine.state.set()`.
 - Chapbook: Warns if an insert, var section, or `[Javascript]` block uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since Chapbook doesn't expose those variables.
 
