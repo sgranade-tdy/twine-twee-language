@@ -6,9 +6,15 @@ Ticket 25's phase 6 merges `argumentOperatorsAt` with `markupOperatorsAt` and gi
 
 **Blocked by:** none
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] A reproducing row in the keyword table in `completions.test.ts`, or a note that no completion differs
+- [x] A reproducing row in the keyword table in `completions.test.ts`, or a note that no completion differs
+
+## Outcome
+
+Reproduced: `<<endif n|` and `<</if n|` offered `neq`, where `<<if n|` offers `ndef` and `not`. The slice started inside the typed name (`dif n`, `f n`), so the leftover letters read as an operand. The classifier's argument site now has `argumentsStart`, the document offset after the macro's head, and `argumentOperatorsAt` slices from there. Ticket 25's phase 6 can use the same field when it merges `argumentOperatorsAt` with `markupOperatorsAt`. Rows for both in the keyword table in `completions.test.ts`.
+
+Not changed: a closing macro's arguments get the same completions as the macro it closes. SugarCube 2.37.3 ignores what follows a closing tag's name, so offering anything there is arguably wrong, but that's a separate question.
 
 ## Comments
 
