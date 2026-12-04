@@ -24,7 +24,7 @@ Look at:
 Settled 2026-12-04, while planning:
 
 - **Chapbook's scans are out.** Chapbook has no classifier, so every Chapbook completion finds its context by hand. Building one is ticket 43. Chapbook still gets the shared list builder, the shared path completions and the test helpers here.
-- **Bugs found while planning get their own tickets**, so this one stays a refactor: 44 (item defaults drop SugarCube's edit range), 45 (passage names in a `<-` link's display text), 46 (expression start for `<<endname` and `<</name`), 47 (bareword audio vs passage arguments). A phase here may fix one in passing only if the refactor forces it: add the test, note it under Outcome, and close that ticket.
+- **Bugs found while planning got their own tickets**, so this one stays a refactor: 44 (item defaults drop SugarCube's edit range), 45 (passage names in a `<-` link's display text), 46 (expression start for `<<endname` and `<</name`), 47 (bareword audio vs passage arguments). All four were done on 2026-12-04, before phase 1, so their tests guard the phases below. Any bug found later follows the same rule: its own ticket, unless the refactor forces the fix, in which case add the test and note it under Outcome.
 - **Chapbook's variable completions take SugarCube's behavior** (phase 7), and each change gets a test: properties filtered by segment count (today `a.` offers `c` from `a.b.c`), the edit range running to the end of the identifier, unset references offered too, and possibly no offer of the identifier being typed (check whether Chapbook's index records a half-typed one).
 
 ## Plan
@@ -90,7 +90,7 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 - [ ] Replace `generateTwineLinkCompletions`'s character scan with a `twineLinkSiteAt(text, offset)` next to `parseLink` in `parser.ts`. It parses the `[[` prefix as if the link closed at the cursor, reuses `parseLink`'s divider rules, and returns the passage part's range or nothing.
 - [ ] Move the SugarCube-only `][` setter rule out of shared code. One way is an optional story-format hook beside `linkTargetIsCode` that SugarCube answers from `parseSquareBracketedMarkup`.
-- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass. Where they disagree, stop and record it here before changing behavior. Ticket 45's `<-` case may fall out of this.
+- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass, including ticket 45's `<-` table. Where they disagree, stop and record it here before changing behavior.
 - [ ] Tag completions' `lastIndexOf(",")` and whitespace searches stay, since they split tokens inside the header helper's tag range.
 
 ### Phase 6: Make SugarCube's generators alike
@@ -101,8 +101,8 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
   - the definitions block in macro names
   - the 11 `Range.create(positionAt, positionAt)` sites
 - [ ] One `macroCandidate(name, isContainer, hasArguments, range)` for the two macro-name snippet blocks. Widget definitions pass `hasArguments=false`, as today.
-- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`.
-- [ ] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. Give the argument site an `expressionStart` (the classifier's `headEnd`) and its TwineScript kind. Ticket 46 says the old start is wrong for `<<endname` and `<</name`; if a row changes, follow the scope decision above.
+- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`. Since ticket 47 both return only their names or IDs for a bareword, so they can share more than the span.
+- [ ] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. The argument site already has `argumentsStart` (ticket 46); give it its TwineScript kind too.
 - [ ] One `generatePathCompletions(document, path, widget, index, apis: "none" | "macro" | "script")` replacing `generatePathCompletions`, `generateSigilPathCompletions`, `generateTwineScriptPathCompletions` and `generateScriptCompletions`.
 - [ ] Tidy the dispatch:
   - pass every generator its site the same way, and drop `PathSite`
@@ -118,7 +118,7 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
   - Chapbook: :201, :230, :351, :481, :524
   - `completions.ts`: about :349, :408, :522
 
-  Chapbook's insert merge then joins candidates instead of splicing `.items`. Ticket 44 fixes `removeCompletionListItemDefaults`; if it hasn't landed, don't change that function here.
+  Chapbook's insert merge then joins candidates instead of splicing `.items`. Ticket 44's tests in `completions.test.ts` pin `removeCompletionListItemDefaults`: item values win over defaults, and the edit inserts `textEditText`.
 - [ ] Add a shared `generateIndexedPathCompletions` with SugarCube's rules:
   - index path → variable or property kinds by segment count
   - prefix and segment-count filtering
@@ -133,9 +133,9 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 8: Sort order
 
-- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then the context's own values such as audio IDs or passage names, then everything else) instead of the `"0"`/`"1"` prefixes in `withCandidatesFirst` that nest into `10x` and `11x`. Close names (innermost first) keep their order inside a tier.
+- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then everything else) instead of the `"0"`/`"1"` prefixes in `withCandidatesFirst`. Since ticket 47, audio IDs no longer share a list with variables, so the nested `10x`/`11x` prefixes are gone and `withKeywordsFirst` is `withCandidatesFirst`'s only caller. Close names (innermost first) keep their order inside a tier.
 - [ ] Decide the order inside the API list, which mixes five kinds sorted by label, and across the generators that never set sortText (Chapbook, links, tags, headers). Keywords are the only group that shares a list with the others today: variables and APIs never do, and passage names never meet either.
-- [ ] Tests assert order, not literal sortText, so the existing order tests (`sugarcube-completions.test.ts` :1124 and :1140, the keyword table in `completions.test.ts` :1507) should pass unchanged. Add an order row for any list whose order the decision changes.
+- [ ] Tests assert order, not literal sortText, so the existing order tests (the close-name order test in `sugarcube-completions.test.ts`, the keyword table in `completions.test.ts`) should pass unchanged. Add an order row for any list whose order the decision changes.
 
 ### Phase 9: Final sweep
 
