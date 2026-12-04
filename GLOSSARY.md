@@ -258,6 +258,23 @@ body boundary. An opener inside such markup is part of the markup, and one
 cut off by a boundary is plain text.
 _Avoid_: "erased text", which names our implementation.
 
+**SVG block**: an `<svg>` element through its matching `</svg>`, counting
+nested `<svg>` tags. SugarCube inserts it as raw HTML: macros and markup
+inside don't run, and only `<a>` and `<image>` elements with a
+`data-passage` attribute get SugarCube's special attributes and attribute
+directives. That exception is why it isn't unparsed text, unlike an
+`<html>` block. An `<svg>` with no matching close is dropped, and what
+follows it is parsed. _Avoid_: "SVG tag", which is only the opening tag.
+
+**Special attribute**: an HTML attribute SugarCube acts on: `data-passage`
+(a link or media passage) and `data-setter` (TwineScript run when the link
+is used). Names match in any case.
+
+**Attribute directive**: an `@` or `sc-eval:` prefix on an HTML attribute
+name, which makes SugarCube evaluate the value as TwineScript and set the
+attribute without the prefix (`@title="$name"`). Not allowed on
+`data-setter`.
+
 **Template**: a named piece of markup or a function a SugarCube project adds
 with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown
 `?name` is plain text, not an error. _Avoid_: "template literal", which is the
