@@ -16,8 +16,22 @@ Check SugarCube's docs for the version each variable arrived in, and for when `$
 
 **Blocked by:** 24 (Build a completion context classifier), done. Its `widget` field says whether the position is in a widget and which kind. Ticket 19 removes the half-typed `_ar` from these lists, so land it first.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] The versions are recorded here, with their source
-- [ ] A widget opened on an earlier line counts
+- [x] Each row of the table above has a test
+- [x] The versions are recorded here, with their source
+- [x] A widget opened on an earlier line counts
+
+## Versions
+
+From SugarCube's `docs/core/special-names.md` (`develop` branch) and the `<<widget>>` history in the 2.37.3 docs (motoslave.net, "v2.36.0: Added the container keyword, `_args` variable, and `_contents` variable. Deprecated the `$args` variable in favor of `_args`."):
+
+| Variable | Introduced | Deprecated | Only in |
+| --- | --- | --- | --- |
+| `_args` | 2.36.0 | | any widget |
+| `_contents` | 2.36.0 | | container widgets |
+| `$args` | 2.0.0 | 2.36.0 (no removal documented) | any widget |
+
+## Comments
+
+- 2026-12-04 (implementation): the variable generator takes the classifier's `widget` and adds the special variables the version offers. A missing or unparseable version offers all three, as macro completions treat versions. The special variables also complete through state roots (`State.temporary.ar|` offers `args`). A bare sigil (`<<= _|`) still offers nothing, in a widget or out, because the generator needs a letter after the sigil.
