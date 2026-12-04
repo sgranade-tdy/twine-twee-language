@@ -136,6 +136,20 @@ function buildCompletionList(generated: GeneratedCompletions): CompletionList {
 }
 
 /**
+ * What path completions read from a position's completion context.
+ */
+interface PathSite {
+    /**
+     * Path that ends at the completion position.
+     */
+    path: Path;
+    /**
+     * Kind of the innermost widget around the position, if any.
+     */
+    widget: CompletionContext["widget"];
+}
+
+/**
  * Generate completions for variables and properties: a variable for a path's
  * first segment, and a property for each segment after that.
  *
@@ -148,16 +162,17 @@ function buildCompletionList(generated: GeneratedCompletions): CompletionList {
  * Inside a widget, the widget's special variables (`_args`, and `_contents`
  * in a container widget) are offered too.
  *
+ * A completion replaces the path's last segment through the end of the
+ * identifier the position is in.
+ *
  * @param document Document in which to generate the completions.
- * @param path Path that ends at the completion position.
- * @param widget Kind of the innermost widget around the position, if any.
+ * @param site The path and widget at the completion position.
  * @param index Project index.
  * @returns Completions, or null if the path isn't a variable or property.
  */
 function generateVariableAndPropertyCompletions(
     document: TextDocument,
-    path: Path,
-    widget: CompletionContext["widget"],
+    { path, widget }: PathSite,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
     const { text, start: textOffset } = path;
@@ -246,7 +261,7 @@ function generateVariableAndPropertyCompletions(
         candidates,
         editRange: Range.create(
             document.positionAt(cursor - labelOf(indexedPath).length),
-            document.positionAt(cursor),
+            document.positionAt(path.identifierEnd),
         ),
     };
 }
@@ -515,6 +530,10 @@ const apiCompletionKinds: Record<
 
 /**
  * Generate completions for SugarCube APIs, functions, and built-in objects.
+ *
+ * A completion replaces the path through the end of the identifier the
+ * position is in, so the rest of the path after that stays.
+ *
  * @param document Document in which to generate the completions.
  * @param path Path from the start of the possible API call/object to the
  * point where completions are to be generated.
@@ -590,7 +609,7 @@ function generateApiCompletions(
         }),
         editRange: Range.create(
             document.positionAt(textOffset),
-            document.positionAt(textOffset + text.length),
+            document.positionAt(path.identifierEnd),
         ),
     };
 }
@@ -600,21 +619,19 @@ function generateApiCompletions(
  * if it starts with a sigil, and otherwise those or else APIs.
  *
  * @param document Document in which to generate the completions.
- * @param path Path that ends at the completion position.
- * @param widget Kind of the innermost widget around the position, if any.
+ * @param site The path and widget at the completion position.
  * @param index Project index.
  * @returns Completions, or null if there are none.
  */
 function generatePathCompletions(
     document: TextDocument,
-    path: Path,
-    widget: CompletionContext["widget"],
+    site: PathSite,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
+    const { path } = site;
     const variables = generateVariableAndPropertyCompletions(
         document,
-        path,
-        widget,
+        site,
         index,
     );
     // An empty variable list still blocks APIs
@@ -644,6 +661,8 @@ export function generateCompletions(
         position,
         api.allMacros(),
     );
+    // What path completions read from the context, for a path
+    const pathSite = (path: Path): PathSite => ({ path, widget });
 
     let generated: GeneratedCompletions | null = null;
     switch (site.kind) {
@@ -651,8 +670,7 @@ export function generateCompletions(
             if (isSigil(site.path.text[0]))
                 generated = generateVariableAndPropertyCompletions(
                     document,
-                    site.path,
-                    widget,
+                    pathSite(site.path),
                     index,
                 );
             break;
@@ -681,8 +699,7 @@ export function generateCompletions(
         case "argument":
             generated = generatePathCompletions(
                 document,
-                site.path,
-                widget,
+                pathSite(site.path),
                 index,
             );
             break;

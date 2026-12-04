@@ -43,6 +43,12 @@ export interface Path {
      * Document offset of the path's start.
      */
     start: number;
+    /**
+     * Document offset of the end of the identifier the position is in. The
+     * path's text ends at the position, but identifier characters (`[\w$]`)
+     * after it run to here. It's the position if none follow.
+     */
+    identifierEnd: number;
 }
 
 /**
@@ -144,7 +150,8 @@ export interface CompletionContext {
 }
 
 /**
- * Get the path that ends at an offset.
+ * Get the path that ends at an offset, and where the identifier the offset
+ * is in ends.
  *
  * The path includes a call without arguments that a member follows, as in
  * `variables().x`.
@@ -152,7 +159,7 @@ export interface CompletionContext {
  * @param text Text containing the path.
  * @param offset Offset where the path ends.
  * @param floor Offset before which the path can't start.
- * @returns The path.
+ * @returns The path, with the end of the identifier the offset is in.
  */
 export function pathEndingAt(text: string, offset: number, floor = 0): Path {
     let start = offset;
@@ -168,7 +175,10 @@ export function pathEndingAt(text: string, offset: number, floor = 0): Path {
             start -= 2;
         else break;
     }
-    return { text: text.slice(start, offset), start };
+    let identifierEnd = offset;
+    while (identifierEnd < text.length && /[\w$]/.test(text[identifierEnd]))
+        ++identifierEnd;
+    return { text: text.slice(start, offset), start, identifierEnd };
 }
 
 const macroBodyPieceRegexes = Object.values(sc2MacroBodyPieces).map(

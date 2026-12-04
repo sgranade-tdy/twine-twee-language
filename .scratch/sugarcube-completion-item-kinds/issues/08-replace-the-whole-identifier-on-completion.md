@@ -16,12 +16,13 @@ Story variable and property completions (`generateVariableAndPropertyCompletions
 
 **Blocked by:** None as a hard block. Run it last in lane F, after 19, 18 and 20, which edit the same generator (see `../spec.md`).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Completing at `Sa|ve.browser` leaves `Save.browser`
-- [ ] Completing at the end of a word (`Sa|`) behaves as today
-- [ ] Completing at `Save.b|rowser` leaves `Save.browser`, not `Save.browserrowser`
+- [x] Completing at `Sa|ve.browser` leaves `Save.browser`
+- [x] Completing at the end of a word (`Sa|`) behaves as today
+- [x] Completing at `Save.b|rowser` leaves `Save.browser`, not `Save.browserrowser`
 
 ## Comments
 
 - 2026-12-04: Ticket 20's review suggested passing the classified context to the variable generator rather than one field at a time. 20 added a `widget: CompletionContext["widget"]` parameter to `generateVariableAndPropertyCompletions` and `generatePathCompletions`, next to `document`, `path` and `index`, and threads it through the `markup`, `macro-close-name` and `argument` calls in `generateCompletions`. This ticket changes those same signatures to carry the path's end, so do both at once: have the generators take what they read from the context (the site's `Path` with its new end, and `widget`) as one argument, so the next context field doesn't need the same edits at each call site.
+- 2026-12-04 (implementation): `Path` has an `identifierEnd`: `pathEndingAt` runs it forward from the position over `[\w$]`, so it stops at the next `.`, and it equals the position when nothing follows. API and variable completions end their edit range there, so `Sa|ve.browser` and `Save.b|rowser` both complete to `Save.browser`, and `$go|ld` to `$gold`. The edit range is a plain `Range`, not `{ insert, replace }`: VS Code's `editor.suggest.insertMode` defaults to `insert`, so an insert/replace range would leave `Saveve.browser` for most users. Variable completions take the same fix here, with no separate ticket. As the comment above asks, the two variable generators take a `PathSite` (`{ path, widget }`) in place of separate `path` and `widget` parameters, and `generateCompletions` builds it in one place. `generateApiCompletions` still takes a `Path`, since it doesn't read the widget.
