@@ -896,9 +896,10 @@ function delimitedTextEnd(
     return cursor;
 }
 
-// An HTML tag up to the position in its `data-passage` attribute's value
+// An HTML tag up to the position in its `data-passage` attribute's value.
+// The browser lowercases attribute names, so SugarCube honors any case.
 const dataPassageValueRegex =
-    /^<[A-Za-z][^>]*?\sdata-passage\s*=\s*(?:"([^"]*)|'([^']*))$/;
+    /^<[a-z][^>]*?\sdata-passage\s*=\s*(?:"([^"]*)|'([^']*))$/i;
 
 /**
  * Generate passage name completions in a `data-passage` attribute's value.

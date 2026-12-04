@@ -25,7 +25,7 @@ Decided in ticket 10's follow-up grilling (2026-12-04).
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each row of the table above has a test
-- [ ] All four places match attribute names in any case
+- [x] Each row of the table above has a test
+- [x] All four places match attribute names in any case
