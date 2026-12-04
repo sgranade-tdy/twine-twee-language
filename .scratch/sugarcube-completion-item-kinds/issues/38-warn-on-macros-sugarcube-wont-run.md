@@ -15,7 +15,7 @@ Found during ticket 35's triage.
 
 **Open questions for triage** (answered in the triage notes below):
 
-- Which shields get the warning: all of them, or only link text and HTML attribute values, where authors likely expect the macro to run?
+- Which claimed markup gets the warning: all of them, or only link text and HTML attribute values, where authors likely expect the macro to run?
 - One diagnostic code that widens `SugarCubeLinkSetterIgnoresMacros`, or a new one? Its severity and wording, including a hint toward attribute directives (`@title`) for HTML attributes.
 - Whether it covers a `<<` that doesn't form a complete tag.
 - Whether it also covers a macro tag that a regex literal in an earlier tag swallows, as in `<<set $x to 4/2>> a <<set $y to 6/3>>`, where SugarCube sees one tag (ticket 36). Moved to ticket 39, which closed: the regex literal piece is only in the 2.38 alpha (`.out-of-scope/sugarcube-2.38-alpha-behavior.md`).
@@ -36,12 +36,13 @@ Found during ticket 35's triage.
 
 **Decided in grilling:**
 
-1. The warning goes on every hidden macro (new glossary term): a complete tag for a known macro inside any of 35's eight shields, or inside an SVG block (37).
+1. The warning goes on every hidden macro (new glossary term): a complete tag for a known macro that starts inside any of 35's eight kinds of claimed markup, or inside an SVG block (37).
 2. No warning for a `<<` that doesn't form a complete tag, for an unknown macro name, or for a macro inside unparsed text.
 3. A new code, `hidden-macro` (`SugarCubeHiddenMacro`), at Warning severity. `link-setter-ignores-macros` stays as it is, since users may suppress it by name, and a macro it already warns on doesn't also get the new warning.
 4. The warning covers the whole tag, `<<` through `>>`.
 5. The messages are in the brief below. Minor rewording is fine.
 6. A macro tag swallowed by a regex literal in an earlier tag is a different cause with a different fix: ticketed as 39, later closed because only the 2.38 alpha has regex literals in tags.
+7. (2026-12-04, domain-modeling after 35) The glossary names 35's shields **Claimed markup**, and a rejected link or image's opener is claimed markup too. A hidden macro is a tag that *starts* inside claimed markup, so `[[<<print 1>>` with no `]]` is hidden: the opener `[[<` takes the tag's first `<`. Completions still offer macro names at `[[<<pr|`.
 
 ### Agent brief
 
@@ -49,11 +50,11 @@ Found during ticket 35's triage.
 **Summary:** Warn on each hidden macro: a complete tag for a known macro that SugarCube outputs as text because markup it matches first, or an SVG block, contains it.
 
 **Current behavior:**
-After 35 and 37, the macro walk hides macro tags inside shields (links, images, HTML tags, `<svg>` tags, `@@` style CSS, naked variables with accessors, URLs, `//` italics) and inside SVG blocks, as SugarCube does. Nothing tells the author: the macro and its references disappear. The only warning of this kind is `SugarCubeLinkSetterIgnoresMacros`, for macros in a link setter.
+After 35 and 37, the macro walk hides macro tags inside claimed markup (links, images, HTML tags, `<svg>` tags, `@@` style CSS, naked variables with accessors, URLs, `//` italics) and inside SVG blocks, as SugarCube does. Nothing tells the author: the macro and its references disappear. The only warning of this kind is `SugarCubeLinkSetterIgnoresMacros`, for macros in a link setter.
 
 **Desired behavior:**
-- Each hidden macro gets a `SugarCubeHiddenMacro` warning (code string `hidden-macro`) covering the whole tag, from `<<` through `>>`. A tag is a hidden macro when it matches `SC2Patterns.fullMacro`, its name is a known macro (the same set the walk uses), and it sits inside a complete shield or an SVG block that the walk took.
-- Two hidden macros in one shield get one warning each.
+- Each hidden macro gets a `SugarCubeHiddenMacro` warning (code string `hidden-macro`) covering the whole tag, from `<<` through `>>`. A tag is a hidden macro when it matches `SC2Patterns.fullMacro`, its name is a known macro (the same set the walk uses), and it starts inside claimed markup or sits inside an SVG block that the walk took. Claimed markup includes a rejected link or image's opener: in `[[<<print 1>>` the opener claims the tag's first `<`, so the tag is hidden.
+- Two hidden macros in one piece of claimed markup get one warning each.
 - No warning for a `<<` that doesn't form a complete tag, an unknown macro name, a macro inside unparsed text, or a macro that already gets `SugarCubeLinkSetterIgnoresMacros`.
 - The message depends on where the macro is:
 
@@ -68,13 +69,14 @@ After 35 and 37, the macro walk hides macro tags inside shields (links, images, 
 
 **Key interfaces:**
 - `DiagnosticCodes.SugarCubeHiddenMacro` in the shared diagnostics, with its default message and Warning severity in the server's diagnostic table.
-- `MacroWalk`: reports which shields and SVG blocks it took (or the hidden macro tags in them) so the parser can warn. Its existing outputs keep their shape.
+- `MacroWalk`: reports which claimed markup and SVG blocks it took (or the hidden macro tags in them) so the parser can warn. Its existing outputs keep their shape.
 
 **Acceptance criteria** (rows in the existing tables):
 
 - [ ] `<a title="<<print $x>>">y</a>`: one `hidden-macro` warning on `<<print $x>>`, with the HTML tag message.
 - [ ] `[[<<print $x>>|P]]`: one warning, with the link message.
 - [ ] `[img[<<print $x>>]]`: one warning, with the link message.
+- [ ] `[[<<print $x>>` (no closing `]]`): one warning, with the link message.
 - [ ] `http://site/<<print $x>>`: one warning, with the URL message.
 - [ ] `$x["<<print 1>>"]`: one warning, with the naked variable message.
 - [ ] `<svg><text><<print $x>></text></svg>`: one warning, with the SVG message.
