@@ -171,20 +171,22 @@ function removeCompletionListItemDefaults(
 ): CompletionList {
     const insertTextFormat = completionList.itemDefaults?.insertTextFormat;
     const editRange = completionList.itemDefaults?.editRange;
-    if (
-        insertTextFormat !== undefined &&
-        editRange !== undefined &&
-        Range.is(editRange)
-    ) {
-        completionList.items = completionList.items.map((item) => {
-            item.insertTextFormat = insertTextFormat;
-            item.textEdit = TextEdit.replace(editRange, item.label);
-            if (item.textEditText !== undefined) {
-                item.label = item.textEditText;
-            }
-            return item;
-        });
-    }
+    // An item's own values override the list's defaults
+    completionList.items = completionList.items.map((item) => {
+        item.insertTextFormat ??= insertTextFormat;
+        if (
+            item.textEdit === undefined &&
+            editRange !== undefined &&
+            Range.is(editRange)
+        ) {
+            item.textEdit = TextEdit.replace(
+                editRange,
+                item.textEditText ?? item.label,
+            );
+            item.textEditText = undefined;
+        }
+        return item;
+    });
     completionList.itemDefaults = undefined;
     return completionList;
 }

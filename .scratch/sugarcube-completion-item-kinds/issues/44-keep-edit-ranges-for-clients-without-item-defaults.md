@@ -9,10 +9,18 @@ Reproduce both through the full server `generateCompletions` with `hasCompletion
 
 **Blocked by:** none. Ticket 25's phase 7 moves the server's list building into a shared builder; whichever lands second rebases.
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] A SugarCube completion keeps its edit range when the client lacks item defaults
-- [ ] An item whose `textEditText` differs from its label inserts `textEditText` and keeps its label
+- [x] A SugarCube completion keeps its edit range when the client lacks item defaults
+- [x] An item whose `textEditText` differs from its label inserts `textEditText` and keeps its label
+
+- [x] An item's own `textEdit` and `insertTextFormat` win over the list's defaults
+
+## Outcome
+
+`removeCompletionListItemDefaults` now copies each default on its own and only onto items that lack it, as LSP says item values override list defaults. The edit inserts `textEditText ?? label`, the label stays, and `textEditText` is cleared. A third bug turned up while fixing: an item's own `textEdit` (SugarCube's container snippets) was overwritten by the default range. Tests in `completions.test.ts`: one through SugarCube (`<<= Sa|`), two through a mock story format (a snippet `textEditText`, and an item with its own edit and format).
+
+An `editRange` of the `{ insert, replace }` form still isn't copied; no generator sets one.
 
 ## Comments
 

@@ -6,6 +6,7 @@ import {
     CompletionItem,
     CompletionItemKind,
     CompletionList,
+    InsertTextFormat,
     Location,
     Position,
     Range,
@@ -1175,7 +1176,8 @@ describe("Completions", () => {
          * @param name The header passage's name, as indexed.
          * @param position Position to complete at.
          * @param options Story format version, the project's other passages,
-         * and story variables another document sets.
+         * story variables another document sets, and whether the client
+         * supports completion list item defaults.
          * @returns The completions.
          */
         const completeInSugarCube = (
@@ -1187,6 +1189,7 @@ describe("Completions", () => {
                 otherPassages = [] as Passage[],
                 tags = undefined as Passage["tags"],
                 variables = [] as string[],
+                itemDefaults = true,
             } = {},
         ) => {
             const doc = buildDocument({ uri: "fake-uri", content: text });
@@ -1221,8 +1224,25 @@ describe("Completions", () => {
                     kind: OSugarCubeSymbolKind.VariableSet,
                 })),
             );
-            return uut.generateCompletions(doc, position, index, true);
+            return uut.generateCompletions(doc, position, index, itemDefaults);
         };
+
+        it("should put the edit range on each item for clients without item defaults", async () => {
+            const results = await completeInSugarCube(
+                ":: P\n<<= Sa",
+                "P",
+                Position.create(1, 6),
+                { itemDefaults: false },
+            );
+
+            expect(results?.itemDefaults).to.be.undefined;
+            expect(
+                results?.items.find((i) => i.label === "Save")?.textEdit,
+            ).to.eql({
+                range: Range.create(1, 4, 1, 6),
+                newText: "Save",
+            });
+        });
 
         it("should suggest special passages in a passage header's name", async () => {
             const results = await completeInSugarCube(
@@ -1621,6 +1641,100 @@ describe("Completions", () => {
             );
 
             expect(result).to.eql(completionList);
+        });
+
+        it("should insert each item's textEditText, keeping its label, for clients without item defaults", async () => {
+            const doc = buildDocument({ uri: "fake-uri", content: "[ al" });
+            const index = new Index();
+            index.setStoryData(
+                {
+                    ifid: "mock-ifid",
+                    storyFormat: { format: "FakeFormat" },
+                },
+                "fake-uri",
+            );
+            const completionList = CompletionList.create([
+                { label: "align", textEditText: "align ${1:center}" },
+            ]);
+            completionList.itemDefaults = {
+                insertTextFormat: InsertTextFormat.Snippet,
+                editRange: Range.create(0, 2, 0, 4),
+            };
+            const mockApi: uut.CompletionGenerationAPI = {
+                embeddedDocumentDoComplete: async () => null,
+                getStoryFormatParser: () => {
+                    return {
+                        id: "FakeFormat",
+                        generateCompletions: () => completionList,
+                    } as unknown as StoryFormatParser;
+                },
+            };
+
+            const result = await uut.generateCompletions(
+                doc,
+                Position.create(0, 4),
+                index,
+                false,
+                mockApi,
+            );
+
+            expect(result?.items[0]).to.include({
+                label: "align",
+                insertTextFormat: InsertTextFormat.Snippet,
+            });
+            expect(result?.items[0].textEdit).to.eql({
+                range: Range.create(0, 2, 0, 4),
+                newText: "align ${1:center}",
+            });
+        });
+
+        it("should keep an item's own edit and format for clients without item defaults", async () => {
+            const doc = buildDocument({ uri: "fake-uri", content: "<<i" });
+            const index = new Index();
+            index.setStoryData(
+                {
+                    ifid: "mock-ifid",
+                    storyFormat: { format: "FakeFormat" },
+                },
+                "fake-uri",
+            );
+            const ownEdit = TextEdit.replace(
+                Range.create(0, 2, 0, 3),
+                "if $1>>$0<</if>>",
+            );
+            const completionList = CompletionList.create([
+                {
+                    label: "if",
+                    textEdit: ownEdit,
+                    insertTextFormat: InsertTextFormat.Snippet,
+                },
+            ]);
+            completionList.itemDefaults = {
+                insertTextFormat: InsertTextFormat.PlainText,
+                editRange: Range.create(0, 0, 0, 3),
+            };
+            const mockApi: uut.CompletionGenerationAPI = {
+                embeddedDocumentDoComplete: async () => null,
+                getStoryFormatParser: () => {
+                    return {
+                        id: "FakeFormat",
+                        generateCompletions: () => completionList,
+                    } as unknown as StoryFormatParser;
+                },
+            };
+
+            const result = await uut.generateCompletions(
+                doc,
+                Position.create(0, 3),
+                index,
+                false,
+                mockApi,
+            );
+
+            expect(result?.items[0].textEdit).to.eql(ownEdit);
+            expect(result?.items[0].insertTextFormat).to.equal(
+                InsertTextFormat.Snippet,
+            );
         });
 
         it("should pass deferred embedded documents to story formats' generateCompletions method", async () => {
