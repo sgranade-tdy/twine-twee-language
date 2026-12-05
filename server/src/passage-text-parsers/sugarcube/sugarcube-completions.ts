@@ -16,6 +16,7 @@ import { ProjectIndex, References } from "../../project-index";
 import { isVersionAtLeast } from "../../utilities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import {
+    AudioArgument,
     AudioIdKind,
     audioFirstArgument,
     audioIdSymbolKinds,
@@ -23,7 +24,7 @@ import {
     reservedAudioGroups,
 } from "./sugarcube-audio";
 import { desugar } from "./sc2/sc2-twinescript";
-import { MacroInfo, MacroParent, TwineScriptKind } from "./macros";
+import { MacroInfo, MacroParent } from "./macros";
 import {
     apiKinds,
     completableApis,
@@ -38,6 +39,7 @@ import {
     OSugarCubeSymbolKind,
     SugarCubeParserAPI,
     SugarCubeSymbol,
+    SugarCubeSymbolKind,
 } from "./types";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 import {
@@ -48,8 +50,6 @@ import {
     classifyCompletionContext,
     CompletionContext,
     CompletionSite,
-    MacroClose,
-    MacroRef,
     OpenContainer,
     Path,
 } from "./sugarcube-completion-context";
@@ -150,18 +150,63 @@ function buildCompletionList(generated: GeneratedCompletions): CompletionList {
 }
 
 /**
- * What path completions read from a position's completion context.
+ * Create a range between two document offsets.
+ *
+ * @param document Document the offsets are in.
+ * @param start Offset where the range starts.
+ * @param end Offset where the range ends.
+ * @returns The range.
  */
-interface PathSite {
-    /**
-     * Path that ends at the completion position.
-     */
-    path: Path;
-    /**
-     * Kind of the innermost widget around the position, if any.
-     */
-    widget: CompletionContext["widget"];
+function rangeOf(document: TextDocument, start: number, end: number): Range {
+    return Range.create(document.positionAt(start), document.positionAt(end));
 }
+
+/**
+ * Make completions that replace the text between two document offsets.
+ *
+ * @param document Document in which to generate the completions.
+ * @param start Offset where the text the completions replace starts.
+ * @param end Offset where that text ends.
+ * @param candidates The completion candidates.
+ * @returns Completions, or null if there are no candidates.
+ */
+function rangedCompletions(
+    document: TextDocument,
+    start: number,
+    end: number,
+    candidates: CompletionCandidate[],
+): GeneratedCompletions | null {
+    if (candidates.length === 0) return null;
+    return { candidates, editRange: rangeOf(document, start, end) };
+}
+
+/**
+ * Make a completion candidate for each of the project's definitions of a
+ * kind of symbol.
+ *
+ * @param symbolKind Kind of symbol.
+ * @param itemKind Completion kind to give the candidates.
+ * @param index Project index.
+ * @returns The candidates, labeled with the definitions' names.
+ */
+function definitionCandidates(
+    symbolKind: SugarCubeSymbolKind,
+    itemKind: CompletionItemKind,
+    index: ProjectIndex,
+): CompletionCandidate[] {
+    return getSugarCubeDefinitions(symbolKind, index).map((def) => ({
+        label: def.contents,
+        kind: itemKind,
+    }));
+}
+
+type SiteOf<K extends CompletionSite["kind"]> = Extract<
+    CompletionSite,
+    { kind: K }
+>;
+type ArgumentSite = SiteOf<"argument">;
+type TwineScriptSite = SiteOf<"twinescript">;
+type Widget = CompletionContext["widget"];
 
 /**
  * Generate completions for variables and properties: a variable for a path's
@@ -180,18 +225,20 @@ interface PathSite {
  * identifier the position is in.
  *
  * @param document Document in which to generate the completions.
- * @param site The path and widget at the completion position.
+ * @param path Path that ends at the completion position.
+ * @param widget Kind of the innermost widget around the position, if any.
  * @param index Project index.
  * @returns Completions, or null if the path isn't a variable or property.
  */
 function generateVariableAndPropertyCompletions(
     document: TextDocument,
-    { path, widget }: PathSite,
+    path: Path,
+    widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
-    const { text, start: textOffset } = path;
+    const { text } = path;
     // The path ends at the cursor
-    const cursor = textOffset + text.length;
+    const cursor = path.end;
 
     // The path as the index records it: `$x` for `State.variables.x`
     const prefix = sugarCubeGlobalPrefixRegex.exec(text)?.[0] ?? "";
@@ -271,11 +318,13 @@ function generateVariableAndPropertyCompletions(
                 .map((name) => ({ label: labelOf(name), kind })),
         );
     }
+    // An empty list still tells the caller the path is a variable's
     return {
         candidates,
-        editRange: Range.create(
-            document.positionAt(cursor - labelOf(indexedPath).length),
-            document.positionAt(path.identifierEnd),
+        editRange: rangeOf(
+            document,
+            cursor - labelOf(indexedPath).length,
+            path.identifierEnd,
         ),
     };
 }
@@ -283,12 +332,12 @@ function generateVariableAndPropertyCompletions(
 /**
  * Generate completions to close a SugarCube container <<macro>>.
  *
- * @param macro The macro whose `>>` the completions follow.
+ * @param site The position's after-macro site.
  * @returns Completions, or null if the macro doesn't open a container.
  */
-function generateMacroContainerCloseCompletions(
-    macro: MacroRef,
-): GeneratedCompletions | null {
+function generateMacroContainerCloseCompletions({
+    macro,
+}: SiteOf<"after-macro">): GeneratedCompletions | null {
     if (!macro.info?.container || macro.isClosing) return null;
     return {
         candidates: [
@@ -305,31 +354,22 @@ function generateMacroContainerCloseCompletions(
  * the container macros it can close, innermost first.
  *
  * @param document Document in which to generate the completions.
- * @param nameStart Document offset of the closing macro's name.
- * @param nameEnd Document offset of the end of the closing macro's name.
+ * @param site The position's closing macro name site.
  * @param position Completion position.
- * @param closable Container macros the closing macro can close, innermost
- * first.
- * @param macroClose The closing macro's `>>`, if it's on the name's line.
  * @returns Completions, or null if there are none.
  */
 function generateMacroCloseNameCompletions(
     document: TextDocument,
-    nameStart: number,
-    nameEnd: number,
+    site: SiteOf<"macro-close-name">,
     position: Position,
-    closable: readonly OpenContainer[],
-    macroClose: MacroClose | undefined,
 ): GeneratedCompletions | null {
-    const text = document.getText();
-    const partialName = text.slice(nameStart, document.offsetAt(position));
+    const partialName = document
+        .getText()
+        .slice(site.nameStart, document.offsetAt(position));
     // Close the macro unless its `>>` is already there
-    const close = macroClose?.followsName ? "" : ">>";
-    const range = Range.create(
-        document.positionAt(nameStart),
-        document.positionAt(nameEnd),
-    );
-    const names = closable
+    const close = site.close?.followsName ? "" : ">>";
+    const range = rangeOf(document, site.nameStart, site.nameEnd);
+    const names = site.closable
         .map((c) => c.name)
         .filter((name) => name.startsWith(partialName));
     if (names.length === 0) return null;
@@ -384,12 +424,44 @@ function isMacroUsableIn(
 }
 
 /**
+ * Make a completion candidate for a macro's name. A container macro gets a
+ * snippet that closes it.
+ *
+ * @param name The macro's name.
+ * @param isContainer True if the macro is a container.
+ * @param hasArguments True if the macro takes arguments, which puts the
+ * snippet's tab stop before its `>>`, not in its body.
+ * @param snippetRange Range a container macro's snippet replaces, or
+ * undefined if the macro gets no snippet.
+ * @returns The candidate.
+ */
+function macroCandidate(
+    name: string,
+    isContainer: boolean,
+    hasArguments: boolean,
+    snippetRange: Range | undefined,
+): CompletionCandidate {
+    const candidate: CompletionCandidate = {
+        label: name,
+        kind: CompletionItemKind.Function,
+    };
+    if (isContainer && snippetRange !== undefined) {
+        candidate.insertTextFormat = InsertTextFormat.Snippet;
+        candidate.textEdit = TextEdit.replace(
+            snippetRange,
+            hasArguments
+                ? `${name} \${0}>><</${name}>>`
+                : `${name}>>\${0}<</${name}>>`,
+        );
+    }
+    return candidate;
+}
+
+/**
  * Generate completions for a SugarCube <<macro>>.
  *
  * @param document Document in which to generate the completions.
- * @param nameStart Document offset of the macro's name (inside the <<).
- * @param nameEnd Document offset of the end of the macro's name.
- * @param macroClose The macro's `>>`, if it's on the name's line.
+ * @param site The position's macro name site.
  * @param openContainers Container macros open around the macro.
  * @param index Project index.
  * @param api SugarCube parser API.
@@ -397,30 +469,28 @@ function isMacroUsableIn(
  */
 function generateMacroNameCompletions(
     document: TextDocument,
-    nameStart: number,
-    nameEnd: number,
-    macroClose: MacroClose | undefined,
+    site: SiteOf<"macro-name">,
     openContainers: readonly OpenContainer[],
     index: ProjectIndex,
     api: SugarCubeParserAPI,
 ): GeneratedCompletions | null {
-    const completions: CompletionCandidate[] = [];
+    const { nameStart, nameEnd, close } = site;
     const partialMacroName = document.getText().slice(nameStart, nameEnd);
 
     // A container macro's snippet replaces its name, and its `>>` if that
     // follows. A macro that already has arguments before its `>>` gets no
     // snippet.
-    const containerMacroReplacementRange =
-        macroClose === undefined || macroClose.followsName
-            ? Range.create(
-                  document.positionAt(nameStart),
-                  document.positionAt(macroClose?.end ?? nameEnd),
-              )
+    const snippetRange =
+        close === undefined || close.followsName
+            ? rangeOf(document, nameStart, close?.end ?? nameEnd)
             : undefined;
 
-    // Add known macros the project's SugarCube version offers
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
-    completions.push(
+    // The list builder drops duplicates in case of overlaps between known
+    // macros (via T3LT definition files) and macro definitions (from
+    // <<widget>> macros)
+    return rangedCompletions(document, nameStart, nameEnd, [
+        // Known macros the project's SugarCube version offers
         ...Object.values(api.allMacros())
             .filter(
                 (info) =>
@@ -428,69 +498,26 @@ function generateMacroNameCompletions(
                     isMacroOffered(info, formatVersion) &&
                     isMacroUsableIn(info, openContainers),
             )
-            .map((info) => {
-                const completionItem: CompletionCandidate = {
-                    label: info.name,
-                    kind: CompletionItemKind.Function,
-                };
-                if (
-                    info.container &&
-                    containerMacroReplacementRange !== undefined
-                ) {
-                    completionItem.insertTextFormat = InsertTextFormat.Snippet;
-                    // Add a closing container macro. Tab stop position depends on whether or not there are arguments
-                    if (info.arguments) {
-                        completionItem.textEdit = TextEdit.replace(
-                            containerMacroReplacementRange,
-                            `${info.name} \${0}>><</${info.name}>>`,
-                        );
-                    } else {
-                        completionItem.textEdit = TextEdit.replace(
-                            containerMacroReplacementRange,
-                            `${info.name}>>\${0}<</${info.name}>>`,
-                        );
-                    }
-                }
-                return completionItem;
-            }),
-    );
-
-    // Add macro definitions
-    completions.push(
+            .map((info) =>
+                macroCandidate(
+                    info.name,
+                    info.container ?? false,
+                    Boolean(info.arguments),
+                    snippetRange,
+                ),
+            ),
+        // Macro definitions, whose snippets leave out arguments
         ...getSugarCubeDefinitions(OSugarCubeSymbolKind.KnownMacro, index)
             .filter((def) => def.contents.startsWith(partialMacroName))
-            .map((def) => {
-                const completionItem: CompletionCandidate = {
-                    label: def.contents,
-                    kind: CompletionItemKind.Function,
-                };
-                if (
-                    (def as SugarCubeSymbol).container &&
-                    containerMacroReplacementRange !== undefined
-                ) {
-                    completionItem.insertTextFormat = InsertTextFormat.Snippet;
-                    // Add a closing container macro.
-                    completionItem.textEdit = TextEdit.replace(
-                        containerMacroReplacementRange,
-                        `${def.contents}>>\${0}<</${def.contents}>>`,
-                    );
-                }
-                return completionItem;
-            }),
-    );
-
-    if (completions.length === 0) return null;
-
-    // The list builder drops duplicates in case of overlaps between known
-    // macros (via T3LT definition files) and macro definitions (from
-    // <<widget>> macros)
-    return {
-        candidates: completions,
-        editRange: Range.create(
-            document.positionAt(nameStart),
-            document.positionAt(nameEnd),
-        ),
-    };
+            .map((def) =>
+                macroCandidate(
+                    def.contents,
+                    (def as SugarCubeSymbol).container ?? false,
+                    false,
+                    snippetRange,
+                ),
+            ),
+    ]);
 }
 
 /**
@@ -499,31 +526,26 @@ function generateMacroNameCompletions(
  * Every template the project adds is offered, and the client filters them.
  *
  * @param document Document in which to generate the completions.
- * @param name Document offsets of the template's name (after the `?`), which
- * a completion replaces.
+ * @param site The position's template name site, whose name a completion
+ * replaces.
  * @param index Project index.
  * @returns Completions, or null if there are none.
  */
 function generateTemplateNameCompletions(
     document: TextDocument,
-    { nameStart, nameEnd }: { nameStart: number; nameEnd: number },
+    site: SiteOf<"template-name">,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
-    const candidates = getSugarCubeDefinitions(
-        OSugarCubeSymbolKind.Template,
-        index,
-    ).map((def) => ({
-        label: def.contents,
-        kind: CompletionItemKind.Constant,
-    }));
-    if (candidates.length === 0) return null;
-    return {
-        candidates,
-        editRange: Range.create(
-            document.positionAt(nameStart),
-            document.positionAt(nameEnd),
+    return rangedCompletions(
+        document,
+        site.nameStart,
+        site.nameEnd,
+        definitionCandidates(
+            OSugarCubeSymbolKind.Template,
+            CompletionItemKind.Constant,
+            index,
         ),
-    };
+    );
 }
 
 // Completion kind for each kind of SugarCube API
@@ -563,42 +585,41 @@ function generateApiCompletions(
     index: ProjectIndex,
     inScript: boolean,
 ): GeneratedCompletions | null {
-    const { text, start: textOffset } = path;
     const completions: string[] = [];
 
     // After `SugarCube.` or `window.SugarCube.`, complete the rest of the
     // path, and only from what SugarCube exports there
-    const prefix = sugarCubeGlobalPrefixRegex.exec(text)?.[0] ?? "";
-    const pathText = text.slice(prefix.length);
-    const isExportedOrUnprefixed = (path: string) =>
-        prefix === "" || sugarCubeExports.has(path.split(".")[0]);
+    const prefix = sugarCubeGlobalPrefixRegex.exec(path.text)?.[0] ?? "";
+    const pathText = path.text.slice(prefix.length);
+    const isExportedOrUnprefixed = (apiPath: string) =>
+        prefix === "" || sugarCubeExports.has(apiPath.split(".")[0]);
 
     // Get a list of available APIs that start with text
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
-    for (const [path, { since, scriptOnly }] of completableApis) {
+    for (const [apiPath, { since, scriptOnly }] of completableApis) {
         if (scriptOnly && !inScript) continue;
         // Cutting a script-only path back to its first segment leaves a host
         // object (`JSON`), which SugarCube doesn't provide, so offer only
         // the whole path
         const isCutBackHostObject =
-            scriptOnly && path.indexOf(".", pathText.length) !== -1;
+            scriptOnly && apiPath.indexOf(".", pathText.length) !== -1;
         if (
-            path.startsWith(pathText) &&
+            apiPath.startsWith(pathText) &&
             !isCutBackHostObject &&
-            isExportedOrUnprefixed(path) &&
+            isExportedOrUnprefixed(apiPath) &&
             (formatVersion === undefined ||
                 isVersionAtLeast(formatVersion, since))
         ) {
             // Make sure it's not deprecated
-            const deprecatedSince = deprecatedApis.get(path)?.since;
+            const deprecatedSince = deprecatedApis.get(apiPath)?.since;
             if (
                 deprecatedSince === undefined ||
                 !isVersionAtLeast(formatVersion, deprecatedSince)
             ) {
                 // Only complete to the next period after the starting text
-                const ndx = path.indexOf(".", pathText.length);
-                if (ndx === -1) completions.push(path);
-                else completions.push(path.slice(0, ndx));
+                const ndx = apiPath.indexOf(".", pathText.length);
+                if (ndx === -1) completions.push(apiPath);
+                else completions.push(apiPath.slice(0, ndx));
             }
         }
     }
@@ -606,10 +627,11 @@ function generateApiCompletions(
     if (prefix === "" && sugarCubeGlobal.startsWith(pathText))
         completions.push(sugarCubeGlobal);
 
-    if (completions.length === 0) return null;
-
-    return {
-        candidates: completions.map((c) => {
+    return rangedCompletions(
+        document,
+        path.start,
+        path.identifierEnd,
+        completions.map((c) => {
             // A label cut back to a namespace takes the namespace's kind.
             // The SugarCube global is an object.
             const apiKind: SugarCubeApiKind | undefined =
@@ -622,95 +644,55 @@ function generateApiCompletions(
                         : apiCompletionKinds[apiKind],
             };
         }),
-        editRange: Range.create(
-            document.positionAt(textOffset),
-            document.positionAt(path.identifierEnd),
-        ),
-    };
+    );
 }
 
 /**
- * Generate completions for a path in TwineScript: variables and properties
- * if it starts with a sigil, and otherwise those or else APIs.
+ * Generate completions for a path: variables and properties, and APIs if
+ * the path doesn't start with a sigil and isn't a variable or property.
  *
  * @param document Document in which to generate the completions.
- * @param site The path and widget at the completion position.
+ * @param path Path that ends at the completion position.
+ * @param widget Kind of the innermost widget around the position, if any.
  * @param index Project index.
- * @param inScript True if the path is in script code, not a macro's
- * arguments.
+ * @param apis Which APIs the path can complete to: none, in text that isn't
+ * TwineScript such as markup or a string, where only a path that starts
+ * with a sigil completes; those for macro arguments; or those for script
+ * code, which adds the APIs only scripts use.
  * @returns Completions, or null if there are none.
  */
 function generatePathCompletions(
     document: TextDocument,
-    site: PathSite,
+    path: Path,
+    widget: Widget,
     index: ProjectIndex,
-    inScript = false,
+    apis: "none" | "macro" | "script",
 ): GeneratedCompletions | null {
-    const { path } = site;
+    const startsWithSigil = isSigil(path.text[0]);
+    if (apis === "none" && !startsWithSigil) return null;
     const variables = generateVariableAndPropertyCompletions(
         document,
-        site,
+        path,
+        widget,
         index,
     );
     // An empty variable list still blocks APIs
-    if (variables !== null || isSigil(path.text[0])) return variables;
-    return generateApiCompletions(document, path, index, inScript);
-}
-
-type ScriptSite = Extract<CompletionSite, { kind: "script" }>;
-
-/**
- * Generate completions in script code: a script passage or a `<<script>>`
- * macro's body.
- *
- * TwineScript gets what a macro expression does. Plain JavaScript has no
- * sigiled variables, so a path that starts with a sigil gets nothing, but
- * one through a state root (`State.variables.`) still gets variables.
- *
- * @param document Document in which to generate the completions.
- * @param site The position's script site.
- * @param widget Kind of the innermost widget around the position, if any.
- * @param index Project index.
- * @returns Completions, or null if there are none.
- */
-function generateScriptCompletions(
-    document: TextDocument,
-    site: ScriptSite,
-    widget: CompletionContext["widget"],
-    index: ProjectIndex,
-): GeneratedCompletions | null {
-    if (site.language === "javascript" && isSigil(site.path.text[0]))
-        return null;
-    return generatePathCompletions(
-        document,
-        { path: site.path, widget },
-        index,
-        true,
-    );
+    if (variables !== null || startsWithSigil) return variables;
+    return generateApiCompletions(document, path, index, apis === "script");
 }
 
 /**
- * Generate completions for a path in text that isn't TwineScript, such as
- * markup or a string: variables and properties if the path starts with a
- * sigil, and nothing otherwise.
+ * Get which APIs a path in TwineScript can complete to: a string or comment
+ * gets none.
  *
- * @param document Document in which to generate the completions.
- * @param site The path and widget at the completion position.
- * @param index Project index.
- * @returns Completions, or null if there are none.
+ * @param site The position's argument or TwineScript site.
+ * @returns The APIs for `generatePathCompletions`.
  */
-function generateSigilPathCompletions(
-    document: TextDocument,
-    site: PathSite,
-    index: ProjectIndex,
-): GeneratedCompletions | null {
-    return isSigil(site.path.text[0])
-        ? generateVariableAndPropertyCompletions(document, site, index)
-        : null;
+function twineScriptPathApis(
+    site: ArgumentSite | TwineScriptSite,
+): "macro" | "none" {
+    return site.in === "expression" ? "macro" : "none";
 }
-
-type ArgumentSite = Extract<CompletionSite, { kind: "argument" }>;
-type TwineScriptSite = Extract<CompletionSite, { kind: "twinescript" }>;
 
 /**
  * Convert the arguments before the one a position is in to T3LT arguments.
@@ -762,7 +744,7 @@ function argumentParameterType(
  * @param end Offset where that text ends.
  * @param index Project index.
  * @param toInsertText Converts a passage name to the text to insert.
- * @returns Completions.
+ * @returns Completions, which are empty if the project has no passages.
  */
 function generatePassageNameCompletions(
     document: TextDocument,
@@ -771,10 +753,7 @@ function generatePassageNameCompletions(
     index: ProjectIndex,
     toInsertText: (name: string) => string,
 ): GeneratedCompletions {
-    const editRange = Range.create(
-        document.positionAt(start),
-        document.positionAt(end),
-    );
+    const editRange = rangeOf(document, start, end);
     return {
         candidates: index.getPassageNames().map((name) => {
             const candidate: CompletionCandidate = {
@@ -828,13 +807,14 @@ function passageNameArgument(name: string): string {
 }
 
 /**
- * Could the argument at a position be a bareword passage name? It could
- * if it's a new argument or a bareword that isn't a variable or other path.
+ * Could the argument at a position be a bareword, such as a passage name or
+ * audio ID? It could if it's a new argument or a bareword that isn't a
+ * variable or other path.
  *
  * @param site The position's argument site.
- * @returns True if the argument could be a bareword passage name.
+ * @returns True if the argument could be a bareword.
  */
-function couldBePassageBareword(site: ArgumentSite): boolean {
+function couldBeBareword(site: ArgumentSite): boolean {
     const token = site.currentArgument;
     if (site.in !== "expression") return false;
     if (token === undefined) return true;
@@ -846,48 +826,75 @@ function couldBePassageBareword(site: ArgumentSite): boolean {
 }
 
 /**
+ * The value of a macro argument that's a quoted string or could be a
+ * bareword.
+ */
+interface ArgumentValueSpan {
+    /**
+     * Document offset of the value's start: after a string's opening quote.
+     */
+    start: number;
+    /**
+     * Document offset of the value's end (the site's `valueEnd`).
+     */
+    end: number;
+    /**
+     * The string's quote, or undefined for a bareword.
+     */
+    quote: '"' | "'" | undefined;
+}
+
+/**
+ * Get the value of the macro argument a position is in, if it's a quoted
+ * string or could be a bareword.
+ *
+ * @param site The position's argument site.
+ * @returns The value, or undefined if the argument is something else, such
+ * as a variable or an expression.
+ */
+function argumentValueSpan(site: ArgumentSite): ArgumentValueSpan | undefined {
+    const token = site.currentArgument;
+    const quote = token?.text[0];
+    if (token !== undefined && (quote === '"' || quote === "'"))
+        return { start: token.at + 1, end: site.valueEnd, quote };
+    if (!couldBeBareword(site)) return undefined;
+    return {
+        start: token?.at ?? site.path.end,
+        end: site.valueEnd,
+        quote: undefined,
+    };
+}
+
+/**
  * Generate passage name completions for a macro argument that takes a
  * passage.
  *
  * @param document Document in which to generate the completions.
  * @param site The position's argument site.
+ * @param value The argument's value.
  * @param index Project index.
- * @returns Completions, or null if the argument isn't a quoted string or a
- * bareword that could be a passage name.
+ * @returns Completions.
  */
 function generatePassageArgumentCompletions(
     document: TextDocument,
     site: ArgumentSite,
+    { start, end, quote }: ArgumentValueSpan,
     index: ProjectIndex,
-): GeneratedCompletions | null {
-    const token = site.currentArgument;
-    const cursor = site.path.start + site.path.text.length;
-    const quote = token?.text[0];
-    if (quote !== '"' && quote !== "'") {
-        if (!couldBePassageBareword(site)) return null;
+): GeneratedCompletions {
+    // A bareword's names replace it only up to the position, not through
+    // `end` (ticket 25's Outcome lists this as a possible ticket)
+    if (quote === undefined)
         return generatePassageNameCompletions(
             document,
-            token?.at ?? cursor,
-            cursor,
+            start,
+            site.path.end,
             index,
             passageNameArgument,
         );
-    }
-    if (token === undefined) return null;
-
-    return generatePassageNameCompletions(
-        document,
-        token.at + 1,
-        site.valueEnd,
-        index,
-        (name) => escapeStringText(name, quote),
+    return generatePassageNameCompletions(document, start, end, index, (name) =>
+        escapeStringText(name, quote),
     );
 }
-
-type PassageReferenceSite = Extract<
-    CompletionSite,
-    { kind: "passage-reference" }
->;
 
 // HTML entity for each quote an attribute value can be in
 const quoteEntities = { '"': "&quot;", "'": "&#39;" } as const;
@@ -904,7 +911,7 @@ const quoteEntities = { '"': "&quot;", "'": "&#39;" } as const;
  */
 function generatePassageReferenceCompletions(
     document: TextDocument,
-    site: PassageReferenceSite,
+    site: SiteOf<"passage-reference">,
     index: ProjectIndex,
 ): GeneratedCompletions {
     const quote = site.attributeQuote;
@@ -981,25 +988,34 @@ function operandGoesAfter(
 }
 
 /**
- * Get the TwineScript operators that can go at a path in TwineScript: binary
- * ones after a complete operand, and unary ones where an operand goes, except
- * at the start of a setter's assignment.
+ * Get the TwineScript operators that can go at a position in a macro's
+ * TwineScript arguments or in markup TwineScript: binary ones after a
+ * complete operand, and unary ones where an operand goes, except at the
+ * start of a setter's assignment.
  *
- * @param twineScriptBefore The TwineScript before the path.
- * @param pathText The path's text: the word being typed.
- * @param kind Kind of TwineScript.
- * @param hasRange True if `<<for>>`'s `range` can come before the path.
+ * @param document Document containing the TwineScript.
+ * @param site The position's argument or TwineScript site.
  * @returns The operators that start with the word being typed.
  */
-function twineScriptOperatorsAt(
-    twineScriptBefore: string,
-    pathText: string,
-    kind: TwineScriptKind,
-    hasRange: boolean,
+function operatorsAt(
+    document: TextDocument,
+    site: ArgumentSite | TwineScriptSite,
 ): string[] {
-    if (!/^[A-Za-z]*$/.test(pathText)) return [];
+    const { path, twineScriptKind } = site;
+    if (
+        twineScriptKind === undefined ||
+        site.in !== "expression" ||
+        !/^[A-Za-z]*$/.test(path.text)
+    )
+        return [];
+    const [start, isFor] =
+        site.kind === "argument"
+            ? [site.argumentsStart, site.macro.name === "for"]
+            : [site.start, false];
     // As JavaScript, so that `to` is `=`
-    const before = desugar(twineScriptBefore).desugared;
+    const before = desugar(
+        document.getText().slice(start, path.start),
+    ).desugared;
     const { tokens, complete } = tokenize(before);
     // A lexing fault, such as an unterminated string, hides what comes next
     if (!complete) return [];
@@ -1024,7 +1040,7 @@ function twineScriptOperatorsAt(
     // A setter's assignments start it, and follow a `,` or `;` outside
     // brackets. `not` and the like make no sense there.
     const startsAssignment =
-        kind === "setter" &&
+        twineScriptKind === "setter" &&
         (last === undefined ||
             (depth === 0 &&
                 (last.type === tokTypes.comma || last.type === tokTypes.semi)));
@@ -1032,56 +1048,13 @@ function twineScriptOperatorsAt(
     if (startsAssignment) return [];
     else if (
         last === undefined ||
-        operandGoesAfter(tokens, tokens.length - 1, hasRange)
+        operandGoesAfter(tokens, tokens.length - 1, isFor)
     )
         operators = unaryTwineScriptOperators;
     // Whitespace or a comment separates a binary operator from its operand
     else if (last.end < before.length) operators = binaryTwineScriptOperators;
     else return [];
-    return operators.filter((op) => op.startsWith(pathText));
-}
-
-/**
- * Get the TwineScript operators that can go at an argument's position.
- *
- * @param document Document containing the macro.
- * @param site The position's argument site.
- * @returns The operators that start with the word being typed.
- */
-function argumentOperatorsAt(
-    document: TextDocument,
-    site: ArgumentSite,
-): string[] {
-    const { macro, path } = site;
-    const kind = macro.info?.twineScriptArguments;
-    if (kind === undefined || site.in !== "expression") return [];
-    return twineScriptOperatorsAt(
-        document.getText().slice(site.argumentsStart, path.start),
-        path.text,
-        kind,
-        macro.name === "for",
-    );
-}
-
-/**
- * Get the TwineScript operators that can go at a position in markup
- * TwineScript.
- *
- * @param document Document containing the TwineScript.
- * @param site The position's TwineScript site.
- * @returns The operators that start with the word being typed.
- */
-function markupOperatorsAt(
-    document: TextDocument,
-    site: TwineScriptSite,
-): string[] {
-    if (site.in !== "expression") return [];
-    return twineScriptOperatorsAt(
-        document.getText().slice(site.start, site.path.start),
-        site.path.text,
-        site.twineScriptKind,
-        false,
-    );
+    return operators.filter((op) => op.startsWith(path.text));
 }
 
 /**
@@ -1099,59 +1072,28 @@ function withKeywordsFirst(
     keywords: string[],
     others: GeneratedCompletions | null,
 ): GeneratedCompletions | null {
-    return withCandidatesFirst(
-        document,
-        path.start,
-        path.start + path.text.length,
-        keywords.map((keyword) => ({
-            label: keyword,
-            kind: CompletionItemKind.Keyword,
-        })),
-        others,
-    );
-}
-
-/**
- * Put completion candidates ahead of other completions.
- *
- * @param document Document in which to generate the completions.
- * @param start Offset where the text the candidates replace starts.
- * @param end Offset where that text ends.
- * @param first The candidates to put first.
- * @param others The other completions.
- * @returns The combined completions, or null if there are none.
- */
-function withCandidatesFirst(
-    document: TextDocument,
-    start: number,
-    end: number,
-    first: CompletionCandidate[],
-    others: GeneratedCompletions | null,
-): GeneratedCompletions | null {
-    if (first.length === 0) return others;
-    const editRange = Range.create(
-        document.positionAt(start),
-        document.positionAt(end),
-    );
-    // The first candidates replace their own range if the list's is different
+    if (keywords.length === 0) return others;
+    const editRange = rangeOf(document, path.start, path.end);
+    // The keywords replace their own range if the list's is different
     const sameRange =
         others === null ||
         (others.editRange !== undefined &&
-            document.offsetAt(others.editRange.start) === start &&
-            document.offsetAt(others.editRange.end) === end);
-    const firstCandidates = first.map((c) => {
+            document.offsetAt(others.editRange.start) === path.start &&
+            document.offsetAt(others.editRange.end) === path.end);
+    const keywordCandidates = keywords.map((keyword) => {
         const candidate: CompletionCandidate = {
-            ...c,
-            sortText: `0${c.sortText ?? c.label}`,
+            label: keyword,
+            kind: CompletionItemKind.Keyword,
+            sortText: `0${keyword}`,
         };
-        if (!sameRange && candidate.textEdit === undefined)
-            candidate.textEdit = TextEdit.replace(editRange, c.label);
+        if (!sameRange)
+            candidate.textEdit = TextEdit.replace(editRange, keyword);
         return candidate;
     });
-    if (others === null) return { candidates: firstCandidates, editRange };
+    if (others === null) return { candidates: keywordCandidates, editRange };
     return {
         candidates: [
-            ...firstCandidates,
+            ...keywordCandidates,
             ...others.candidates.map((c) => ({
                 ...c,
                 sortText: `1${c.sortText ?? c.label}`,
@@ -1159,6 +1101,107 @@ function withCandidatesFirst(
         ],
         editRange: others.editRange,
     };
+}
+
+// An audio ID up to the position, and the rest of it after the position
+const audioIdBeforeRegex = /:?[^\s:()]*$/;
+const audioIdAfterRegex = /^[^\s:()"'<>]*/;
+
+/**
+ * Generate audio ID completions for a macro argument that takes an audio
+ * ID or selector, in a quoted string or a bareword. The IDs replace the
+ * whole ID at the position. SugarCube reads a bareword ID as a string, not
+ * TwineScript, so it gets only the IDs.
+ *
+ * @param document Document in which to generate the completions.
+ * @param site The position's argument site.
+ * @param value The argument's value.
+ * @param audio What audio IDs the argument takes.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateAudioArgumentCompletions(
+    document: TextDocument,
+    site: ArgumentSite,
+    value: ArgumentValueSpan,
+    audio: AudioArgument,
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    const text = document.getText();
+    const cursor = site.path.end;
+    const before = audioIdBeforeRegex.exec(text.slice(value.start, cursor))![0];
+    const after = audioIdAfterRegex.exec(text.slice(cursor, value.end))![0];
+    const ids = (kind: AudioIdKind): CompletionCandidate[] =>
+        definitionCandidates(
+            audioIdSymbolKinds[kind],
+            CompletionItemKind.Constant,
+            index,
+        );
+    return rangedCompletions(
+        document,
+        cursor - before.length,
+        cursor + after.length,
+        audio.kind === "selector"
+            ? [
+                  ...ids("track"),
+                  ...ids("group"),
+                  ...reservedAudioGroups
+                      .filter((id) => id !== ":not")
+                      .map((id) => ({
+                          label: id,
+                          kind: CompletionItemKind.Constant,
+                      })),
+                  { label: ":not(", kind: CompletionItemKind.Keyword },
+              ]
+            : ids(audio.kind),
+    );
+}
+
+/**
+ * Generate completions for a macro argument's value: audio IDs, passage
+ * names, variables, and APIs.
+ *
+ * @param document Document in which to generate the completions.
+ * @param site The position's argument site.
+ * @param widget Kind of the innermost widget around the position, if any.
+ * @param index Project index.
+ * @returns Completions, or null if there are none.
+ */
+function generateArgumentValueCompletions(
+    document: TextDocument,
+    site: ArgumentSite,
+    widget: Widget,
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    const value = argumentValueSpan(site);
+    if (value !== undefined) {
+        const audio =
+            site.argumentIndex === 0
+                ? audioFirstArgument(site.macro.name)
+                : undefined;
+        if (audio !== undefined && !definesAudioId(audio))
+            return generateAudioArgumentCompletions(
+                document,
+                site,
+                value,
+                audio,
+                index,
+            );
+        if (argumentParameterType(document, site) === "passage")
+            return generatePassageArgumentCompletions(
+                document,
+                site,
+                value,
+                index,
+            );
+    }
+    return generatePathCompletions(
+        document,
+        site.path,
+        widget,
+        index,
+        twineScriptPathApis(site),
+    );
 }
 
 /**
@@ -1173,139 +1216,76 @@ function withCandidatesFirst(
 function generateArgumentCompletions(
     document: TextDocument,
     site: ArgumentSite,
-    widget: CompletionContext["widget"],
+    widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
     return withKeywordsFirst(
         document,
         site.path,
-        [
-            ...macroKeywordsAt(document, site),
-            ...argumentOperatorsAt(document, site),
-        ],
+        [...macroKeywordsAt(document, site), ...operatorsAt(document, site)],
         generateArgumentValueCompletions(document, site, widget, index),
     );
 }
 
-// An audio ID up to the position, and the rest of it after the position
-const audioIdBeforeRegex = /:?[^\s:()]*$/;
-const audioIdAfterRegex = /^[^\s:()"'<>]*/;
-
 /**
- * Generate audio ID completions for a macro argument that takes an audio
- * ID or selector (`audioFirstArgument`), in a quoted string or a bareword.
- * The IDs replace the whole ID at the position. SugarCube reads a bareword
- * ID as a string, not TwineScript, so it gets only the IDs.
+ * Generate completions for TwineScript in markup, such as a link's setter.
  *
  * @param document Document in which to generate the completions.
- * @param site The position's argument site.
- * @param index Project index.
- * @returns Completions, null if there are none, or undefined if the
- * argument doesn't take an audio ID.
- */
-function generateAudioArgumentCompletions(
-    document: TextDocument,
-    site: ArgumentSite,
-    index: ProjectIndex,
-): GeneratedCompletions | null | undefined {
-    const audio =
-        site.argumentIndex === 0
-            ? audioFirstArgument(site.macro.name)
-            : undefined;
-    if (audio === undefined || definesAudioId(audio)) return undefined;
-    const token = site.currentArgument;
-    const cursor = site.path.start + site.path.text.length;
-    const quote = token?.text[0];
-    const isQuoted = quote === '"' || quote === "'";
-    if (!isQuoted && !couldBePassageBareword(site)) return undefined;
-
-    const text = document.getText();
-    const valueStart =
-        token === undefined ? cursor : token.at + (isQuoted ? 1 : 0);
-    const before = audioIdBeforeRegex.exec(text.slice(valueStart, cursor))![0];
-    const after = audioIdAfterRegex.exec(text.slice(cursor, site.valueEnd))![0];
-    const ids = (kind: AudioIdKind): CompletionCandidate[] =>
-        getSugarCubeDefinitions(audioIdSymbolKinds[kind], index).map((def) => ({
-            label: def.contents,
-            kind: CompletionItemKind.Constant,
-        }));
-    const candidates: CompletionCandidate[] =
-        audio.kind === "selector"
-            ? [
-                  ...ids("track"),
-                  ...ids("group"),
-                  ...reservedAudioGroups
-                      .filter((id) => id !== ":not")
-                      .map((id) => ({
-                          label: id,
-                          kind: CompletionItemKind.Constant,
-                      })),
-                  { label: ":not(", kind: CompletionItemKind.Keyword },
-              ]
-            : ids(audio.kind);
-    if (candidates.length === 0) return null;
-    return {
-        candidates,
-        editRange: Range.create(
-            document.positionAt(cursor - before.length),
-            document.positionAt(cursor + after.length),
-        ),
-    };
-}
-
-/**
- * Generate completions for a macro argument's value: passage names,
- * variables, and APIs.
- *
- * @param document Document in which to generate the completions.
- * @param site The position's argument site.
+ * @param site The position's TwineScript site.
  * @param widget Kind of the innermost widget around the position, if any.
  * @param index Project index.
  * @returns Completions, or null if there are none.
  */
-function generateArgumentValueCompletions(
+function generateMarkupTwineScriptCompletions(
     document: TextDocument,
-    site: ArgumentSite,
-    widget: CompletionContext["widget"],
+    site: TwineScriptSite,
+    widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
-    const audio = generateAudioArgumentCompletions(document, site, index);
-    if (audio !== undefined) return audio;
-    if (argumentParameterType(document, site) === "passage") {
-        const passages = generatePassageArgumentCompletions(
-            document,
-            site,
-            index,
-        );
-        if (passages !== null) return passages;
-    }
-    return generateTwineScriptPathCompletions(
+    return withKeywordsFirst(
         document,
-        site.in,
-        { path: site.path, widget },
-        index,
+        site.path,
+        operatorsAt(document, site),
+        generatePathCompletions(
+            document,
+            site.path,
+            widget,
+            index,
+            twineScriptPathApis(site),
+        ),
     );
 }
 
 /**
- * Generate completions for a path in TwineScript, where a string or
- * comment gets no APIs.
+ * Generate completions in script code: a script passage or a `<<script>>`
+ * macro's body.
+ *
+ * TwineScript gets what a macro expression does, and the APIs only scripts
+ * use. Plain JavaScript has no sigiled variables, so a path that starts with
+ * a sigil gets nothing, but one through a state root (`State.variables.`)
+ * still gets variables.
  *
  * @param document Document in which to generate the completions.
- * @param spot What the path is in.
- * @param site The path and widget at the completion position.
+ * @param site The position's script site.
+ * @param widget Kind of the innermost widget around the position, if any.
  * @param index Project index.
  * @returns Completions, or null if there are none.
  */
-function generateTwineScriptPathCompletions(
+function generateScriptCompletions(
     document: TextDocument,
-    spot: "expression" | "string" | "comment",
-    site: PathSite,
+    site: SiteOf<"script">,
+    widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
-    return spot === "expression"
-        ? generatePathCompletions(document, site, index)
-        : generateSigilPathCompletions(document, site, index);
+    if (site.language === "javascript" && isSigil(site.path.text[0]))
+        return null;
+    return generatePathCompletions(
+        document,
+        site.path,
+        widget,
+        index,
+        "script",
+    );
 }
 
 /**
@@ -1313,7 +1293,7 @@ function generateTwineScriptPathCompletions(
  *
  * @param document Document in which to generate the completions.
  * @param position Completion position.
- * @param deferredEmbeddedDocuments Embedded documents (unused).
+ * @param _deferredEmbeddedDocuments Embedded documents (unused).
  * @param index Project index.
  * @param api SugarCube parser API.
  * @returns Completions list, or null if there are no completions.
@@ -1321,7 +1301,7 @@ function generateTwineScriptPathCompletions(
 export function generateCompletions(
     document: TextDocument,
     position: Position,
-    deferredEmbeddedDocuments: EmbeddedDocument[],
+    _deferredEmbeddedDocuments: EmbeddedDocument[],
     index: ProjectIndex,
     api: SugarCubeParserAPI,
 ): CompletionList | null {
@@ -1331,24 +1311,22 @@ export function generateCompletions(
         api.allMacros(),
         index.getStoryData()?.storyFormat?.formatVersion,
     );
-    // What path completions read from the context, for a path
-    const pathSite = (path: Path): PathSite => ({ path, widget });
 
     let generated: GeneratedCompletions | null = null;
     switch (site.kind) {
         case "markup":
-            generated = generateSigilPathCompletions(
+            generated = generatePathCompletions(
                 document,
-                pathSite(site.path),
+                site.path,
+                widget,
                 index,
+                "none",
             );
             break;
         case "macro-name":
             generated = generateMacroNameCompletions(
                 document,
-                site.nameStart,
-                site.nameEnd,
-                site.close,
+                site,
                 openContainers,
                 index,
                 api,
@@ -1360,11 +1338,8 @@ export function generateCompletions(
         case "macro-close-name":
             generated = generateMacroCloseNameCompletions(
                 document,
-                site.nameStart,
-                site.nameEnd,
+                site,
                 position,
-                site.closable,
-                site.close,
             );
             break;
         case "passage-reference":
@@ -1375,7 +1350,7 @@ export function generateCompletions(
             );
             break;
         case "after-macro":
-            generated = generateMacroContainerCloseCompletions(site.macro);
+            generated = generateMacroContainerCloseCompletions(site);
             break;
         case "argument":
             generated = generateArgumentCompletions(
@@ -1386,16 +1361,11 @@ export function generateCompletions(
             );
             break;
         case "twinescript":
-            generated = withKeywordsFirst(
+            generated = generateMarkupTwineScriptCompletions(
                 document,
-                site.path,
-                markupOperatorsAt(document, site),
-                generateTwineScriptPathCompletions(
-                    document,
-                    site.in,
-                    pathSite(site.path),
-                    index,
-                ),
+                site,
+                widget,
+                index,
             );
             break;
         case "script":

@@ -54,6 +54,10 @@ export interface Path {
      */
     start: number;
     /**
+     * Document offset of the path's end: the position.
+     */
+    end: number;
+    /**
      * Document offset of the end of the identifier the position is in. The
      * path's text ends at the position, but identifier characters (`[\w$]`)
      * after it run to here. It's the position if none follow.
@@ -192,6 +196,11 @@ export type CompletionSite =
            */
           argumentsStart: number;
           /**
+           * Kind of TwineScript the macro's arguments are, if they're
+           * TwineScript.
+           */
+          twineScriptKind: TwineScriptKind | undefined;
+          /**
            * Index of the argument the position is in.
            */
           argumentIndex: number;
@@ -263,7 +272,7 @@ export interface CompletionContext {
  * @param floor Offset before which the path can't start.
  * @returns The path, with the end of the identifier the offset is in.
  */
-export function pathEndingAt(text: string, offset: number, floor = 0): Path {
+function pathEndingAt(text: string, offset: number, floor = 0): Path {
     let start = offset;
     for (;;) {
         while (start > floor && /[\w.$]/.test(text[start - 1])) --start;
@@ -280,7 +289,12 @@ export function pathEndingAt(text: string, offset: number, floor = 0): Path {
     let identifierEnd = offset;
     while (identifierEnd < text.length && /[\w$]/.test(text[identifierEnd]))
         ++identifierEnd;
-    return { text: text.slice(start, offset), start, identifierEnd };
+    return {
+        text: text.slice(start, offset),
+        start,
+        end: offset,
+        identifierEnd,
+    };
 }
 
 const macroBodyPieceRegexes = Object.values(sc2MacroBodyPieces).map(
@@ -635,6 +649,7 @@ function classifyInMacro(
         path: pathEndingAt(text, offset, passageOffset + head.headEnd),
         macro: head.ref,
         argumentsStart: passageOffset + head.headEnd,
+        twineScriptKind: head.ref.info?.twineScriptArguments,
         argumentIndex,
         earlierArguments: tokens.slice(0, argumentIndex),
         currentArgument,

@@ -137,22 +137,33 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 6: Make SugarCube's generators alike
 
-- [ ] `definitionCandidates(symbolKind, itemKind, index)` and `rangedCompletions(document, start, end, candidates)`, null when empty, used by:
+- [x] `definitionCandidates(symbolKind, itemKind, index)` and `rangedCompletions(document, start, end, candidates)`, null when empty, used by:
   - the template generator
   - the audio `ids()` closure
   - the definitions block in macro names
   - the 11 `Range.create(positionAt, positionAt)` sites
-- [ ] One `macroCandidate(name, isContainer, hasArguments, range)` for the two macro-name snippet blocks. Widget definitions pass `hasArguments=false`, as today.
-- [ ] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`. Since ticket 47 both return only their names or IDs for a bareword, so they can share more than the span. They differ when there's nothing to offer: audio returns null, passages an empty list.
-- [ ] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. The argument site already has `argumentsStart` (ticket 46); give it its TwineScript kind too.
-- [ ] One `generatePathCompletions(document, path, widget, index, apis: "none" | "macro" | "script")` replacing `generatePathCompletions`, `generateSigilPathCompletions`, `generateTwineScriptPathCompletions` and `generateScriptCompletions`.
-- [ ] Tidy the dispatch:
+- [x] One `macroCandidate(name, isContainer, hasArguments, range)` for the two macro-name snippet blocks. Widget definitions pass `hasArguments=false`, as today.
+- [x] `argumentValueSpan(site)` shared by the passage and audio argument generators. Rename `couldBePassageBareword` to `couldBeBareword`. Since ticket 47 both return only their names or IDs for a bareword, so they can share more than the span. They differ when there's nothing to offer: audio returns null, passages an empty list.
+- [x] One `operatorsAt` replacing `argumentOperatorsAt` and `markupOperatorsAt`. The argument site already has `argumentsStart` (ticket 46); give it its TwineScript kind too.
+- [x] One `generatePathCompletions(document, path, widget, index, apis: "none" | "macro" | "script")` replacing `generatePathCompletions`, `generateSigilPathCompletions`, `generateTwineScriptPathCompletions` and `generateScriptCompletions`.
+- [x] Tidy the dispatch:
   - pass every generator its site the same way, and drop `PathSite`
   - extract `generateMarkupTwineScriptCompletions` from the `twinescript` case
   - have `generateArgumentValueCompletions` stop returning three states (`null | undefined | list`)
   - add an `end` to `Path` instead of computing `path.start + path.text.length` in 5 places
   - inline `withKeywordsFirst`, and `generateMarkupCompletions` once phase 4 leaves it a wrapper
-- [ ] Remove the `pathEndingAt` export. Keep `deferredEmbeddedDocuments`, which the `StoryFormatParser` interface requires and Chapbook reads; mark it unused.
+- [x] Remove the `pathEndingAt` export. Keep `deferredEmbeddedDocuments`, which the `StoryFormatParser` interface requires and Chapbook reads; mark it unused.
+
+  Done 2026-12-05. Ticket 48 left the generators as phase 4 did, apart from link targets coming in as `passage-reference` sites. Where the work differs from the list:
+  - `rangeOf(document, start, end)` sits beside `rangedCompletions` for ranges that aren't a null-when-empty list: variables and passage names, which return an empty list to block what comes after them, close-name and snippet edits, and keyword ranges. The only other `Range.create` left is `argumentParameterType`'s empty range.
+  - Macro definitions go through `macroCandidate`, not `definitionCandidates`, since each needs its own container flag. `definitionCandidates` serves templates and audio IDs.
+  - The three-state return had moved to `generateAudioArgumentCompletions`. `generateArgumentValueCompletions` now gets the value with `argumentValueSpan` and decides itself whether the argument takes audio IDs or a passage, so both generators return a list or null. A bareword passage argument's range still ends at the position (see Outcome).
+  - `generateScriptCompletions` stays as a short wrapper, like the new `generateMarkupTwineScriptCompletions`: it holds the script site's rule that plain JavaScript gets nothing for a sigiled path. The other three path generators are now `generatePathCompletions(document, path, widget, index, apis)`.
+  - `withCandidatesFirst` folded into `withKeywordsFirst`, which takes the keywords' path.
+  - `operatorsAt` absorbed `twineScriptOperatorsAt` too. The argument site's new `twineScriptKind` is undefined when a macro's arguments aren't TwineScript.
+  - Generators take their site object; `SiteOf<kind>` names a site's type. `deferredEmbeddedDocuments` is `_deferredEmbeddedDocuments`.
+
+  No behavior changed. The classifier test's path summary reads `Path.end`. Tests: SugarCube 285, classifier 164, server 151, unchanged; 3019 pass.
 
 ### Phase 7: Share list building and path completions across formats
 
@@ -175,7 +186,7 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 8: Sort order
 
-- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then everything else) instead of the `"0"`/`"1"` prefixes in `withCandidatesFirst`. Since ticket 47, audio IDs no longer share a list with variables, so the nested `10x`/`11x` prefixes are gone and `withKeywordsFirst` is `withCandidatesFirst`'s only caller. Close names (innermost first) keep their order inside a tier.
+- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then everything else) instead of the `"0"`/`"1"` prefixes in `withKeywordsFirst`. Since ticket 47, audio IDs no longer share a list with variables, so the nested `10x`/`11x` prefixes are gone, and phase 6 folded `withCandidatesFirst` into `withKeywordsFirst`. Close names (innermost first) keep their order inside a tier.
 - [ ] Decide the order inside the API list, which mixes five kinds sorted by label, and across the generators that never set sortText (Chapbook, links, tags, headers). Keywords are the only group that shares a list with the others today: variables and APIs never do, and passage names never meet either.
 - [ ] Tests assert order, not literal sortText, so the existing order tests (the close-name order test in `sugarcube-completions.test.ts`, the keyword table in `completions.test.ts`) should pass unchanged. Add an order row for any list whose order the decision changes.
 
