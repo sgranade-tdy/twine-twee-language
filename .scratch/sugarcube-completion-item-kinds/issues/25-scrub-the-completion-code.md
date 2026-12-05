@@ -66,9 +66,9 @@ Phase 1 is test-only. Behavior doesn't change, and every test keeps its meaning.
 
 Phase 2 is test-only. Merge rather than delete wherever a row pins its own boundary.
 
-- [ ] Merge the SugarCube labels tables (:314, :968, :1792) into one, and the kind and edit tables (:394, :1723) into one.
-- [ ] Fold the loose API tests into the tables: :1535, :1567, :1635, :1639, :1699, :1706.
-- [ ] Drop the redundant tests the audit found, after checking each one again:
+- [x] Merge the SugarCube labels tables (:314, :968, :1792) into one, and the kind and edit tables (:394, :1723) into one.
+- [x] Fold the loose API tests into the tables: :1535, :1567, :1635, :1639, :1699, :1706.
+- [x] Drop the redundant tests the audit found, after checking each one again:
 
   | Drop | Covered by |
   | --- | --- |
@@ -82,11 +82,21 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
   | `completions.test.ts` :1291 | :1227 |
 
   Also keep only one or two of the `<<cas|`, `<<opt|` and `<<bre|` rows beside `<<els|`.
-- [ ] In `completions.test.ts`, keep the SugarCube rows that repeat classifier rows (:1450, :1481, :1507) only for what the generator adds (edit range, or null).
-- [ ] Left over from 1b's review, in `completions.test.ts`:
+- [x] In `completions.test.ts`, keep the SugarCube rows that repeat classifier rows (:1450, :1481, :1507) only for what the generator adds (edit range, or null).
+- [x] Left over from 1b's review, in `completions.test.ts`:
   - Turn the three `tt3-disable` tests in "Tags" ("should suggest diagnostic codes after a diagnostic-disabling tag" and the two after it) into one table of text, expected codes and edit range.
   - Make "should set the edit range to cover a partly typed tag" (`:: Testy [ta|]`) a row of the header-rule table if the row can still check that the labels come out in order. If it can't, keep the test.
   - Add an `embeddedCompletionsAt` helper for "Embedded Documents". Six tests there repeat the same setup: `buildDocument`, an `inner-uri` `EmbeddedDocument`, and `generateCompletions` with `mockApi`. The three passage-wide tests differ only in content, position and whether a story format is set.
+
+  Done 2026-12-05. The ticket's line numbers were from c568be2; a review agent remapped them and confirmed every drop. The approved changes beyond the list:
+  - The labels tables merged into one, in which "nothing" is `[]` and means no list or an empty one, since phase 6 changes which generators return null. Its labels now compare as members, not in order; the close-name order test still pins order.
+  - The API kind rows joined the completion table, which checks `deep.include` and the completed text instead of an exact one-item list. The dropped tests that relied on the exact list (`Config.ui.u`, `Sa`, `clon`) became labels rows instead, and `Sug` got one too. The completed text covers the `window.SugarCube.` edit-range test, which went.
+  - Extra drops the review found: the `/* <<se| */` row (same as `/* <<pr| */`), "should call story formats' generateCompletions method" (the embedded-document and deferred-document tests make the same call), and Chapbook's required-URL-argument-with-comma row (the row with required properties covers it). The widget-at-version loop became a 2.0.0 row of the macro-version table.
+  - "No closing container macro with following text and a `>>`" became a snippet-table row, which now also checks there's no snippet.
+  - In `completions.test.ts`, the classifier-repeat bullet dropped the five "which suggestions" rows that SugarCube's own tests cover (`<<= Sa|`, the three `<<goto` rows and `data-passage`). The rest have no SugarCube-level test, and the keyword table pins the keywords-first order end to end, so both stay.
+  - The header-rule table's project tag is now `tag`, which sorts before `tt3-disable`, so it checks label order as the partly-typed-tag test did.
+
+  Tests: SugarCube 292 → 282, server 124 → 117, Chapbook 60 → 58.
 
 ### Phase 3: One catalog list of completable APIs
 
