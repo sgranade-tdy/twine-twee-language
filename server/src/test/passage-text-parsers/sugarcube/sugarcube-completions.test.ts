@@ -279,453 +279,498 @@ describe("SugarCube Completions", () => {
     // [text, labels, version], where an undefined version is unknown. The
     // labels can come in any order; an empty list means no list, or an
     // empty one.
-    for (const row of [
-        // Variables. Not the reference being typed
-        ["$go|", ["$gold"]],
-        ["<<= _t|", ["_tmpOther"]],
-        ["$player.na|", ["name"]],
-        ["$xy|z", []],
-        ["<<= $player.na|", ["name"]],
-        // A name referenced elsewhere stays
-        ["<<= $go>> <<= $go|", ["$gold", "$go"]],
-        ["<<= $go| $go", ["$gold", "$go"]],
-        ["$player.na <<= $player.na|", ["name", "na"]],
-        // Through a state root, without the sigil
-        ["<<= State.variables.|", ["x", "gold", "player"]],
-        ["<<= State.variables.go|", ["gold"]],
-        ["<<= State.variables.player.|", ["name"]],
-        ["<<= State.temporary.|", ["tmpOther"]],
-        ["<<= variables().go|", ["gold"]],
-        ["<<= temporary().|", ["tmpOther"]],
-        ["<<= SugarCube.State.variables.go|", ["gold"]],
-        ["<<= window.SugarCube.State.variables.go|", ["gold"]],
-        ["<<= SugarCube.setup.d|", ["difficulty"]],
-        ["<<= setup.d|", ["difficulty"]],
-        // Not a state root
-        ["<<= State.v|", ["State.variables"]],
-        // Widget special variables, only inside a widget
-        ['<<widget "w">><<= _ar|', ["_args"]],
-        ['<<widget "w" container>><<= _co|', ["_contents"]],
-        ['<<widget "w">><<= _co|', []],
-        ["<<= _ar|", []],
-        ['<<widget "w">><</widget>><<= _ar|', []],
-        ['<<widget "w">>_ar|', ["_args"]],
-        ['<<widget "w">>\nText\n<<= _ar|', ["_args"]],
-        ['<<widget "w">><<= State.temporary.ar|', ["args"]],
-        [
-            '<<widget "w" container>><<= temporary().|',
-            ["args", "contents", "tmpOther"],
-        ],
-        // `_args` and `_contents` arrived, and `$args` was deprecated, in
-        // 2.36.0
-        ['<<widget "w">><<= $ar|', []],
-        ['<<widget "w">><<= $ar|', ["$args"], "2.35.0"],
-        ['<<widget "w">><<= _ar|', [], "2.35.0"],
-        ['<<widget "w">><<= _ar|', ["_args"], "2.36.0"],
-        ['<<widget "w">><<= State.variables.ar|', ["args"], "2.35.0"],
-        ['<<widget "w">><<= $ar|', ["$args"], undefined],
-        ['<<widget "w">><<= _ar|', ["_args"], undefined],
-        // Templates, from 2.29.0
-        ["?yo|", ["yolo", "yodel"]],
-        // The client filters them
-        ["?yol|", ["yolo", "yodel"]],
-        ["Really?|", ["yolo", "yodel"]],
-        ["?yo|", [], "2.28.0"],
-        ["?yo|", ["yolo", "yodel"], undefined],
-        ["[[?yo|", []],
-        ["/* ?yo| */", []],
-        // Audio IDs. A selector also offers the reserved groups and
-        // `:not(`, and the client filters them.
-        ['<<audio "b|', audioSelectorLabels],
-        ['<<audio "|', audioSelectorLabels],
-        ['<<audio ":ui:not(b|', audioSelectorLabels],
-        ['<<audio "bgm :u|i" play>>', audioSelectorLabels],
-        ['<<createplaylist "x">><<track "|', ["bgm"]],
-        ['<<playlist "|', ["pl"]],
-        ["<<removeplaylist '|", ["pl"]],
-        ['<<removeaudiogroup "|', [":ui"]],
-        // SugarCube reads a bareword ID as a string, not TwineScript, so
-        // it gets only the IDs, as a bareword passage name does
-        ["<<audio B|", audioSelectorLabels],
-        ["<<audio |", audioSelectorLabels],
-        ["<<playlist p|", ["pl"]],
-        // A sigil starts a variable, which SugarCube evaluates
-        ["<<audio $x|", ["$x"]],
-        ["<<playlist $x|", ["$x"]],
-        // Not where an ID is defined, or in an action
-        ['<<cacheaudio "|', []],
-        ['<<audio "bgm" "|', []],
-        // Macros, and where macros don't complete
-        ["<<if $x>>|", ["<</if>>"]],
-        ['<<link "go">>|', ["<</link>>"]],
-        // Only after an opening container macro
-        ["<<set $x to 1>>|", []],
-        ["<<if $x>><</if>>|", []],
-        ["<<if $x>><<endif>>|", []],
-        // Child macros only inside an open parent
-        ["<<els|", []],
-        ["<<if true>><<els|", ["elseif", "else"]],
-        ["<<cas|", []],
-        ["<<switch $x>><<cas|", ["case"]],
-        ["<<if true>><</if>><<els|", []],
-        ["<<if true>><<endif>><<els|", []],
-        ["<<for _i to 0; _i lt 3; _i++>><<bre|", ["break"]],
-        ["<<createplaylist 'p'>><<tra|", ["track"]],
-        ["<<if true>>\ntext\n<<els|", ["elseif", "else"]],
-        ['<<if true>><<link "go">><<els|', ["elseif", "else"]],
-        // Open containers' names after `<</` (the sort test below pins their
-        // order)
-        ["<<if true>>x<</|", ["if"]],
-        ["<<if true>><<for _i range 3>>x<</|", ["for", "if"]],
-        ["<<if true>>x<</i|", ["if"]],
-        ["<</|", []],
-        ['<<widget "w">>x<</|', ["widget"]],
-        ["<<if true>>\nx\n<</|", ["if"]],
-        ["<<if true>><<if false>>x<</|", ["if"]],
-        ["<<if true>><</if>>x<</|", []],
-        // Only `<</script>>` closes anything in a `<<script>>` body
-        ["<<script>>x<</|", ["script"]],
-        ["<<if true>><<script>>x<</|", ["script"]],
-        ["<<if true>><<script>>x<</|script>>", ["script"]],
-        ["<<script>>x<</i|", []],
-        ['<<script>>"<</|"', ["script"]],
-        // A closing tag being typed ends the body, so a comment it's in
-        // is plain text
-        ["<<script>>/* <</| */", ["script"]],
-        ["<<if true>>/* <</| */", ["if"]],
-        ["/* <</| */", []],
-        // Ticket 28's closing name comes before script completions
-        ["<<script>>x<</s|", ["script"]],
-        // A script passage has no macros to close
-        [":: P [script]\n<</setu|", ["setup"]],
-        // SugarCube wikifies a link's text, so a string still gets
-        // variables, but a `<<` in it doesn't open a macro
-        ['<<link "$x|', ["$x"]],
-        // A variable can name the passage
-        ["<<goto $x|", ["$x"]],
-        ['<<= "<<se|', []],
-        // A `<<` in a comment or a block SugarCube doesn't parse
-        ["/% <<se| %/", []],
-        ["<!-- <<se| -->", []],
-        ["{{{ <<se| }}}", []],
-        ['""" <<se| """', []],
-        ["<nowiki><<se|</nowiki>", []],
-        ["<html><<se|</html>", []],
-        ["<script><<se|</script>", []],
-        ["<style><<se|</style>", []],
-        // An opener inside a macro tag, complete or being typed, is
-        // part of the tag
-        ['<<set $z to "/*">> <<pr| */', ["print", "prepend"]],
-        ['<<set $z to "/*" + $go|>> */', ["$gold"]],
-        ['<<set $z to "/*" + $go| */', ["$gold"]],
-        // A quoted string in a macro tag can span newlines
-        ['<<set $x to "a\n>> <<pr|">>', []],
-        [
-            '<<link "/*" "Oth|">> */',
+    for (const [group, rows] of Object.entries({
+        "Variables, templates and audio IDs": [
+            // Not the reference being typed
+            ["$go|", ["$gold"]],
+            ["<<= _t|", ["_tmpOther"]],
+            ["$player.na|", ["name"]],
+            ["$xy|z", []],
+            ["<<= $player.na|", ["name"]],
+            // A name referenced elsewhere stays
+            ["<<= $go>> <<= $go|", ["$gold", "$go"]],
+            ["<<= $go| $go", ["$gold", "$go"]],
+            ["$player.na <<= $player.na|", ["name", "na"]],
+            // Through a state root, without the sigil
+            ["<<= State.variables.|", ["x", "gold", "player"]],
+            ["<<= State.variables.go|", ["gold"]],
+            ["<<= State.variables.player.|", ["name"]],
+            ["<<= State.temporary.|", ["tmpOther"]],
+            ["<<= variables().go|", ["gold"]],
+            ["<<= temporary().|", ["tmpOther"]],
+            ["<<= SugarCube.State.variables.go|", ["gold"]],
+            ["<<= window.SugarCube.State.variables.go|", ["gold"]],
+            ["<<= SugarCube.setup.d|", ["difficulty"]],
+            ["<<= setup.d|", ["difficulty"]],
+            // Not a state root
+            ["<<= State.v|", ["State.variables"]],
+            // Widget special variables, only inside a widget
+            ['<<widget "w">><<= _ar|', ["_args"]],
+            ['<<widget "w" container>><<= _co|', ["_contents"]],
+            ['<<widget "w">><<= _co|', []],
+            ["<<= _ar|", []],
+            ['<<widget "w">><</widget>><<= _ar|', []],
+            ['<<widget "w">>_ar|', ["_args"]],
+            ['<<widget "w">>\nText\n<<= _ar|', ["_args"]],
+            ['<<widget "w">><<= State.temporary.ar|', ["args"]],
             [
-                "Audio",
-                "Other",
-                "Passage",
-                "StoryData",
-                "StoryInit",
-                "Templates",
+                '<<widget "w" container>><<= temporary().|',
+                ["args", "contents", "tmpOther"],
             ],
+            // `_args` and `_contents` arrived, and `$args` was deprecated, in
+            // 2.36.0
+            ['<<widget "w">><<= $ar|', []],
+            ['<<widget "w">><<= $ar|', ["$args"], "2.35.0"],
+            ['<<widget "w">><<= _ar|', [], "2.35.0"],
+            ['<<widget "w">><<= _ar|', ["_args"], "2.36.0"],
+            ['<<widget "w">><<= State.variables.ar|', ["args"], "2.35.0"],
+            ['<<widget "w">><<= $ar|', ["$args"], undefined],
+            ['<<widget "w">><<= _ar|', ["_args"], undefined],
+            // Templates, from 2.29.0
+            ["?yo|", ["yolo", "yodel"]],
+            // The client filters them
+            ["?yol|", ["yolo", "yodel"]],
+            ["Really?|", ["yolo", "yodel"]],
+            ["?yo|", [], "2.28.0"],
+            ["?yo|", ["yolo", "yodel"], undefined],
+            ["[[?yo|", []],
+            ["/* ?yo| */", []],
+            // Audio IDs. A selector also offers the reserved groups and
+            // `:not(`, and the client filters them.
+            ['<<audio "b|', audioSelectorLabels],
+            ['<<audio "|', audioSelectorLabels],
+            ['<<audio ":ui:not(b|', audioSelectorLabels],
+            ['<<audio "bgm :u|i" play>>', audioSelectorLabels],
+            ['<<createplaylist "x">><<track "|', ["bgm"]],
+            ['<<playlist "|', ["pl"]],
+            ["<<removeplaylist '|", ["pl"]],
+            ['<<removeaudiogroup "|', [":ui"]],
+            // SugarCube reads a bareword ID as a string, not TwineScript, so
+            // it gets only the IDs, as a bareword passage name does
+            ["<<audio B|", audioSelectorLabels],
+            ["<<audio |", audioSelectorLabels],
+            ["<<playlist p|", ["pl"]],
+            // A sigil starts a variable, which SugarCube evaluates
+            ["<<audio $x|", ["$x"]],
+            ["<<playlist $x|", ["$x"]],
+            // Not where an ID is defined, or in an action
+            ['<<cacheaudio "|', []],
+            ['<<audio "bgm" "|', []],
         ],
-        [
-            '<<link "/*" "Oth| */',
+        "Macros and blocks": [
+            ["<<if $x>>|", ["<</if>>"]],
+            ['<<link "go">>|', ["<</link>>"]],
+            // Only after an opening container macro
+            ["<<set $x to 1>>|", []],
+            ["<<if $x>><</if>>|", []],
+            ["<<if $x>><<endif>>|", []],
+            // Child macros only inside an open parent
+            ["<<els|", []],
+            ["<<if true>><<els|", ["elseif", "else"]],
+            ["<<cas|", []],
+            ["<<switch $x>><<cas|", ["case"]],
+            ["<<if true>><</if>><<els|", []],
+            ["<<if true>><<endif>><<els|", []],
+            ["<<for _i to 0; _i lt 3; _i++>><<bre|", ["break"]],
+            ["<<createplaylist 'p'>><<tra|", ["track"]],
+            ["<<if true>>\ntext\n<<els|", ["elseif", "else"]],
+            ['<<if true>><<link "go">><<els|', ["elseif", "else"]],
+            // Open containers' names after `<</` (the sort test below pins their
+            // order)
+            ["<<if true>>x<</|", ["if"]],
+            ["<<if true>><<for _i range 3>>x<</|", ["for", "if"]],
+            ["<<if true>>x<</i|", ["if"]],
+            ["<</|", []],
+            ['<<widget "w">>x<</|', ["widget"]],
+            ["<<if true>>\nx\n<</|", ["if"]],
+            ["<<if true>><<if false>>x<</|", ["if"]],
+            ["<<if true>><</if>>x<</|", []],
+            // Only `<</script>>` closes anything in a `<<script>>` body
+            ["<<script>>x<</|", ["script"]],
+            ["<<if true>><<script>>x<</|", ["script"]],
+            ["<<if true>><<script>>x<</|script>>", ["script"]],
+            ["<<script>>x<</i|", []],
+            ['<<script>>"<</|"', ["script"]],
+            // A closing tag being typed ends the body, so a comment it's in
+            // is plain text
+            ["<<script>>/* <</| */", ["script"]],
+            ["<<if true>>/* <</| */", ["if"]],
+            ["/* <</| */", []],
+            // Ticket 28's closing name comes before script completions
+            ["<<script>>x<</s|", ["script"]],
+            // A script passage has no macros to close
+            [":: P [script]\n<</setu|", ["setup"]],
+            // SugarCube wikifies a link's text, so a string still gets
+            // variables, but a `<<` in it doesn't open a macro
+            ['<<link "$x|', ["$x"]],
+            // A variable can name the passage
+            ["<<goto $x|", ["$x"]],
+            ['<<= "<<se|', []],
+            // A `<<` in a comment or a block SugarCube doesn't parse
+            ["/% <<se| %/", []],
+            ["<!-- <<se| -->", []],
+            ["{{{ <<se| }}}", []],
+            ['""" <<se| """', []],
+            ["<nowiki><<se|</nowiki>", []],
+            ["<html><<se|</html>", []],
+            ["<script><<se|</script>", []],
+            ["<style><<se|</style>", []],
+            // An opener inside a macro tag, complete or being typed, is
+            // part of the tag
+            ['<<set $z to "/*">> <<pr| */', ["print", "prepend"]],
+            ['<<set $z to "/*" + $go|>> */', ["$gold"]],
+            ['<<set $z to "/*" + $go| */', ["$gold"]],
+            // A quoted string in a macro tag can span newlines
+            ['<<set $x to "a\n>> <<pr|">>', []],
             [
-                "Audio",
-                "Other",
-                "Passage",
-                "StoryData",
-                "StoryInit",
-                "Templates",
+                '<<link "/*" "Oth|">> */',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
             ],
-        ],
-        ["/* <<pr| */", []],
-        // Complete markup that starts first takes openers and macro
-        // tags; a link being typed doesn't
-        ["[[a/*b->P]] <<pr| */", ["print", "prepend"]],
-        ['<a title="<<pr|">', []],
-        ["[[<<pr|", ["print", "prepend"]],
-        // An SVG block hides all but the <a> and <image> tags SugarCube
-        // reads
-        ["<svg><<pr|</svg>", []],
-        [
-            '<svg><a data-passage="|"></a></svg>',
             [
-                "Audio",
-                "Other",
-                "Passage",
-                "StoryData",
-                "StoryInit",
-                "Templates",
+                '<<link "/*" "Oth| */',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
             ],
+            ["/* <<pr| */", []],
+            // Complete markup that starts first takes openers and macro
+            // tags; a link being typed doesn't
+            ["[[a/*b->P]] <<pr| */", ["print", "prepend"]],
+            ['<a title="<<pr|">', []],
+            ["[[<<pr|", ["print", "prepend"]],
+            // An SVG block hides all but the <a> and <image> tags SugarCube
+            // reads
+            ["<svg><<pr|</svg>", []],
+            [
+                '<svg><a data-passage="|"></a></svg>',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
+            ],
+            ['<svg><a data-passage="P" @title="$go|"></a></svg>', ["$gold"]],
+            ['<svg><rect @title="$go|"/></svg>', []],
+            ['<svg><rect data-passage="|"/></svg>', []],
+            // Script code gets APIs
+            [":: S [script]\nSa|", ["Save"]],
+            [":: S [script]\nSave.b|", ["Save.base64", "Save.browser"]],
+            ["<<script>>\nSa|\n<</script>>", ["Save"]],
+            [':: S [script]\nconst a = "<<";\nSa|', ["Save"]],
+            [":: S [script]\nSave.sl|", []], // Deprecated in 2.37.0
+            [":: S [script]\nSave.sl|", ["Save.slots"], "2.36.0"],
+            [":: S [script]\ntrig|", [], "2.36.0"],
+            // Story variables through a state root and story data objects'
+            // properties, but sigils aren't variables in JavaScript
+            [":: S [script]\nState.variables.go|", ["gold"]],
+            [":: S [script]\nsetup.d|", ["difficulty"]],
+            [":: S [script]\n$go|", []],
+            ["<<script>>$go|", []],
+            // A TwineScript body has sigiled variables
+            ["<<script TwineScript>>$go|", ["$gold"]],
+            ["<<script TwineScript>>$player.na|", ["name"]],
+            ["<<script TwineScript>>Sa|", ["Save"]],
+            // Task objects and SugarCube's members of host objects only in
+            // script code
+            [":: S [script]\nprer|", ["prerender"], "2.30.0"],
+            [":: S [script]\nprer|", [], "2.31.0"],
+            ["<<script>>prer|", ["prerender"], "2.30.0"],
+            ["<<= prer|", [], "2.30.0"],
+            [":: S [script]\nJSON.re|", ["JSON.reviveWrapper"], "2.36.0"],
+            [":: S [script]\nJSON.re|", [], "2.37.0"],
+            [":: S [script]\nJSON.p|", [], "2.36.0"],
+            [":: S [script]\nJS|", [], "2.36.0"],
+            ["<<= JSON.re|", [], "2.36.0"],
+            // A passage header
+            [":: P $x|", []],
+            // A string or comment in a macro's arguments
+            ["<<print 'Sa|", []],
+            ["<<= /* Sa|", []],
+            ["<<= $x\n// Sa|\n>>", []],
         ],
-        ['<svg><a data-passage="P" @title="$go|"></a></svg>', ["$gold"]],
-        ['<svg><rect @title="$go|"/></svg>', []],
-        ['<svg><rect data-passage="|"/></svg>', []],
-        // Script code gets APIs
-        [":: S [script]\nSa|", ["Save"]],
-        [":: S [script]\nSave.b|", ["Save.base64", "Save.browser"]],
-        ["<<script>>\nSa|\n<</script>>", ["Save"]],
-        [':: S [script]\nconst a = "<<";\nSa|', ["Save"]],
-        [":: S [script]\nSave.sl|", []], // Deprecated in 2.37.0
-        [":: S [script]\nSave.sl|", ["Save.slots"], "2.36.0"],
-        [":: S [script]\ntrig|", [], "2.36.0"],
-        // Story variables through a state root and story data objects'
-        // properties, but sigils aren't variables in JavaScript
-        [":: S [script]\nState.variables.go|", ["gold"]],
-        [":: S [script]\nsetup.d|", ["difficulty"]],
-        [":: S [script]\n$go|", []],
-        ["<<script>>$go|", []],
-        // A TwineScript body has sigiled variables
-        ["<<script TwineScript>>$go|", ["$gold"]],
-        ["<<script TwineScript>>$player.na|", ["name"]],
-        ["<<script TwineScript>>Sa|", ["Save"]],
-        // Task objects and SugarCube's members of host objects only in
-        // script code
-        [":: S [script]\nprer|", ["prerender"], "2.30.0"],
-        [":: S [script]\nprer|", [], "2.31.0"],
-        ["<<script>>prer|", ["prerender"], "2.30.0"],
-        ["<<= prer|", [], "2.30.0"],
-        [":: S [script]\nJSON.re|", ["JSON.reviveWrapper"], "2.36.0"],
-        [":: S [script]\nJSON.re|", [], "2.37.0"],
-        [":: S [script]\nJSON.p|", [], "2.36.0"],
-        [":: S [script]\nJS|", [], "2.36.0"],
-        ["<<= JSON.re|", [], "2.36.0"],
-        // A passage header
-        [":: P $x|", []],
-        // A string or comment in a macro's arguments
-        ["<<print 'Sa|", []],
-        ["<<= /* Sa|", []],
-        ["<<= $x\n// Sa|\n>>", []],
-        // APIs
-        ["<<= clon|", ["clone"], "2.35.0"],
-        ["<<= Sa|", ["Save"], "2.37.0"],
-        ["<<= Sug|", ["SugarCube"]],
-        ["<<= Config.ui.u|", ["Config.ui.updateStoryElements"], "2.0.0"],
-        // `Save.ok` until 2.37.0, `Save.onLoad` and `Save.onSave` from it
-        ["<<= Save.o|", ["Save.ok"], "2.35.0"],
-        ["<<= Save.o|", ["Save.onLoad", "Save.onSave"], "2.37.0"],
-        ["<<= Save.b|", ["Save.base64", "Save.browser"], "2.37.0"],
-        // Without a format version, completions don't gate by version or
-        // drop deprecated APIs
-        ["<<= Save.o|", ["Save.ok", "Save.onLoad", "Save.onSave"], undefined],
-        ["<<= Save.b|", ["Save.base64", "Save.browser"], undefined],
-        [
-            "<<= Config.saves.a|",
-            ["Config.saves.autoload", "Config.saves.autosave"],
-            undefined,
+        API: [
+            ["<<= clon|", ["clone"], "2.35.0"],
+            ["<<= Sa|", ["Save"], "2.37.0"],
+            ["<<= Sug|", ["SugarCube"]],
+            ["<<= Config.ui.u|", ["Config.ui.updateStoryElements"], "2.0.0"],
+            // `Save.ok` until 2.37.0, `Save.onLoad` and `Save.onSave` from it
+            ["<<= Save.o|", ["Save.ok"], "2.35.0"],
+            ["<<= Save.o|", ["Save.onLoad", "Save.onSave"], "2.37.0"],
+            ["<<= Save.b|", ["Save.base64", "Save.browser"], "2.37.0"],
+            // Without a format version, completions don't gate by version or
+            // drop deprecated APIs
+            [
+                "<<= Save.o|",
+                ["Save.ok", "Save.onLoad", "Save.onSave"],
+                undefined,
+            ],
+            ["<<= Save.b|", ["Save.base64", "Save.browser"], undefined],
+            [
+                "<<= Config.saves.a|",
+                ["Config.saves.autoload", "Config.saves.autosave"],
+                undefined,
+            ],
+            ["<<= Story.t|", ["Story.title"], undefined],
+            ["<<= trig|", ["triggerEvent"], undefined],
+            // After the `SugarCube.` prefix, only what SugarCube exports
+            [
+                "<<= SugarCube.Save.b|",
+                ["SugarCube.Save.base64", "SugarCube.Save.browser"],
+            ],
+            ["<<= SugarCube.Save.ok|", []], // Deprecated in 2.37.0
+            ["<<= SugarCube.Lo|", []], // `LoadScreen` isn't exported
+            ["<<= SugarCube.Templ|", []], // Nor is `Template`
+            ["<<= SugarCube.l10n|", []], // Nor is `l10nStrings`
+            ["<<= SugarCube.cl|", []], // Nor are global functions
+            ["<<= SugarCube.prer|", []], // Nor are task objects
+            ["<<= SugarCube.Sug|", []],
+            // A `>>` inside a string doesn't end the macro, and a `<<` in a
+            // string doesn't open one
+            ['<<= ">>" + Sa|', ["Save"]],
+            ['<<= "<<" + Sa|', ["Save"]],
+            // After a closed string, and in a template substitution, which
+            // is an expression
+            ['<<= "a" + Sa|', ["Save"]],
+            ["<<= `${Sa|", ["Save"]],
         ],
-        ["<<= Story.t|", ["Story.title"], undefined],
-        ["<<= trig|", ["triggerEvent"], undefined],
-        // After the `SugarCube.` prefix, only what SugarCube exports
-        [
-            "<<= SugarCube.Save.b|",
-            ["SugarCube.Save.base64", "SugarCube.Save.browser"],
-        ],
-        ["<<= SugarCube.Save.ok|", []], // Deprecated in 2.37.0
-        ["<<= SugarCube.Lo|", []], // `LoadScreen` isn't exported
-        ["<<= SugarCube.Templ|", []], // Nor is `Template`
-        ["<<= SugarCube.l10n|", []], // Nor is `l10nStrings`
-        ["<<= SugarCube.cl|", []], // Nor are global functions
-        ["<<= SugarCube.prer|", []], // Nor are task objects
-        ["<<= SugarCube.Sug|", []],
-        // A `>>` inside a string doesn't end the macro, and a `<<` in a
-        // string doesn't open one
-        ['<<= ">>" + Sa|', ["Save"]],
-        ['<<= "<<" + Sa|', ["Save"]],
-        // After a closed string, and in a template substitution, which
-        // is an expression
-        ['<<= "a" + Sa|', ["Save"]],
-        ["<<= `${Sa|", ["Save"]],
-    ] as const) {
-        const [text, labels] = row;
-        const version = row.length === 3 ? row[2] : "2.37.3";
-        it(`should suggest ${labels.join(", ") || "nothing"} at ${JSON.stringify(text)} in ${version ?? "an unknown version"}`, () => {
-            expect(completionLabelsAt(text, version) ?? []).to.have.members(
-                labels,
-            );
+    } as const)) {
+        describe(group, () => {
+            for (const row of rows) {
+                const [text, labels] = row;
+                const version = row.length === 3 ? row[2] : "2.37.3";
+                it(`should suggest ${labels.join(", ") || "nothing"} at ${JSON.stringify(text)} in ${version ?? "an unknown version"}`, () => {
+                    expect(
+                        completionLabelsAt(text, version) ?? [],
+                    ).to.have.members(labels);
+                });
+            }
         });
     }
 
     // Each row is [text, label, kind, completed text], at SugarCube 2.37.3,
     // or with a version after them
-    for (const row of [
-        ["$go|", "$gold", "Variable", "$gold"],
-        ["$player.na|", "name", "Property", "$player.name"],
-        ["Say ?yo|l there", "yolo", "Constant", "Say ?yolo there"],
-        ["?yo|-ho", "yolo", "Constant", "?yolo"],
-        ['<<audio "b|gm" play>>', "bgm", "Constant", '<<audio "bgm" play>>'],
-        ['<<audio ":ui:not(b|', "bgm", "Constant", '<<audio ":ui:not(bgm'],
-        [
-            '<<audio "bgm :u|i:all">>',
-            ":ui",
-            "Constant",
-            '<<audio "bgm :ui:all">>',
+    for (const [group, rows] of Object.entries({
+        "Variables, templates and audio IDs": [
+            ["$go|", "$gold", "Variable", "$gold"],
+            ["$player.na|", "name", "Property", "$player.name"],
+            ["Say ?yo|l there", "yolo", "Constant", "Say ?yolo there"],
+            ["?yo|-ho", "yolo", "Constant", "?yolo"],
+            [
+                '<<audio "b|gm" play>>',
+                "bgm",
+                "Constant",
+                '<<audio "bgm" play>>',
+            ],
+            ['<<audio ":ui:not(b|', "bgm", "Constant", '<<audio ":ui:not(bgm'],
+            [
+                '<<audio "bgm :u|i:all">>',
+                ":ui",
+                "Constant",
+                '<<audio "bgm :ui:all">>',
+            ],
+            ['<<audio ":ui:|', ":not(", "Keyword", '<<audio ":ui:not('],
+            ["<<audio b|", "bgm", "Constant", "<<audio bgm"],
+            ["<<playlist p|l play>>", "pl", "Constant", "<<playlist pl play>>"],
+            [
+                "<<= State.variables.go|",
+                "gold",
+                "Variable",
+                "<<= State.variables.gold",
+            ],
+            [
+                "<<= variables().player.|",
+                "name",
+                "Property",
+                "<<= variables().player.name",
+            ],
+            [
+                "<<= SugarCube.setup.d|",
+                "difficulty",
+                "Property",
+                "<<= SugarCube.setup.difficulty",
+            ],
+            [
+                '<<widget "w">><<= _ar|',
+                "_args",
+                "Variable",
+                '<<widget "w">><<= _args',
+            ],
+            // The whole identifier at the cursor is replaced
+            ["<<= Sa|ve.browser>>", "Save", "Module", "<<= Save.browser>>"],
+            [
+                "<<= Save.b|rowser>>",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser>>",
+            ],
+            ["<<= Sa|", "Save", "Module", "<<= Save"],
+            [
+                "<<= Save.|browser>>",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser>>",
+            ],
+            ["$go|ld", "$gold", "Variable", "$gold"],
+            ["<<= $go|ld>>", "$gold", "Variable", "<<= $gold>>"],
+            ["$player.na|me.", "name", "Property", "$player.name."],
+            [
+                "<<= State.variables.go|ld>>",
+                "gold",
+                "Variable",
+                "<<= State.variables.gold>>",
+            ],
+            // In script code
+            [
+                ":: S [script]\nState.variables.go|",
+                "gold",
+                "Variable",
+                ":: S [script]\nState.variables.gold",
+            ],
+            [
+                ":: S [script]\nprer|",
+                "prerender",
+                "Variable",
+                ":: S [script]\nprerender",
+                "2.30.0",
+            ],
+            [
+                ":: S [script]\nJSON.re|",
+                "JSON.reviveWrapper",
+                "Method",
+                ":: S [script]\nJSON.reviveWrapper",
+                "2.36.0",
+            ],
         ],
-        ['<<audio ":ui:|', ":not(", "Keyword", '<<audio ":ui:not('],
-        ["<<audio b|", "bgm", "Constant", "<<audio bgm"],
-        ["<<playlist p|l play>>", "pl", "Constant", "<<playlist pl play>>"],
-        [
-            "<<= State.variables.go|",
-            "gold",
-            "Variable",
-            "<<= State.variables.gold",
+        API: [
+            [
+                "<<= Save.br|",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser",
+                "2.37.0",
+            ],
+            ["<<= Config.u|", "Config.ui", "Module", "<<= Config.ui", "2.0.0"],
+            [
+                "<<= Save.browser.sl|",
+                "Save.browser.slot",
+                "Module",
+                "<<= Save.browser.slot",
+                "2.37.0",
+            ],
+            [
+                "<<= Save.browser.cl|",
+                "Save.browser.clear",
+                "Method",
+                "<<= Save.browser.clear",
+                "2.37.0",
+            ],
+            [
+                "<<= Save.browser.si|",
+                "Save.browser.size",
+                "Property",
+                "<<= Save.browser.size",
+                "2.37.0",
+            ],
+            [
+                "<<= Config.ui.u|",
+                "Config.ui.updateStoryElements",
+                "Property",
+                "<<= Config.ui.updateStoryElements",
+                "2.0.0",
+            ],
+            // API objects without members
+            ["<<= Browse|", "Browser", "Module", "<<= Browser", "2.37.0"],
+            ["<<= DebugBa|", "DebugBar", "Module", "<<= DebugBar", "2.37.0"],
+            ["<<= Ha|", "Has", "Module", "<<= Has", "2.37.0"],
+            ["<<= L10|", "L10n", "Module", "<<= L10n", "2.37.0"],
+            ["<<= Passag|", "Passage", "Module", "<<= Passage", "2.37.0"],
+            ["<<= Scriptin|", "Scripting", "Module", "<<= Scripting", "2.37.0"],
+            ["<<= Uti|", "Util", "Module", "<<= Util", "2.37.0"],
+            [
+                "<<= Visibilit|",
+                "Visibility",
+                "Module",
+                "<<= Visibility",
+                "2.37.0",
+            ],
+            ["<<= Wikifie|", "Wikifier", "Module", "<<= Wikifier", "2.37.0"],
+            [
+                "<<= l10nString|",
+                "l10nStrings",
+                "Module",
+                "<<= l10nStrings",
+                "2.37.0",
+            ],
+            ["<<= sessio|", "session", "Module", "<<= session", "2.37.0"],
+            ["<<= storag|", "storage", "Module", "<<= storage", "2.37.0"],
+            ["<<= versio|", "version", "Module", "<<= version", "2.37.0"],
+            ["<<= clon|", "clone", "Function", "<<= clone", "2.0.0"],
+            ["<<= clon|", "clone", "Function", "<<= clone", "2.37.0"],
+            ["<<= setu|", "setup", "Variable", "<<= setup", "2.37.0"],
+            ["<<= settin|", "settings", "Variable", "<<= settings", "2.37.0"],
+            // SugarCube's exports, on the `SugarCube` global
+            ["<<= Sug|", "SugarCube", "Module", "<<= SugarCube"],
+            [
+                "<<= SugarCube.Sa|",
+                "SugarCube.Save",
+                "Module",
+                "<<= SugarCube.Save",
+            ],
+            [
+                "<<= SugarCube.Save.br|",
+                "SugarCube.Save.browser",
+                "Module",
+                "<<= SugarCube.Save.browser",
+            ],
+            [
+                "<<= SugarCube.setu|",
+                "SugarCube.setup",
+                "Variable",
+                "<<= SugarCube.setup",
+            ],
+            [
+                "<<= SugarCube.Uti|",
+                "SugarCube.Util",
+                "Module",
+                "<<= SugarCube.Util",
+            ],
+            [
+                "<<= window.SugarCube.Sa|",
+                "window.SugarCube.Save",
+                "Module",
+                "<<= window.SugarCube.Save",
+            ],
         ],
-        [
-            "<<= variables().player.|",
-            "name",
-            "Property",
-            "<<= variables().player.name",
-        ],
-        [
-            "<<= SugarCube.setup.d|",
-            "difficulty",
-            "Property",
-            "<<= SugarCube.setup.difficulty",
-        ],
-        [
-            '<<widget "w">><<= _ar|',
-            "_args",
-            "Variable",
-            '<<widget "w">><<= _args',
-        ],
-        // The whole identifier at the cursor is replaced
-        ["<<= Sa|ve.browser>>", "Save", "Module", "<<= Save.browser>>"],
-        ["<<= Save.b|rowser>>", "Save.browser", "Module", "<<= Save.browser>>"],
-        ["<<= Sa|", "Save", "Module", "<<= Save"],
-        ["<<= Save.|browser>>", "Save.browser", "Module", "<<= Save.browser>>"],
-        ["$go|ld", "$gold", "Variable", "$gold"],
-        ["<<= $go|ld>>", "$gold", "Variable", "<<= $gold>>"],
-        ["$player.na|me.", "name", "Property", "$player.name."],
-        [
-            "<<= State.variables.go|ld>>",
-            "gold",
-            "Variable",
-            "<<= State.variables.gold>>",
-        ],
-        // In script code
-        [
-            ":: S [script]\nState.variables.go|",
-            "gold",
-            "Variable",
-            ":: S [script]\nState.variables.gold",
-        ],
-        [
-            ":: S [script]\nprer|",
-            "prerender",
-            "Variable",
-            ":: S [script]\nprerender",
-            "2.30.0",
-        ],
-        [
-            ":: S [script]\nJSON.re|",
-            "JSON.reviveWrapper",
-            "Method",
-            ":: S [script]\nJSON.reviveWrapper",
-            "2.36.0",
-        ],
-        // API kinds
-        [
-            "<<= Save.br|",
-            "Save.browser",
-            "Module",
-            "<<= Save.browser",
-            "2.37.0",
-        ],
-        ["<<= Config.u|", "Config.ui", "Module", "<<= Config.ui", "2.0.0"],
-        [
-            "<<= Save.browser.sl|",
-            "Save.browser.slot",
-            "Module",
-            "<<= Save.browser.slot",
-            "2.37.0",
-        ],
-        [
-            "<<= Save.browser.cl|",
-            "Save.browser.clear",
-            "Method",
-            "<<= Save.browser.clear",
-            "2.37.0",
-        ],
-        [
-            "<<= Save.browser.si|",
-            "Save.browser.size",
-            "Property",
-            "<<= Save.browser.size",
-            "2.37.0",
-        ],
-        [
-            "<<= Config.ui.u|",
-            "Config.ui.updateStoryElements",
-            "Property",
-            "<<= Config.ui.updateStoryElements",
-            "2.0.0",
-        ],
-        // API objects without members
-        ["<<= Browse|", "Browser", "Module", "<<= Browser", "2.37.0"],
-        ["<<= DebugBa|", "DebugBar", "Module", "<<= DebugBar", "2.37.0"],
-        ["<<= Ha|", "Has", "Module", "<<= Has", "2.37.0"],
-        ["<<= L10|", "L10n", "Module", "<<= L10n", "2.37.0"],
-        ["<<= Passag|", "Passage", "Module", "<<= Passage", "2.37.0"],
-        ["<<= Scriptin|", "Scripting", "Module", "<<= Scripting", "2.37.0"],
-        ["<<= Uti|", "Util", "Module", "<<= Util", "2.37.0"],
-        ["<<= Visibilit|", "Visibility", "Module", "<<= Visibility", "2.37.0"],
-        ["<<= Wikifie|", "Wikifier", "Module", "<<= Wikifier", "2.37.0"],
-        [
-            "<<= l10nString|",
-            "l10nStrings",
-            "Module",
-            "<<= l10nStrings",
-            "2.37.0",
-        ],
-        ["<<= sessio|", "session", "Module", "<<= session", "2.37.0"],
-        ["<<= storag|", "storage", "Module", "<<= storage", "2.37.0"],
-        ["<<= versio|", "version", "Module", "<<= version", "2.37.0"],
-        ["<<= clon|", "clone", "Function", "<<= clone", "2.0.0"],
-        ["<<= clon|", "clone", "Function", "<<= clone", "2.37.0"],
-        ["<<= setu|", "setup", "Variable", "<<= setup", "2.37.0"],
-        ["<<= settin|", "settings", "Variable", "<<= settings", "2.37.0"],
-        // SugarCube's exports, on the `SugarCube` global
-        ["<<= Sug|", "SugarCube", "Module", "<<= SugarCube"],
-        ["<<= SugarCube.Sa|", "SugarCube.Save", "Module", "<<= SugarCube.Save"],
-        [
-            "<<= SugarCube.Save.br|",
-            "SugarCube.Save.browser",
-            "Module",
-            "<<= SugarCube.Save.browser",
-        ],
-        [
-            "<<= SugarCube.setu|",
-            "SugarCube.setup",
-            "Variable",
-            "<<= SugarCube.setup",
-        ],
-        [
-            "<<= SugarCube.Uti|",
-            "SugarCube.Util",
-            "Module",
-            "<<= SugarCube.Util",
-        ],
-        [
-            "<<= window.SugarCube.Sa|",
-            "window.SugarCube.Save",
-            "Module",
-            "<<= window.SugarCube.Save",
-        ],
-    ] as const) {
-        const [text, label, kindName, completed] = row;
-        const version = row.length === 5 ? row[4] : "2.37.3";
-        it(`should complete ${JSON.stringify(text)} to ${JSON.stringify(completed)} with a ${kindName} in ${version}`, () => {
-            expect(completionsAt(text, version)).to.deep.include([
-                label,
-                CompletionItemKind[kindName],
-            ]);
-            expect(textAfterCompleting(text, label, version)).to.equal(
-                completed,
-            );
+    } as const)) {
+        describe(group, () => {
+            for (const row of rows) {
+                const [text, label, kindName, completed] = row;
+                const version = row.length === 5 ? row[4] : "2.37.3";
+                it(`should complete ${JSON.stringify(text)} to ${JSON.stringify(completed)} with a ${kindName} in ${version}`, () => {
+                    expect(completionsAt(text, version)).to.deep.include([
+                        label,
+                        CompletionItemKind[kindName],
+                    ]);
+                    expect(textAfterCompleting(text, label, version)).to.equal(
+                        completed,
+                    );
+                });
+            }
         });
     }
 
