@@ -11,7 +11,7 @@ Look at:
 - Sort order and `sortText` across generators, so keywords (17), API names, variables and passage names come out in a consistent order.
 - Tests: one helper per context instead of hand-built documents in each test, as the "API" block's `apiCompletionLabels` does, and simplify tests where possible by combining `describe` blocks that were separate for ease of merging, and removing redundant rows from table-driven tests and redundant tests.
 
-**Blocked by:** 05 through 24, 26 and 27
+**Blocked by:** 05 through 24, 26 and 27; phases 6 to 9 also by 48
 
 **Status:** ready-for-agent
 
@@ -25,11 +25,12 @@ Settled 2026-12-04, while planning:
 
 - **Chapbook's scans are out.** Chapbook has no classifier, so every Chapbook completion finds its context by hand. Building one is ticket 43. Chapbook still gets the shared list builder, the shared path completions and the test helpers here.
 - **Bugs found while planning got their own tickets**, so this one stays a refactor: 44 (item defaults drop SugarCube's edit range), 45 (passage names in a `<-` link's display text), 46 (expression start for `<<endname` and `<</name`), 47 (bareword audio vs passage arguments). All four were done on 2026-12-04, before phase 1, so their tests guard the phases below. Any bug found later follows the same rule: its own ticket, unless the refactor forces the fix, in which case add the test and note it under Outcome.
+- **Behavior changes the refactor forces don't stop a phase** (settled 2026-12-05, after phase 5). Each gets a test and an Outcome note, and the phase's report to the user ends with a list of them, which the user can veto before the next phase. A phase that says to stop still stops.
 - **Chapbook's variable completions take SugarCube's behavior** (phase 7), and each change gets a test: properties filtered by segment count (today `a.` offers `c` from `a.b.c`), the edit range running to the end of the identifier, unset references offered too, and possibly no offer of the identifier being typed (check whether Chapbook's index records a half-typed one).
 
 ## Plan
 
-One phase per session. Each phase lands as its own commit, with `npm test` passing, and checks itself off here with a line on what changed. Phases 1 and 2 go first, so that later phases touch tests only through the helpers. After that, phases 3, 4 and 5 don't depend on each other; 6 goes after 4, 7 after 6, and 8 after 7. Line numbers below are from 2026-12-04 and will drift.
+One phase per session. Each phase lands as its own commit, with `npm test` passing, and checks itself off here with a line on what changed. Phases 1 and 2 go first, so that later phases touch tests only through the helpers. After that, phases 3, 4 and 5 don't depend on each other; 6 goes after 4 and ticket 48, 7 after 6, and 8 after 7. Line numbers below are from 2026-12-04 and will drift.
 
 ### Phase 1: Test helpers
 
@@ -193,7 +194,7 @@ Behavior changes found so far (phase 9 finishes this section):
 - Phase 4: an image link's edit range ends where the markup, parsed through its line, ends the link; if that markup doesn't parse (`[img[a.png][Ne|xt]` or `[img[a.png][Ne|xt] more]]`), it ends at the position, where the old regex ran to the first `]`. Untested.
 - Phase 4: `data-passage` needs well-formed attributes before it, as the other tag regexes do (the old regex took any `[^>]*`); image links parse as markup, so a source with nested brackets works; and the macro-name snippet skips a `>>` in a string (`<<if| "a>>b"` with no real `>>` now gets the name-only snippet). Edge cases, untested.
 - Phase 5: a link that closes before the position no longer holds it (`[[a]] b|` and `[[a | b]] c|` offered passage names, since the old scan didn't stop at `]]`). Pinned in the Links table.
-- Phase 5: where `->` comes before `|` in a link (`[[ a -> b | c|]]`), the target is after the `|`, as `parseLink` reads it; the old scan took the leftmost divider. Pinned in the Links table. SugarCube's own markup parser also takes the leftmost divider, so for SugarCube both the old and new rules differ from `parseLink` in other spots (a divider inside a quoted string or brackets). Not changed here, possible ticket.
+- Phase 5: where `->` comes before `|` in a link (`[[ a -> b | c|]]`), the target is after the `|`, as `parseLink` reads it; the old scan took the leftmost divider. Pinned in the Links table. That's Chapbook's rule, but wrong for SugarCube: its markup parser takes the leftmost divider, as the old scan did, and skips dividers inside quotes or brackets. Ticket 48 moves SugarCube's link completions onto that parser.
 - Phase 5: after a `|`, a later `<-` or `->` is part of the target (`[[a | b| <- c]]` replaces ` b <- c`, where the old scan stopped at `<-`; `[[a | b| -> c]]` now offers passage names, where the old scan offered none). Pinned in the Links table.
 - Phase 5: a link's text runs from the line's first unclosed `[[`, as in `findAndParseLinks` (`[[x [[b|` replaces `x [[b`, where the old scan took the innermost `[[`). Pinned in the Links table.
 - Phase 5: `][` ends a link's target only in SugarCube. In other formats, or with no format, `[[go | Te|sty ][x]]` now offers passage names over `Testy ][x`. Pinned in the Links table.
