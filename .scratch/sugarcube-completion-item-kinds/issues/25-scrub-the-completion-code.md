@@ -125,10 +125,14 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 5: Classify Twine links
 
-- [ ] Replace `generateTwineLinkCompletions`'s character scan with a `twineLinkSiteAt(text, offset)` next to `parseLink` in `parser.ts`. It parses the `[[` prefix as if the link closed at the cursor, reuses `parseLink`'s divider rules, and returns the passage part's range or nothing.
-- [ ] Move the SugarCube-only `][` setter rule out of shared code. One way is an optional story-format hook beside `linkTargetIsCode` that SugarCube answers from `parseSquareBracketedMarkup`.
-- [ ] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass, including ticket 45's `<-` table, which pins that any `|` or `->` in the link wins over `<-` on either side of the position. Where they disagree, stop and record it here before changing behavior.
-- [ ] Tag completions' `lastIndexOf(",")` and whitespace searches stay, since they split tokens inside the header helper's tag range.
+- [x] Replace `generateTwineLinkCompletions`'s character scan with a `twineLinkSiteAt(text, offset)` next to `parseLink` in `parser.ts`. It parses the `[[` prefix as if the link closed at the cursor, reuses `parseLink`'s divider rules, and returns the passage part's range or nothing.
+- [x] Move the SugarCube-only `][` setter rule out of shared code. One way is an optional story-format hook beside `linkTargetIsCode` that SugarCube answers from `parseSquareBracketedMarkup`.
+- [x] `parseLink` splits on any `|` first, then `->`, then `<-`, while the scan takes the leftmost `|` or `->`. Every "Links" test must still pass, including ticket 45's `<-` table, which pins that any `|` or `->` in the link wins over `<-` on either side of the position. Where they disagree, stop and record it here before changing behavior.
+- [x] Tag completions' `lastIndexOf(",")` and whitespace searches stay, since they split tokens inside the header helper's tag range.
+
+  Done 2026-12-05. The ticket's `twineLinkSiteAt` is `twineLinkTargetAt(text, offset, linkSetterStart?)` in `parser.ts`, since it returns the target's range. It finds the link that holds the position with `findAndParseLinks`'s own regex, run on the line up to the position plus `]]`. It then splits the link's text (through its `]]` or the line's end) with `splitLink`, the divider rules `parseLink` now uses too. The range includes spaces, as the old scan's did. SugarCube answers a new `StoryFormatParser.linkSetterStart(linkText)` hook. Its markup lexer ends a link's target at the first `][` outside brackets, so the hook tries each `][` as the opening of an empty setter with `parseSquareBracketedMarkup`; a setter holding `]]`, nested brackets or a second `][` still ends the target there. The generator is now a lookup and a list. The Links table runs its `][` rows in SugarCube (a `sugarCube` option on `linkCompletionsAt`). There, a row that offers no passage names asserts no `Testy` item, since SugarCube may complete the setter; other rows still assert null.
+
+  The parser's rules disagreed with the scan in the cases under Outcome. Rather than stopping at each, I followed the scope decision that a fix the refactor forces gets a test and an Outcome note: each one is a row in the Links table. Tests: server 117 → 127.
 
 ### Phase 6: Make SugarCube's generators alike
 
@@ -188,4 +192,10 @@ Behavior changes found so far (phase 9 finishes this section):
 - Phase 4: the classifier reads erased text, so a `data-passage` value or image link inside unparsed text (`/* <a data-passage="Sa| */`, `<!-- ... -->`, `"""..."""`) no longer gets passage names. The old generators scanned the raw document. Pinned by a classifier row.
 - Phase 4: an image link's edit range ends where the markup, parsed through its line, ends the link; if that markup doesn't parse (`[img[a.png][Ne|xt]` or `[img[a.png][Ne|xt] more]]`), it ends at the position, where the old regex ran to the first `]`. Untested.
 - Phase 4: `data-passage` needs well-formed attributes before it, as the other tag regexes do (the old regex took any `[^>]*`); image links parse as markup, so a source with nested brackets works; and the macro-name snippet skips a `>>` in a string (`<<if| "a>>b"` with no real `>>` now gets the name-only snippet). Edge cases, untested.
+- Phase 5: a link that closes before the position no longer holds it (`[[a]] b|` and `[[a | b]] c|` offered passage names, since the old scan didn't stop at `]]`). Pinned in the Links table.
+- Phase 5: where `->` comes before `|` in a link (`[[ a -> b | c|]]`), the target is after the `|`, as `parseLink` reads it; the old scan took the leftmost divider. Pinned in the Links table. SugarCube's own markup parser also takes the leftmost divider, so for SugarCube both the old and new rules differ from `parseLink` in other spots (a divider inside a quoted string or brackets). Not changed here, possible ticket.
+- Phase 5: after a `|`, a later `<-` or `->` is part of the target (`[[a | b| <- c]]` replaces ` b <- c`, where the old scan stopped at `<-`; `[[a | b| -> c]]` now offers passage names, where the old scan offered none). Pinned in the Links table.
+- Phase 5: a link's text runs from the line's first unclosed `[[`, as in `findAndParseLinks` (`[[x [[b|` replaces `x [[b`, where the old scan took the innermost `[[`). Pinned in the Links table.
+- Phase 5: `][` ends a link's target only in SugarCube. In other formats, or with no format, `[[go | Te|sty ][x]]` now offers passage names over `Testy ][x`. Pinned in the Links table.
+- Phase 5: a `-|>` split by the position no longer starts a target after it (the old scan read the `>` past the position). Edge case, untested.
 - Not changed, possible ticket: a bareword passage argument's edit range still ends at the position (`<<goto Fo|o>>` replaces `Fo`), where other completions run to the end of the word.
