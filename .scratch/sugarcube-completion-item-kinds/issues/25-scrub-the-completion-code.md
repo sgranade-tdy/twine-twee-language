@@ -54,7 +54,13 @@ Phase 1 is test-only. Behavior doesn't change, and every test keeps its meaning.
 - [x] **1c. Chapbook Variables and Modifiers.** Add `chapbookCompletionsAt(textWithCursor, { modifiers, inserts, customModifiers, customInserts, references, embedded })` and the builders `customModifierSymbol` and `customInsertSymbol`. Turn each built-in/custom pair of tests into one table keyed by source.
 
   Done 2026-12-05. `modifiers` and `inserts` default to none, so no test runs on Chapbook's own built-ins any more; the four tests that used them only checked edit ranges, and now run on a `modModifier()` that doesn't match the text. The custom builders take their match from the name (anchored, spaces match any whitespace), and `embedded` builds the deferred documents from the passage's document, for 1d's `[JavaScript]` test. The five edit-range tests became one table, which also checks the `mod` completion on every row; the two string tests, the three placeholder tests and the four passage-argument tests became tables, and the built-in/custom name pair now checks label and edit range on both rows. 56 tests before and after.
-- [ ] **1d. Chapbook Inserts.** Do the same conversion for the "Inserts" block (36 tests), using 1c's helper.
+- [x] **1d. Chapbook Inserts.** Do the same conversion for the "Inserts" block (36 tests), using 1c's helper.
+
+  Done 2026-12-05. A `testInsert(info)` builder stands in for the built-in insert, and an `insertSources` table runs each built-in/custom table on both sources: insert-name edit ranges, required-first-argument edits, passage first arguments, and property names. `urlArgument` and `expressionArgument` moved to file level, shared with the Modifiers block. 40 tests, up from 36:
+  - The insert-name table runs its "only replace the word" and "before a ," rows on custom inserts too, which had no custom test before.
+  - The property-name table has one row per placeholder form (string and `InsertProperty`). Before, the built-in test used one form and the custom test the other.
+
+  Three old custom tests put the first argument or required properties only under an `arguments` key, which nothing reads. "Not add a colon with a colon already there" therefore passed whether or not the colon was suppressed. Their rows now set the real fields, so the custom cases test what their names say.
 
 ### Phase 2: Prune the tests
 
