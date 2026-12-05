@@ -108,11 +108,20 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 4: Take the remaining scans out of SugarCube's generators
 
-- [ ] Add a passage-reference site to the classifier for `data-passage` values and image-link targets, with the value's start, end and encoding. Reuse `squareBracketMarkupAt`, and the tag walk in `twineScriptAttributeStartAt`. `generateDataPassageCompletions` and `generateImageLinkCompletions` become one `generatePassageNameCompletions` call. Delete `dataPassageValueRegex`, `imageLinkRegex` and the `[` line rescan in `generateArgumentValueCompletions`. Today's `lastIndexOf("<")` doesn't skip a `<` operator the way the classifier does, so any row that changes is a finding: record it under Outcome.
-- [ ] Have the classifier report a value's end on the argument and passage-reference sites, and delete `delimitedTextEnd` (3 callers).
-- [ ] Put the end of an existing `>>` (only spaces before it) on the `macro-name` and `macro-close-name` sites, using `findMacroEnd`. Drop the `indexOf(">>")` look-ahead in `generateMacroNameCompletions` and `closingBracketsRegex`.
-- [ ] Optionally, have the classifier report the audio token's end, so `audioIdAfterRegex` reads the token, not the document. `audioIdBeforeRegex` splits a known token, which is allowed.
-- [ ] In the classifier, extract `tagStartBefore` from `isInHtmlTag` and `twineScriptAttributeStartAt`, and give `htmlTagPrefixRegex` and `twineScriptAttributeValueRegex` one shared tag-prefix constant.
+- [x] Add a passage-reference site to the classifier for `data-passage` values and image-link targets, with the value's start, end and encoding. Reuse `squareBracketMarkupAt`, and the tag walk in `twineScriptAttributeStartAt`. `generateDataPassageCompletions` and `generateImageLinkCompletions` become one `generatePassageNameCompletions` call. Delete `dataPassageValueRegex`, `imageLinkRegex` and the `[` line rescan in `generateArgumentValueCompletions`. Today's `lastIndexOf("<")` doesn't skip a `<` operator the way the classifier does, so any row that changes is a finding: record it under Outcome.
+- [x] Have the classifier report a value's end on the argument and passage-reference sites, and delete `delimitedTextEnd` (3 callers).
+- [x] Put the end of an existing `>>` (only spaces before it) on the `macro-name` and `macro-close-name` sites, using `findMacroEnd`. Drop the `indexOf(">>")` look-ahead in `generateMacroNameCompletions` and `closingBracketsRegex`.
+- [x] Optionally, have the classifier report the audio token's end, so `audioIdAfterRegex` reads the token, not the document. `audioIdBeforeRegex` splits a known token, which is allowed.
+- [x] In the classifier, extract `tagStartBefore` from `isInHtmlTag` and `twineScriptAttributeStartAt`, and give `htmlTagPrefixRegex` and `twineScriptAttributeValueRegex` one shared tag-prefix constant.
+
+  Done 2026-12-05. The classifier gained these fields:
+  - A `passage-reference` site (`start`, `end`, `attributeQuote`) for `data-passage` values and image links, in markup and in a macro argument that opens image markup. A value that starts with a sigil stays markup or an argument, so `startsWithVariableSigil` moved to the classifier. Image links come from `squareBracketMarkupAt`, and the link's end from parsing the markup through its line.
+  - `valueEnd` on argument sites, from lexing the argument through its line or the macro's `>>`: before a string's closing quote, the end of a bareword, or the position for an unclosed string.
+  - `close` (`end`, `followsName`) on `macro-name` and `macro-close-name` sites, from `findMacroEnd` on the name's line.
+
+  `tagStartBefore` and `htmlTagHeadPattern` serve the tag-prefix, TwineScript-attribute and `data-passage` regexes; the last is now the classifier's `dataPassageAttributeRegex`. The generators read the new fields, so `delimitedTextEnd`, the generators' `dataPassageValueRegex` and `imageLinkRegex`, `closingBracketsRegex`, the `[` rescan, the `indexOf(">>")` look-ahead and `generateMarkupCompletions` are gone.
+
+  Beyond rows that pin behavior changes, the tests pin the new fields: classifier rows for `passage-reference`, a `close` suffix on the macro-name summaries (which changed three existing rows), a small `valueEnd` table (a field in the argument summary would have changed every argument row), and two image-link rows in the passage-quoting table. Findings are under Outcome. Tests: classifier 128 → 149, SugarCube 282 → 285; 2970 pass.
 
 ### Phase 5: Classify Twine links
 
@@ -169,3 +178,14 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 - [ ] Grep `completions.ts` and the SugarCube completion modules for `lastIndexOf`, `indexOf`, `charAt`, character loops and line regexes that find context, and run `npm test`.
 - [ ] Write the Outcome section, tick the criteria at the top, and set the status to done.
+
+## Outcome
+
+Behavior changes found so far (phase 9 finishes this section):
+
+- Phase 4: a `data-passage` value after a `<` operator in an earlier attribute value (`<a title="1 < 2" data-passage="Sa|`) now gets passage names. The old `lastIndexOf("<")` started the tag at the operator and offered nothing. Pinned in the passage-quoting table.
+- Phase 4: in an unclosed string, an audio ID's edit range ends at the position (`<<audio "tr|ack` no longer replaces `ack`), since the value of an unclosed string ends there. Untested.
+- Phase 4: the classifier reads erased text, so a `data-passage` value or image link inside unparsed text (`/* <a data-passage="Sa| */`, `<!-- ... -->`, `"""..."""`) no longer gets passage names. The old generators scanned the raw document. Pinned by a classifier row.
+- Phase 4: an image link's edit range ends where the markup, parsed through its line, ends the link; if that markup doesn't parse (`[img[a.png][Ne|xt]` or `[img[a.png][Ne|xt] more]]`), it ends at the position, where the old regex ran to the first `]`. Untested.
+- Phase 4: `data-passage` needs well-formed attributes before it, as the other tag regexes do (the old regex took any `[^>]*`); image links parse as markup, so a source with nested brackets works; and the macro-name snippet skips a `>>` in a string (`<<if| "a>>b"` with no real `>>` now gets the name-only snippet). Edge cases, untested.
+- Not changed, possible ticket: a bareword passage argument's edit range still ends at the position (`<<goto Fo|o>>` replaces `Fo`), where other completions run to the end of the word.

@@ -48,6 +48,7 @@ import {
     classifyCompletionContext,
     CompletionContext,
     CompletionSite,
+    MacroClose,
     MacroRef,
     OpenContainer,
     Path,
@@ -299,9 +300,6 @@ function generateMacroContainerCloseCompletions(
     };
 }
 
-// A macro's `>>`, after any spaces on its line
-const closingBracketsRegex = /[ \t]*>>/y;
-
 /**
  * Generate completions for a closing macro's name after `<</`: the names of
  * the container macros it can close, innermost first.
@@ -312,6 +310,7 @@ const closingBracketsRegex = /[ \t]*>>/y;
  * @param position Completion position.
  * @param closable Container macros the closing macro can close, innermost
  * first.
+ * @param macroClose The closing macro's `>>`, if it's on the name's line.
  * @returns Completions, or null if there are none.
  */
 function generateMacroCloseNameCompletions(
@@ -320,12 +319,12 @@ function generateMacroCloseNameCompletions(
     nameEnd: number,
     position: Position,
     closable: readonly OpenContainer[],
+    macroClose: MacroClose | undefined,
 ): GeneratedCompletions | null {
     const text = document.getText();
     const partialName = text.slice(nameStart, document.offsetAt(position));
     // Close the macro unless its `>>` is already there
-    closingBracketsRegex.lastIndex = nameEnd;
-    const close = closingBracketsRegex.test(text) ? "" : ">>";
+    const close = macroClose?.followsName ? "" : ">>";
     const range = Range.create(
         document.positionAt(nameStart),
         document.positionAt(nameEnd),
@@ -390,6 +389,7 @@ function isMacroUsableIn(
  * @param document Document in which to generate the completions.
  * @param nameStart Document offset of the macro's name (inside the <<).
  * @param nameEnd Document offset of the end of the macro's name.
+ * @param macroClose The macro's `>>`, if it's on the name's line.
  * @param openContainers Container macros open around the macro.
  * @param index Project index.
  * @param api SugarCube parser API.
@@ -399,41 +399,24 @@ function generateMacroNameCompletions(
     document: TextDocument,
     nameStart: number,
     nameEnd: number,
+    macroClose: MacroClose | undefined,
     openContainers: readonly OpenContainer[],
     index: ProjectIndex,
     api: SugarCubeParserAPI,
 ): GeneratedCompletions | null {
     const completions: CompletionCandidate[] = [];
+    const partialMacroName = document.getText().slice(nameStart, nameEnd);
 
-    // The text from the start of the macro's name to the end of its line
-    const lineEnd = document.offsetAt(
-        Position.create(document.positionAt(nameStart).line + 1, 0),
-    );
-    const text = document.getText().slice(nameStart, lineEnd);
-    const textOffset = nameStart;
-    const macroNameEnd = nameEnd - nameStart;
-    const partialMacroName = text.slice(0, macroNameEnd);
-
-    // Find out how much we should replace for macros that are containers
-    // (if any -- we don't add a closing macro if the text is e.g. "<<macroName stuff>>")
-    const closingBracketsIndex = text.indexOf(">>", macroNameEnd);
-    let containerMacroReplacementRange: Range | undefined;
-    // No closing brackets, so just replace the text before the "<<"
-    if (closingBracketsIndex === -1) {
-        containerMacroReplacementRange = Range.create(
-            document.positionAt(textOffset),
-            document.positionAt(textOffset + macroNameEnd),
-        );
-    } else {
-        // Only add a closing macro if there's no text between the macro name and the >>
-        const middleText = text.slice(macroNameEnd, closingBracketsIndex);
-        if (middleText.length === 0 || /^\s+$/.test(middleText)) {
-            containerMacroReplacementRange = Range.create(
-                document.positionAt(textOffset),
-                document.positionAt(textOffset + closingBracketsIndex + 2), // + 2 to include the >>
-            );
-        }
-    }
+    // A container macro's snippet replaces its name, and its `>>` if that
+    // follows. A macro that already has arguments before its `>>` gets no
+    // snippet.
+    const containerMacroReplacementRange =
+        macroClose === undefined || macroClose.followsName
+            ? Range.create(
+                  document.positionAt(nameStart),
+                  document.positionAt(macroClose?.end ?? nameEnd),
+              )
+            : undefined;
 
     // Add known macros the project's SugarCube version offers
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
@@ -895,135 +878,45 @@ function generatePassageArgumentCompletions(
     return generatePassageNameCompletions(
         document,
         token.at + 1,
-        delimitedTextEnd(document.getText(), cursor, quote, true),
+        site.valueEnd,
         index,
         (name) => escapeStringText(name, quote),
     );
 }
 
-/**
- * Find the end of a delimited value's text, such as a string's: its closing
- * delimiter on the same line, or else the position.
- *
- * @param text Text containing the value.
- * @param cursor Position in the value.
- * @param closer The value's closing delimiter, such as a quote or `]`.
- * @param hasEscapes Whether a backslash escapes the next character.
- * @returns Offset of the closing delimiter, or the position if there isn't one.
- */
-function delimitedTextEnd(
-    text: string,
-    cursor: number,
-    closer: string,
-    hasEscapes: boolean,
-): number {
-    for (let i = cursor; i < text.length && !/[\r\n]/.test(text[i]); ++i) {
-        if (hasEscapes && text[i] === "\\") ++i;
-        else if (text[i] === closer) return i;
-    }
-    return cursor;
-}
+type PassageReferenceSite = Extract<
+    CompletionSite,
+    { kind: "passage-reference" }
+>;
+
+// HTML entity for each quote an attribute value can be in
+const quoteEntities = { '"': "&quot;", "'": "&#39;" } as const;
 
 /**
- * Does text SugarCube reads as a passage name start with a variable's sigil?
- *
- * SugarCube evaluates a link's passage, an image's source and link, and a
- * `data-passage` value as TwineScript if no passage has that name, so a
- * sigil there starts a variable rather than a passage name. A passage whose
- * name starts with a sigil gets no completion there: variables win.
- *
- * @param text Text up to the completion position.
- * @returns True if the text starts with `$` or `_`, after any whitespace.
- */
-export function startsWithVariableSigil(text: string): boolean {
-    return /^\s*[$_]/.test(text);
-}
-
-// An HTML tag up to the position in its `data-passage` attribute's value.
-// The browser lowercases attribute names, so SugarCube honors any case.
-const dataPassageValueRegex =
-    /^<[a-z][^>]*?\sdata-passage\s*=\s*(?:"([^"]*)|'([^']*))$/i;
-
-/**
- * Generate passage name completions in a `data-passage` attribute's value.
+ * Generate passage name completions for a passage reference in markup. In
+ * an attribute value, a name's quotes that match the value's are written as
+ * HTML entities.
  *
  * @param document Document in which to generate the completions.
- * @param cursor Offset of the completion position.
+ * @param site The position's passage-reference site.
  * @param index Project index.
- * @returns Completions, or null if the position isn't in such a value.
+ * @returns Completions.
  */
-function generateDataPassageCompletions(
+function generatePassageReferenceCompletions(
     document: TextDocument,
-    cursor: number,
+    site: PassageReferenceSite,
     index: ProjectIndex,
-): GeneratedCompletions | null {
-    const text = document.getText();
-    const tagStart = text.lastIndexOf("<", cursor - 1);
-    if (tagStart === -1) return null;
-    const m = dataPassageValueRegex.exec(text.slice(tagStart, cursor));
-    if (m === null) return null;
-    const [quote, entity] =
-        m[1] !== undefined ? ['"', "&quot;"] : ["'", "&#39;"];
-    const value = m[1] ?? m[2];
-    if (startsWithVariableSigil(value)) return null;
+): GeneratedCompletions {
+    const quote = site.attributeQuote;
     return generatePassageNameCompletions(
         document,
-        cursor - value.length,
-        delimitedTextEnd(text, cursor, quote, false),
+        site.start,
+        site.end,
         index,
-        (name) => name.replaceAll(quote, entity),
-    );
-}
-
-// Image markup up to the position in its link (`[img[source][link]]`)
-const imageLinkRegex = /\[[<>]?img\[[^\]\r\n]*\]\[([^\]\r\n]*)$/i;
-
-/**
- * Generate passage name completions in image markup's link.
- *
- * @param document Document in which to generate the completions.
- * @param cursor Offset of the completion position.
- * @param index Project index.
- * @returns Completions, or null if the position isn't in an image's link.
- */
-function generateImageLinkCompletions(
-    document: TextDocument,
-    cursor: number,
-    index: ProjectIndex,
-): GeneratedCompletions | null {
-    const text = document.getText();
-    const lineStart = document.offsetAt(
-        Position.create(document.positionAt(cursor).line, 0),
-    );
-    const m = imageLinkRegex.exec(text.slice(lineStart, cursor));
-    if (m === null || startsWithVariableSigil(m[1])) return null;
-    return generatePassageNameCompletions(
-        document,
-        cursor - m[1].length,
-        delimitedTextEnd(text, cursor, "]", false),
-        index,
-        (name) => name,
-    );
-}
-
-/**
- * Generate completions in passage markup.
- *
- * @param document Document in which to generate the completions.
- * @param site The path and widget at the completion position.
- * @param index Project index.
- * @returns Completions, or null if there are none.
- */
-function generateMarkupCompletions(
-    document: TextDocument,
-    site: PathSite,
-    index: ProjectIndex,
-): GeneratedCompletions | null {
-    const cursor = site.path.start + site.path.text.length;
-    return (
-        generateDataPassageCompletions(document, cursor, index) ??
-        generateImageLinkCompletions(document, cursor, index) ??
-        generateSigilPathCompletions(document, site, index)
+        (name) =>
+            quote === undefined
+                ? name
+                : name.replaceAll(quote, quoteEntities[quote]),
     );
 }
 
@@ -1330,7 +1223,7 @@ function generateAudioArgumentCompletions(
     const valueStart =
         token === undefined ? cursor : token.at + (isQuoted ? 1 : 0);
     const before = audioIdBeforeRegex.exec(text.slice(valueStart, cursor))![0];
-    const after = audioIdAfterRegex.exec(text.slice(cursor))![0];
+    const after = audioIdAfterRegex.exec(text.slice(cursor, site.valueEnd))![0];
     const ids = (kind: AudioIdKind): CompletionCandidate[] =>
         getSugarCubeDefinitions(audioIdSymbolKinds[kind], index).map((def) => ({
             label: def.contents,
@@ -1376,15 +1269,6 @@ function generateArgumentValueCompletions(
     widget: CompletionContext["widget"],
     index: ProjectIndex,
 ): GeneratedCompletions | null {
-    // Image markup that's still open, as in `<<link [img[x.png][Ne`
-    if (site.currentArgument?.text.startsWith("[")) {
-        const imageLink = generateImageLinkCompletions(
-            document,
-            site.path.start + site.path.text.length,
-            index,
-        );
-        if (imageLink !== null) return imageLink;
-    }
     const audio = generateAudioArgumentCompletions(document, site, index);
     if (audio !== undefined) return audio;
     if (argumentParameterType(document, site) === "passage") {
@@ -1453,7 +1337,7 @@ export function generateCompletions(
     let generated: GeneratedCompletions | null = null;
     switch (site.kind) {
         case "markup":
-            generated = generateMarkupCompletions(
+            generated = generateSigilPathCompletions(
                 document,
                 pathSite(site.path),
                 index,
@@ -1464,6 +1348,7 @@ export function generateCompletions(
                 document,
                 site.nameStart,
                 site.nameEnd,
+                site.close,
                 openContainers,
                 index,
                 api,
@@ -1479,6 +1364,14 @@ export function generateCompletions(
                 site.nameEnd,
                 position,
                 site.closable,
+                site.close,
+            );
+            break;
+        case "passage-reference":
+            generated = generatePassageReferenceCompletions(
+                document,
+                site,
+                index,
             );
             break;
         case "after-macro":
