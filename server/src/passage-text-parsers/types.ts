@@ -138,26 +138,11 @@ export interface StoryFormatParser {
      */
     getSpecialPassageTags?(index: ProjectIndex): string[];
     /**
-     * Is a link's passage part code the format evaluates, rather than a
-     * passage name? If so, the format completes it instead of the shared
-     * link completions offering passage names.
-     *
-     * @param text Text of the link's passage part, up to the completion
-     * position.
-     * @returns True if the text is code.
+     * Does the format complete in Twine links (`[[...]]`) itself? If so,
+     * the shared link completions, which read a link by the Twine rules,
+     * don't run.
      */
-    linkTargetIsCode?(text: string): boolean;
-    /**
-     * Where does a setter start in a link's text? For a format whose links
-     * take a setter after the target (`[[target][setter]]`), which is
-     * neither target nor display text.
-     *
-     * @param linkText Text of the link between its `[[` and its `]]` or the
-     * end of its line.
-     * @returns Index in the link's text where the setter's opening (`][`)
-     * starts, or undefined if the link has no setter.
-     */
-    linkSetterStart?(linkText: string): number | undefined;
+    completesLinks?: boolean;
     /**
      * Generate diagnostics.
      *

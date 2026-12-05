@@ -333,7 +333,7 @@ describe("SugarCube Completions", () => {
             ["Really?|", ["yolo", "yodel"]],
             ["?yo|", [], "2.28.0"],
             ["?yo|", ["yolo", "yodel"], undefined],
-            ["[[?yo|", []],
+            ["[[?yo|->P]]", []],
             ["/* ?yo| */", []],
             // Audio IDs. A selector also offers the reserved groups and
             // `:not(`, and the client filters them.
