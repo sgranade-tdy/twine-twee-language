@@ -11,15 +11,35 @@ How the shared generator steps aside is decided while planning this ticket. The 
 
 **Blocked by:** none. Ticket 25's phases 6 to 9 are blocked by this one.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] SugarCube's classifier has a `passage-reference` site for a position in a `[[` link's target, and SugarCube's link completions come from it
-- [ ] The shared link generator doesn't run for SugarCube, and `linkSetterStart` and `linkTargetIsCode` are gone
-- [ ] Rows pin where SugarCube's markup lexer differs from `parseLink`:
+- [x] SugarCube's classifier has a `passage-reference` site for a position in a `[[` link's target, and SugarCube's link completions come from it
+- [x] The shared link generator doesn't run for SugarCube, and `linkSetterStart` and `linkTargetIsCode` are gone
+- [x] Rows pin where SugarCube's markup lexer differs from `parseLink`:
   - the leftmost divider of any kind wins (`[[a -> b | c|]]` replaces ` b | c`, where phase 5 replaces ` c`)
   - a divider inside quotes or brackets doesn't divide the link
   - what a second `[[` on the line does (`[[x [[b|`), with the answer taken from the v2.37.3 wikifier
-- [ ] Every row in the "Links" block of `completions.test.ts` and the "which suggestions" table passes, or a changed row is recorded under Outcome
+- [x] Every row in the "Links" block of `completions.test.ts` and the "which suggestions" table passes, or a changed row is recorded under Outcome
+
+## Outcome
+
+Done 2026-12-05. The shared generator steps aside through a flag: `StoryFormatParser.completesLinks`, which SugarCube sets. `twineLinkTargetAt` lost its setter parameter.
+
+SugarCube's classifier gets `linkTargetSiteAt` (`sugarcube-completion-context.ts`). It finds the markup that holds the position with `squareBracketMarkupAt`, then parses that markup through the rest of its line, closing it at the line's end if it doesn't close sooner. A target the line's setter makes malformed (`[[Te|st][a][b]]`) ends at the first `][` or `]]` after the position where the markup up to it parses. If no reading of the line parses, the markup closes before the first `][`, `]]` or markup opening after the position, so a completion in `[[Te| [[c]]` doesn't swallow the later link. The site runs from the `[[` or the `|` or `->` to the `<-`, `][` or `]]`, spaces and all. A sigil at its start leaves the position as markup, which completes variables. It also runs for a `[[` macro argument (`<<link [[go->Ne|]]>>`), beside the image-link site. There the line ends at the macro's `>>`, for images too. The opening regex now skips a `[[` that a third `[` follows, as SugarCube's `link` match (`\[\[[^[]`) does, so `[[[Te|]]]` targets `Te`.
+
+The Links table in `completions.test.ts` now runs each row twice: with no story format, and in SugarCube. A row gives a range for each; a row with no range for one doesn't run there. Rows whose SugarCube answer differs from phase 5:
+
+- `[[ a -> b | c|]]` replaces ` b | c` (8-14), where phase 5 replaced ` c`
+- `[[ a <- b | Te|]]` suggests no passage names: `<-` comes first, so the position is in the display text
+- `[[ a| <- b | c]]` and `[[ a| <- b -> c]]` suggest passage names for ` a ` (3-6)
+- `[[ go | Te|sty ][x]]` replaces ` Testy ` (8-15): in SugarCube the setter ends the target
+- `[[x [[b|` replaces `b` (7-8), where phase 5 replaced `x [[b`. In the v2.37.3 wikifier the first `[[` lexes `x [[b]]` without closing before the line ends, so it fails. The `link` parser then outputs its match (`[[x`) as text and the second `[[` opens the link.
+
+This ticket was wrong about brackets. In v2.37.3's `lexCoreComponents`, only a double-quoted string hides a divider. `|`, `->` and `<-` don't check the bracket depth, so `[[ a[b|c] Te|]]` divides at the `|` and the target is `c] Te`. Single quotes don't hide one either. Rows pin both the quote and the bracket case. Ticket 25's phase 5 notes make the same claim about brackets.
+
+Other changed rows: in the classifier table, `[[go->Ne|][$x]]` and `[[?yo|` are now passage references. In the template-name completions, `[[?yo|` moved to `[[?yo|->P]]`, which is link text, still holds no templates, and still suggests nothing.
+
+Left alone: `squareBracketMarkupAt` tries the innermost opening first, where SugarCube goes left to right. They differ only when the outer markup closes after the inner one, as in `[[x [[b|]]]]`.
 
 ## Comments
 
