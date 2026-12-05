@@ -100,9 +100,11 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 3: One catalog list of completable APIs
 
-- [ ] Add `completableApis: ReadonlyMap<string, { since: string; scriptOnly: boolean }>` to `sugarcube-api.ts`, built from `apis.filter((api) => !api.hasMembers)`. Only `object()` nodes take members, so a leaf is completable. `scriptOnly` is `api.host || api.kind === "task-object"`. The story data objects come in as leaves, so `generateApiCompletions`'s separate `storyDataObjects` loop goes away; they default to 2.0.0 and aren't deprecated, so nothing changes.
-- [ ] `generateApiCompletions` reads only `completableApis`, and its splice comment goes. Use `scriptOnly` for the host cut-back check (`JSON`).
-- [ ] Delete `memberlessApiObjectIntroducedIn`, which has no other caller. Drop `scriptOnlyApiIntroducedIn` if nothing else calls it. `apiIntroducedIn` and `apiObjectIntroducedIn` stay, because `sugarcube-script-symbols.ts` reads them.
+- [x] Add `completableApis: ReadonlyMap<string, { since: string; scriptOnly: boolean }>` to `sugarcube-api.ts`, built from `apis.filter((api) => !api.hasMembers)`. Only `object()` nodes take members, so a leaf is completable. `scriptOnly` is `api.host || api.kind === "task-object"`. The story data objects come in as leaves, so `generateApiCompletions`'s separate `storyDataObjects` loop goes away; they default to 2.0.0 and aren't deprecated, so nothing changes.
+- [x] `generateApiCompletions` reads only `completableApis`, and its splice comment goes. Use `scriptOnly` for the host cut-back check (`JSON`).
+- [x] Delete `memberlessApiObjectIntroducedIn`, which has no other caller. Drop `scriptOnlyApiIntroducedIn` if nothing else calls it. `apiIntroducedIn` and `apiObjectIntroducedIn` stay, because `sugarcube-script-symbols.ts` reads them.
+
+  Done 2026-12-05. `completableApis` maps each path to a `CompletableApi` (`since`, `scriptOnly`), and `generateApiCompletions` reads only it, skipping script-only paths outside script code. `scriptOnlyApiIntroducedIn` had no other caller, so it went too. The story data objects moved to the end of the catalog, so the list still puts them after the other APIs, as the separate loop did; the "built-in objects with an empty index" test pins that order. Other API labels now come out in catalog order (`l10nStrings` before `lastVisited`, for one). Nothing pins that order and API items set no sortText, so phase 8 decides it. A review compared the old and new candidate sets, in script code and outside it, and found them the same. No test changed; 2946 tests pass.
 
 ### Phase 4: Take the remaining scans out of SugarCube's generators
 
