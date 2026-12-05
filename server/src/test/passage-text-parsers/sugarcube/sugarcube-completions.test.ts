@@ -945,11 +945,7 @@ describe("SugarCube Completions", () => {
             it(`should insert ${JSON.stringify(newText) ?? "no snippet"} for a container macro with arguments ${JSON.stringify(args)} at ${JSON.stringify(text)}`, () => {
                 const list = completionListAt(text, undefined, {
                     ...empty,
-                    macros: [
-                        testyContainer(
-                            typeof args === "object" ? [...args] : args,
-                        ),
-                    ],
+                    macros: [testyContainer(args)],
                 }).list;
 
                 expect(list?.items[0].label).to.eql("testy");
