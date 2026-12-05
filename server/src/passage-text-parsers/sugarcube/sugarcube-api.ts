@@ -559,12 +559,6 @@ const catalog: Readonly<Record<string, ApiNode>> = {
     session: object(),
     storage: object(),
     version: object(),
-    ...Object.fromEntries(
-        storyDataObjects.map((name): [string, ApiNode] => [
-            name,
-            { kind: "story-data-object" },
-        ]),
-    ),
 
     // Global functions
     clone: globalFunction(),
@@ -605,6 +599,15 @@ const catalog: Readonly<Record<string, ApiNode>> = {
             }),
         },
         { host: true, exported: false },
+    ),
+
+    // Story data objects. They stay last so that API completions list them
+    // after the other APIs, as they did when a separate loop added them.
+    ...Object.fromEntries(
+        storyDataObjects.map((name): [string, ApiNode] => [
+            name,
+            { kind: "story-data-object" },
+        ]),
     ),
 };
 
@@ -680,18 +683,6 @@ const hostMemberApis = apis.filter(
 );
 
 /**
- * SugarCube version each API that only script code uses was introduced in,
- * keyed by full path: the task objects (`prerender`), and SugarCube's members
- * of host objects (`JSON.reviveWrapper`) but not the host objects themselves.
- */
-export const scriptOnlyApiIntroducedIn: ReadonlyMap<string, string> = new Map(
-    [
-        ...sugarCubeApis.filter((api) => api.kind === "task-object"),
-        ...hostMemberApis,
-    ].map((api) => [api.path, api.since]),
-);
-
-/**
  * SugarCube version each API object and namespace was introduced in, for
  * those introduced after 2.0.0, keyed by full path (`Save.browser.slot`).
  */
@@ -702,15 +693,35 @@ export const apiObjectIntroducedIn: ReadonlyMap<string, string> = new Map(
 );
 
 /**
- * SugarCube version each API object that the catalog lists without members
- * was introduced in, keyed by full path (`Util`, `l10nStrings`).
+ * An API a completion can name in full.
  */
-export const memberlessApiObjectIntroducedIn: ReadonlyMap<string, string> =
-    new Map(
-        sugarCubeApis
-            .filter((api) => api.kind === "object" && !api.hasMembers)
-            .map((api) => [api.path, api.since]),
-    );
+export interface CompletableApi {
+    /** SugarCube version it was introduced in. */
+    since: string;
+    /**
+     * True if only script code uses it: the task objects (`prerender`) and
+     * SugarCube's members of host objects (`JSON.reviveWrapper`).
+     */
+    scriptOnly: boolean;
+}
+
+/**
+ * Every API a completion can name in full, keyed by full path: the APIs the
+ * catalog lists without members, story data objects included. An object
+ * with members isn't listed, since completions offer it through its
+ * members' paths.
+ */
+export const completableApis: ReadonlyMap<string, CompletableApi> = new Map(
+    apis
+        .filter((api) => !api.hasMembers)
+        .map((api) => [
+            api.path,
+            {
+                since: api.since,
+                scriptOnly: api.host || api.kind === "task-object",
+            },
+        ]),
+);
 
 /**
  * Kind of each SugarCube API, keyed by full path, namespaces and SugarCube's
