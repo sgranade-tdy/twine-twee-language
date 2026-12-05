@@ -33,7 +33,7 @@ import * as uut from "../../../passage-text-parsers/chapbook";
 /**
  * What the project and the story format around the completion hold.
  */
-interface ChapbookOptions {
+interface ProjectOptions {
     /**
      * Built-in modifiers, in place of Chapbook's own.
      */
@@ -81,7 +81,7 @@ function chapbookCompletionsAt(
         customInserts = [],
         references = [],
         embedded = () => [],
-    }: ChapbookOptions = {},
+    }: ProjectOptions = {},
 ): CompletionList | null | undefined {
     const fullText = `:: Passage\n${textWithCursor}`;
     const offset = fullText.lastIndexOf("|");
@@ -238,7 +238,7 @@ describe("Chapbook Completions", () => {
     describe("Modifiers", () => {
         const nameSourceRows: readonly (readonly [
             string,
-            ChapbookOptions,
+            ProjectOptions,
             string,
         ])[] = [
             ["built-in", { modifiers: [modModifier()] }, "mod"],
@@ -296,7 +296,7 @@ describe("Chapbook Completions", () => {
         const placeholderRows: readonly (readonly [
             string,
             string,
-            ChapbookOptions,
+            ProjectOptions,
             string,
             Range,
         ])[] = [
@@ -368,7 +368,7 @@ describe("Chapbook Completions", () => {
             string,
             ValueType,
             string,
-            ChapbookOptions,
+            ProjectOptions,
             Range,
         ])[] = [ValueType.passage, ValueType.urlOrPassage].flatMap((type) => {
             const firstArgument: FirstArgument = {
