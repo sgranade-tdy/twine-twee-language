@@ -167,12 +167,12 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 7: Share list building and path completions across formats
 
-- [ ] Move `CompletionCandidate`, `GeneratedCompletions` and `buildCompletionList` out of `sugarcube-completions.ts` to a module both formats and `completions.ts` import. Use it for the hand-built `CompletionList` + `itemDefaults` blocks:
+- [x] Move `CompletionCandidate`, `GeneratedCompletions` and `buildCompletionList` out of `sugarcube-completions.ts` to a module both formats and `completions.ts` import. Use it for the hand-built `CompletionList` + `itemDefaults` blocks:
   - Chapbook: :201, :230, :351, :481, :524
   - `completions.ts`: about :349, :408, :522
 
   Chapbook's insert merge then joins candidates instead of splicing `.items`. Ticket 44's tests in `completions.test.ts` pin `removeCompletionListItemDefaults`: item values win over defaults, and the edit inserts `textEditText`.
-- [ ] Add a shared `generateIndexedPathCompletions` with SugarCube's rules:
+- [x] Add a shared `generateIndexedPathCompletions` with SugarCube's rules:
   - index path → variable or property kinds by segment count
   - prefix and segment-count filtering
   - last-segment labels
@@ -181,8 +181,19 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
   - extra variables, for widget specials
 
   SugarCube keeps sigils, state roots, the `SugarCube.` prefix, story data objects and its API fallback in front of it.
-- [ ] Move Chapbook's `generateVariableAndPropertyCompletions` onto it. Chapbook still finds the path with its own regex until ticket 43. Pin each behavior change from the scope decisions with a test, and list them under Outcome.
-- [ ] Compare the three passage-name generators (Chapbook's `generatePassageCompletions`, SugarCube's `generatePassageNameCompletions` with `escapeStringText`, and the header one in `completions.ts`), and share the quoting where it's the same.
+- [x] Move Chapbook's `generateVariableAndPropertyCompletions` onto it. Chapbook still finds the path with its own regex until ticket 43. Pin each behavior change from the scope decisions with a test, and list them under Outcome.
+- [x] Compare the three passage-name generators (Chapbook's `generatePassageCompletions`, SugarCube's `generatePassageNameCompletions` with `escapeStringText`, and the header one in `completions.ts`), and share the quoting where it's the same.
+
+  Done 2026-12-07. The new `server/src/completion-list.ts` holds the candidate types, `buildCompletionList`, `rangeOf`, `joinCompletions`, `passageNameCompletions` and `generateIndexedPathCompletions`. Where the work differs from the list:
+  - Candidates and lists gained the fields Chapbook and the server need: a candidate's `textEditText` (the builder still defaults it to the label) and a list's `insertTextFormat`.
+  - `joinCompletions(first, second)` merges two generators' lists for Chapbook's insert names and variables. The list takes the first's defaults. A candidate from the second gets its own edit where its list's range differs, and its own text format only where its list sets a different one, so Chapbook's variables keep the insert list's snippet format as before. `withKeywordsFirst` stays SugarCube's, since its sortText is phase 8's.
+  - `completions.ts`'s link, header-name and tag generators return `GeneratedCompletions`, and `generateCompletions` builds the list and strips its defaults in one place, so they no longer take `hasCompletionListItemDefaults`. Their items now carry `textEditText` equal to the label, as SugarCube's do; the client inserts the same text, and stripping the defaults gives the same `textEdit`. The header-name generator is now `generateSpecialPassageNameCompletions`, since it offers the format's special names.
+  - The exclusion of the identifier being typed isn't optional: Chapbook's parser records a closed insert's name (`{va}` gives a `va` reference, checked by running the parser), so now that unset references are offered it needs the rule too.
+  - Chapbook's "unset references" are its `Variable` and `Property` kinds. Its script-only kinds (`ConditionalReference`, `RootDeclaration`, `GlobalExport`) weren't offered before and still aren't.
+  - SugarCube's three passage-name callers call `passageNameCompletions` directly, and SugarCube's state-root label rule is the shared generator's `labelsOmitSigil`.
+  - Passage names: SugarCube's arguments and passage references and the server's links share `passageNameCompletions`, with each caller's insert text. Chapbook's `generatePassageCompletions` keeps its own quoting, which isn't the same: it wraps a name in `'` or keeps the quotes already there, escapes nothing, and puts the text in `textEditText` under a snippet format. The header-name generator offers the format's special names, not the project's passages.
+
+  Chapbook's behavior changes are in one new `pathRows` table, which replaced the two vars-section tests. Tests: Chapbook 58 → 63; 3024 pass.
 
 ### Phase 8: Sort order
 
@@ -210,4 +221,7 @@ Behavior changes found so far (phase 9 finishes this section):
 - Phase 5: a link's text runs from the line's first unclosed `[[`, as in `findAndParseLinks` (`[[x [[b|` replaces `x [[b`, where the old scan took the innermost `[[`). Pinned in the Links table.
 - Phase 5: `][` ends a link's target only in SugarCube. In other formats, or with no format, `[[go | Te|sty ][x]]` now offers passage names over `Testy ][x`. Pinned in the Links table.
 - Phase 5: a `-|>` split by the position no longer starts a target after it (the old scan read the `>` past the position). Edge case, untested.
+- Phase 7: Chapbook's variable and property completions follow SugarCube's rules. Unset references are offered too; names are filtered by the typed prefix, and properties by segment count (`a.` no longer offers `c` from `a.b.c`). The prefix filter also applies inside an open string in an expression (`[if x === "ab|` offers variables that start with `ab`, where all set variables were offered before; untested); variables now have an edit range, and every completion's range runs to the end of the identifier (`[ mod va|r1` replaces `var1`); and a name referenced only at the position isn't offered (`{va|}`). Pinned in the Variables `pathRows` table. The table compares labels as members: set references now come before unset ones, since the index returns them by kind, and phase 8 decides order.
+- Phase 7: Chapbook's lists drop a later candidate with an earlier one's label, as SugarCube's do. Chapbook's built-in modifiers and inserts have no duplicate labels, so this only drops a custom modifier or insert named like a built-in, or a variable named like an insert's completion. Untested.
+- Not changed, possible tickets found in phase 7: Chapbook's passage-name completions don't escape a quote in a name (the tests expect `'I'm a passage!'`); and passage names (Chapbook's, and the server's link completions) and tags are inserted under a snippet format, so a `$` or `\` in a name is read as snippet syntax.
 - Not changed, possible ticket: a bareword passage argument's edit range still ends at the position (`<<goto Fo|o>>` replaces `Fo`), where other completions run to the end of the word.
