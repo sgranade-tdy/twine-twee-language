@@ -10,10 +10,24 @@ Check how Chapbook reads these arguments at its latest release, then either esca
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A passage name holding `'`, `"` or both completes to a string Chapbook reads as that name, with and without a quote already typed
-- [ ] The tests that expect `'I'm a passage!'` expect the fixed text
+- [x] A passage name holding `'`, `"` or both completes to a string Chapbook reads as that name, with and without a quote already typed
+- [x] The tests that expect `'I'm a passage!'` expect the fixed text
+
+## Outcome
+
+Done 2026-12-07. Chapbook 2.3.1 reads an insert's arguments as a JavaScript object literal (`new Function` in `src/runtime/template/render-inserts.ts`), so a passage name has to be a valid JS string. With no quote typed, `generatePassageCompletions` wraps the name in `'`, or in `"` when the name holds `'` but no `"`, so `I'm a passage!` completes to `"I'm a passage!"`. It escapes `\` and the quote only when it has to: when the name holds both quotes, or when the user already typed a quote. A lone typed quote now counts as the opening quote only. Before, it also counted as the closing quote, which inverted the edit range.
+
+Escaping `\` changes ticket 50's rows: `Pay $5 \o/` now completes to `'Pay $5 \\o/'`. The escape helper moved from `sugarcube-completions.ts` to `escapeStringText` in `utilities.ts`, and both formats use it.
+
+Review raised these, left as they are:
+
+- Chapbook passes modifier text to the modifier without parsing it, and no built-in modifier takes a passage. For custom modifiers, JS escaping is a best guess.
+- With mismatched typed quotes (`'P"`), the completion keeps the `"` and adds no `'`. The old code did the same.
+- The items set no `filterText`, so a client may filter out a name whose escape the user typed by hand (`'I\'m`).
+- `parseFunctionArgument` in `chapbook-parser.ts` doesn't unescape strings, so an escaped name doesn't link back to its passage. Switching quotes avoids this unless the name holds both quotes or a `\`.
+- A name holding `}` or `,` still ends the insert early, in Chapbook and in `insertStopChar`. Escaping can't fix that.
 
 ## Comments
 
