@@ -15,7 +15,7 @@ End the bareword's range at `valueEnd`. SugarCube's lexer ends a bareword at the
 
 ## Outcome
 
-Done 2026-12-07. A bareword's range now ends at `valueEnd`, as a quoted string's does, so `generatePassageArgumentCompletions` no longer reads the site and lost that parameter. The edit-range test is now a three-row table. Tests: SugarCube 285 → 287.
+Done 2026-12-07. A bareword's range now ends at `valueEnd`, as a quoted string's does, so `generatePassageArgumentCompletions` no longer reads the site and lost that parameter. The edit-range test is now a three-row table, and the passage-quoting table has a `<<goto Fo|o>>` row that completes `Foo Bar` to `<<goto "Foo Bar">>`. Tests: SugarCube 285 → 288.
 
 ## Comments
 
