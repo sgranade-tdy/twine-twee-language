@@ -16,10 +16,21 @@ Ticket 25 leaves out the change to Chapbook's prefix filter in an open string. T
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] One row per item above, each passing on today's code
-- [ ] Ticket 25's Outcome bullets for these no longer say "untested"
+- [x] One row per item above, each passing on today's code
+- [x] Ticket 25's Outcome bullets for these no longer say "untested"
+
+## Outcome
+
+Done 2026-12-07. Every row passes on today's code, so no behavior differs from ticket 25's notes. Where each row is:
+
+- Audio ID in an unclosed string: `<<audio "b|gm` completes to `<<audio "bgmgm`, in the SugarCube completed-text table. The fixture has no `track`, so the row uses `bgm`.
+- Image links that don't parse, and a source with nested brackets (`[img[a[1].png][Ne|xt]]`): the passage-quoting table.
+- `<a "x" data-passage="Sa|`: the Macros and blocks labels table.
+- `<<te| "a>>b"`: the container snippet table.
+- `[[b -|> c]]` offers no passage names: the Links table in `completions.test.ts`. The old scan offered them, starting the target past the position. A row with a `|` before the split `->` (`[[a | b -|> c]]`) doesn't test this, since the old scan let the `|` override the `->`.
+- Chapbook: a row in the modifier-name table and a source in the insert-source list. Each name test now compares the whole label list. The insert source's custom insert has a required first argument, so its edit text differs from the built-in's and the test shows which item is kept. A modifier's built-in and custom items are identical, so that row pins only that one is kept. The rows fail with the label dedup in `completion-list.ts` turned off, and the insert rows also fail with custom inserts listed before built-ins. The insert source also runs through the other tables that use the insert-source list.
 
 ## Comments
 
