@@ -935,13 +935,13 @@ describe("Completions", () => {
             "cost$5\\x",
             "cost$5\\x",
         ],
-        // Chapbook quotes the name
+        // Chapbook quotes the name and escapes it as a JavaScript string
         [
             "a Chapbook insert's passage argument",
             "{embed passage: |}",
             { chapbook: "2.2.0", passages: ["Pay $5 \\o/"] },
             "Pay $5 \\o/",
-            "'Pay $5 \\o/'",
+            "'Pay $5 \\\\o/'",
         ],
     ];
     for (const [where, text, project, label, inserted] of plainTextRows) {
