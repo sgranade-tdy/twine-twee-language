@@ -327,7 +327,7 @@ function generatePassageCompletions(
                 textEditText: `${prefix}${p}${suffix}`,
             };
         }),
-        insertTextFormat: InsertTextFormat.Snippet,
+        insertTextFormat: InsertTextFormat.PlainText,
         editRange: rangeOf(document, start, end),
     };
 }

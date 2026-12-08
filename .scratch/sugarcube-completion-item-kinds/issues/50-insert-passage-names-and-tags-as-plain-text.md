@@ -16,10 +16,17 @@ Use plain text for these lists. Chapbook's passage list carries no placeholders,
 
 **Blocked by:** none
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A passage name or tag holding `$` or `\` completes to itself in links, tags and Chapbook passage arguments, with and without client item defaults
-- [ ] Tests pin it in `completions.test.ts` and `chapbook-completions.test.ts`
+- [x] A passage name or tag holding `$` or `\` completes to itself in links, tags and Chapbook passage arguments, with and without client item defaults
+- [x] Tests pin it in `completions.test.ts` and `chapbook-completions.test.ts`
+- [x] StoryData's `"start"` completions insert a passage name as written, as a JSON string
+
+## Outcome
+
+Done 2026-12-07. The link, tag and Chapbook passage lists now default to `PlainText`. Review found a fourth list that inserts passage names as a snippet: StoryData's `"start"` completions, through `createStringCompletion` in `completions.ts`. They also didn't escape `"` or `\` in the name, so a passage named `Say "hi"` gave invalid JSON. `createStringCompletion` now builds its text with `JSON.stringify` and uses `PlainText`, which also covers the `ifid`, `format` and `tag-colors` values it builds.
+
+`completions.test.ts` has a table of link, tag and Chapbook-argument rows, each run with and without item defaults, and the StoryData `"start"` test is now a two-row table. `chapbook-completions.test.ts` has a two-row table for bare and quoted arguments. Review also found that Chapbook's variable completions can inherit a snippet format: that's ticket 53.
 
 ## Comments
 
