@@ -633,6 +633,8 @@ describe("Completions", () => {
                 [" [[ a -> b | c", "]]", R(0, 12, 0, 14), R(0, 8, 0, 14)],
                 [" [[a | b", " <- c]]", R(0, 6, 0, 13), R(0, 6, 0, 13)],
                 [" [[a | b", " -> c]]", R(0, 6, 0, 13), R(0, 6, 0, 13)],
+                // A `->` split by the position doesn't divide the link
+                [" [[b -", "> c]]", null, null],
                 // A link's text runs from the line's first open [[. In
                 // SugarCube, that link can't close before the line ends, so
                 // the second [[ opens the link.
