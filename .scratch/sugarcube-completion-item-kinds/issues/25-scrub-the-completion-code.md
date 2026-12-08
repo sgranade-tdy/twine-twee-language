@@ -13,11 +13,12 @@ Look at:
 
 **Blocked by:** 05 through 24, 26 and 27; phases 6 to 9 also by 48
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Phases 1 and 2 change tests only; phases 3 to 8 change tests only in the shared helpers, apart from the rows that pin phase 7's Chapbook behavior changes
-- [ ] No completion generator in `completions.ts` or SugarCube's completion modules scans characters to find its context (Chapbook's scans move to ticket 43)
-- [ ] Chapbook's variable and property completions run on the same generator as SugarCube's, with each behavior change pinned by a test
+- [x] Phases 1 and 2 change tests only; phases 3 to 8 change tests only in the shared helpers, apart from the rows that pin phase 7's Chapbook behavior changes
+  - Phases 4 and 5 also added rows outside the helpers, for the classifier's new fields and for behavior changes the refactor forced, as the 2026-12-05 scope decision allows. Phase 8 reversed the nesting in the close-name order test, which passed without the kept order. Each phase's notes list its changes.
+- [x] No completion generator in `completions.ts` or SugarCube's completion modules scans characters to find its context (Chapbook's scans move to ticket 43)
+- [x] Chapbook's variable and property completions run on the same generator as SugarCube's, with each behavior change pinned by a test
 
 ## Scope decisions
 
@@ -209,12 +210,28 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 9: Final sweep
 
-- [ ] Grep `completions.ts` and the SugarCube completion modules for `lastIndexOf`, `indexOf`, `charAt`, character loops and line regexes that find context, and run `npm test`.
-- [ ] Write the Outcome section, tick the criteria at the top, and set the status to done.
+- [x] Grep `completions.ts` and the SugarCube completion modules for `lastIndexOf`, `indexOf`, `charAt`, character loops and line regexes that find context, and run `npm test`.
+- [x] Write the Outcome section, tick the criteria at the top, and set the status to done.
+
+  Done 2026-12-07. The grep covered `completions.ts`, `completion-list.ts` and `sugarcube-completions.ts`. Each hit reads a range that a site or the header helper already found:
+  - the tag generator's search for the header line's end, which bounds the text it hands `findHeaderTagList`, and its whitespace and comma splits inside the tag list (kept in phase 5)
+  - the API generator's splits of catalog paths, and the state-root and `SugarCube.` prefix regexes on the classified path
+  - `operatorsAt`'s lex from the site's `argumentsStart` to the path
+  - the audio ID regexes on the classified value, and the macro-name slices from the site's `nameStart`
+
+  The remaining scans are in the classifier (`sugarcube-completion-context.ts`) and `parser.ts`'s `twineLinkTargetAt`, where context is found. No code changed. Types check, and 3024 tests pass.
 
 ## Outcome
 
-Behavior changes found so far (phase 9 finishes this section):
+Done 2026-12-07, in nine phases (1f527fa to d93c2c6). Each phase's notes above record its work. In short:
+- The completion tests run on one helper per context, in fewer and larger tables.
+- SugarCube's generators read their context from the classifier, which now reports passage references, value ends and existing `>>`s, and they share a few helpers instead of repeating each other.
+- Twine links find their target with `twineLinkTargetAt` in `parser.ts`. SugarCube's `][` setter rule sits behind a story-format hook.
+- `server/src/completion-list.ts` holds the list builder, the sort tiers, the passage-name list and the indexed path completions. SugarCube, Chapbook and `completions.ts` all use it.
+
+Chapbook's completions still find their context by hand. Ticket 43 builds a classifier for them.
+
+The refactor changed these behaviors:
 
 - Phase 4: a `data-passage` value after a `<` operator in an earlier attribute value (`<a title="1 < 2" data-passage="Sa|`) now gets passage names. The old `lastIndexOf("<")` started the tag at the operator and offered nothing. Pinned in the passage-quoting table.
 - Phase 4: in an unclosed string, an audio ID's edit range ends at the position (`<<audio "tr|ack` no longer replaces `ack`), since the value of an unclosed string ends there. Untested.
