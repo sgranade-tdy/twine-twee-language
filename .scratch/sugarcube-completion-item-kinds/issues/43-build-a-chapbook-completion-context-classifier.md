@@ -9,6 +9,8 @@ Today every Chapbook completion finds its context by hand:
 - `generateInsertCompletions` walks to find the insert name's end and the insert's sections.
 - `generateVariableAndPropertyCompletions` finds the path with its own regex (`/(\w+\.(\w+\.)*)(\w*)$/`), and returns null right after a `"`. Ticket 25 moves this generator onto a shared path-completion function, but leaves Chapbook to find the path itself.
 
+Also decide what an open string in an expression offers. Since ticket 25, `[if x === "ab|` offers the variables that start with `ab`, where before it offered every set variable. A classifier that knows the position is in a string could offer nothing there.
+
 As with ticket 24, reuse the Chapbook parser's rules instead of copying them, and keep every Chapbook completion test passing apart from changes listed on this ticket.
 
 **Blocked by:** 25 (it shares the list builder and path completions this classifier would feed)
