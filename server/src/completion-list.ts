@@ -87,7 +87,9 @@ export function buildCompletionList(
     const tierOf = (c: CompletionCandidate) =>
         sortTiers.indexOf(c.sortTier ?? "other");
     const mixesTiers = new Set(kept.map(tierOf)).size > 1;
-    // Zero-padded so the client's string sort keeps the order given
+    // Tiers and positions are zero-padded so the client's string sort
+    // keeps their order
+    const tierWidth = String(sortTiers.length - 1).length;
     const width = String(kept.length).length;
     const items = kept.map((candidate, i) => {
         const item: CompletionItem & Pick<CompletionCandidate, "sortTier"> = {
@@ -99,11 +101,10 @@ export function buildCompletionList(
         const key = generated.keepOrder
             ? String(i).padStart(width, "0")
             : undefined;
-        // The tier's index is one digit, which sorts while there are fewer
-        // than ten tiers
-        if (mixesTiers)
-            item.sortText = `${tierOf(candidate)}${key ?? candidate.label}`;
-        else if (key !== undefined) item.sortText = key;
+        if (mixesTiers) {
+            const tier = String(tierOf(candidate)).padStart(tierWidth, "0");
+            item.sortText = `${tier}${key ?? candidate.label}`;
+        } else if (key !== undefined) item.sortText = key;
         return item;
     });
     const completionList = CompletionList.create(items);
