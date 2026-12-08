@@ -58,8 +58,8 @@ function generateVariableAndPropertyCompletions(
     // The path at the end of the text, and the rest of the identifier
     // after the position
     const end = offset + text.length;
-    const pathText = /(?:\w+\.)*\w*$/.exec(text)![0];
-    const identifierRest = /^\w*/.exec(document.getText().slice(end))![0];
+    const pathText = /(?:[\w$]+\.)*[\w$]*$/.exec(text)![0];
+    const identifierRest = /^[\w$]*/.exec(document.getText().slice(end))![0];
     return generateIndexedPathCompletions(
         document,
         { text: pathText, end, identifierEnd: end + identifierRest.length },

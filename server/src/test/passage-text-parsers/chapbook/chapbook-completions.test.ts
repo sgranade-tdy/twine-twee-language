@@ -315,6 +315,23 @@ describe("Chapbook Completions", () => {
                 Range.create(1, 29, 1, 34),
             ],
             [
+                "variables that start with $ after a {",
+                "Let's try {$go|}",
+                { references: [["$gold", OChapbookSymbolKind.VariableSet]] },
+                ["$gold"],
+                Range.create(1, 11, 1, 14),
+            ],
+            [
+                "variables that replace a whole name holding $",
+                "[ mod $va|r$1 ",
+                {
+                    modifiers: [modModifier(expressionArgument)],
+                    references: [["$var$1", OChapbookSymbolKind.VariableSet]],
+                },
+                ["$var$1"],
+                Range.create(1, 6, 1, 12),
+            ],
+            [
                 "no variable referenced only at the position",
                 "Let's try {va|}",
                 {
@@ -741,6 +758,33 @@ describe("Chapbook Completions", () => {
             expect(results?.items[0].textEdit).to.eql(
                 TextEdit.replace(Range.create(1, 16, 1, 17), "otherprop"),
             );
+        });
+
+        it("should insert variables offered with insert names as plain text, and insert names with placeholders as snippets", () => {
+            const results = chapbookCompletionsAt("Let's try {$go|}", {
+                inserts: [testInsert({ firstArgument: urlArgument })],
+                references: [["$gold", OChapbookSymbolKind.VariableSet]],
+            });
+            // An item's own format wins over the list's default, with or
+            // without client item defaults
+            const formatOf = (label: string) => {
+                const item = results?.items.find((i) => i.label === label);
+                return (
+                    item?.insertTextFormat ??
+                    results?.itemDefaults?.insertTextFormat ??
+                    InsertTextFormat.PlainText
+                );
+            };
+
+            expect(
+                results?.items.find((i) => i.label === "$gold")?.textEditText,
+            ).to.equal("$gold");
+            expect(formatOf("$gold")).to.equal(InsertTextFormat.PlainText);
+            expect(
+                results?.items.find((i) => i.label === "test insert")
+                    ?.textEditText,
+            ).to.equal("test insert: '${1:URL}'");
+            expect(formatOf("test insert")).to.equal(InsertTextFormat.Snippet);
         });
 
         it("should not suggest variables after a { if there are other contents in the insert", () => {
