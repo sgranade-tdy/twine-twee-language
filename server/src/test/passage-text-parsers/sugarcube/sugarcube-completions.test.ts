@@ -1137,14 +1137,22 @@ describe("SugarCube Completions", () => {
             });
         }
 
-        it("should replace a passage argument's text up to its closing quote", () => {
-            expect(
-                editRangeAt('<<goto "N|ex">>', "2.37.3", {
-                    ...empty,
-                    passages: ["Next"],
-                }),
-            ).to.eql(Range.create(1, 8, 1, 11));
-        });
+        for (const [text, range] of [
+            // Up to the closing quote
+            ['<<goto "N|ex">>', Range.create(1, 8, 1, 11)],
+            // The whole bareword
+            ["<<goto N|ex>>", Range.create(1, 7, 1, 10)],
+            ["<<goto |>>", Range.create(1, 7, 1, 7)],
+        ] as const) {
+            it(`should replace a passage argument's value at ${JSON.stringify(text)}`, () => {
+                expect(
+                    editRangeAt(text, "2.37.3", {
+                        ...empty,
+                        passages: ["Next"],
+                    }),
+                ).to.eql(range);
+            });
+        }
     });
 
     describe("API", () => {
