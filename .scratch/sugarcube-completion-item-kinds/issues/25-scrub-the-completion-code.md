@@ -197,9 +197,15 @@ Phase 2 is test-only. Merge rather than delete wherever a row pins its own bound
 
 ### Phase 8: Sort order
 
-- [ ] Put one sortText scheme in the shared list builder: named tiers (keywords, then everything else) instead of the `"0"`/`"1"` prefixes in `withKeywordsFirst`. Since ticket 47, audio IDs no longer share a list with variables, so the nested `10x`/`11x` prefixes are gone, and phase 6 folded `withCandidatesFirst` into `withKeywordsFirst`. Close names (innermost first) keep their order inside a tier.
-- [ ] Decide the order inside the API list, which mixes five kinds sorted by label, and across the generators that never set sortText (Chapbook, links, tags, headers). Keywords are the only group that shares a list with the others today: variables and APIs never do, and passage names never meet either.
-- [ ] Tests assert order, not literal sortText, so the existing order tests (the close-name order test in `sugarcube-completions.test.ts`, the keyword table in `completions.test.ts`) should pass unchanged. Add an order row for any list whose order the decision changes.
+- [x] Put one sortText scheme in the shared list builder: named tiers (keywords, then everything else) instead of the `"0"`/`"1"` prefixes in `withKeywordsFirst`. Since ticket 47, audio IDs no longer share a list with variables, so the nested `10x`/`11x` prefixes are gone, and phase 6 folded `withCandidatesFirst` into `withKeywordsFirst`. Close names (innermost first) keep their order inside a tier.
+- [x] Decide the order inside the API list, which mixes five kinds sorted by label, and across the generators that never set sortText (Chapbook, links, tags, headers). Keywords are the only group that shares a list with the others today: variables and APIs never do, and passage names never meet either.
+- [x] Tests assert order, not literal sortText, so the existing order tests (the close-name order test in `sugarcube-completions.test.ts`, the keyword table in `completions.test.ts`) should pass unchanged. Add an order row for any list whose order the decision changes.
+
+  Done 2026-12-07. Candidates now have no `sortText`. They have a `sortTier` (`"keyword"` or `"other"`, the default), and a generator's list can set `keepOrder`. `buildCompletionList` sets sortText only where label order wouldn't give the right order: a tier prefix when a list mixes tiers, and a zero-padded index when the list keeps its order. Close names set `keepOrder` instead of their own `0000` prefixes, and `withKeywordsFirst` marks its keywords with the keyword tier instead of prefixing every item. `joinCompletions` keeps the order given only if both lists do.
+
+  The decision: everything else sorts by label inside its tier, which is what happens today, so no list changes order. That covers the API list's five kinds, Chapbook's lists (whose set references came before unset ones only in the index's order, which the client never used) and the server's links, tags and header names. Editors rank by how well the typed text matches before they look at sortText, so a finer scheme would rarely show.
+
+  The close-name order test nested `<<for>>` inside `<<if>>`, where innermost first (`for`, `if`) is also label order, so it passed without the kept order. It now nests them the other way round and expects `if`, `for`. No other test changed; 3024 pass.
 
 ### Phase 9: Final sweep
 

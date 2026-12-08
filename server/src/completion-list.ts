@@ -11,15 +11,27 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 import { ProjectIndex } from "./project-index";
 
 /**
+ * Groups of completions a list sorts ahead of each other, first to last.
+ * Inside a group, the client sorts by label, unless the list keeps its
+ * order.
+ */
+const sortTiers = ["keyword", "other"] as const;
+
+/**
+ * A group of completions a list sorts ahead of the next.
+ */
+export type SortTier = (typeof sortTiers)[number];
+
+/**
  * A completion a generator offers.
  */
 export interface CompletionCandidate {
     label: string;
     kind?: CompletionItemKind;
     /**
-     * Text the client sorts the candidate by, if not its label.
+     * Group the candidate sorts in. Defaults to `"other"`.
      */
-    sortText?: string;
+    sortTier?: SortTier;
     /**
      * Edit that replaces its own range, such as a container macro's snippet.
      */
@@ -45,12 +57,19 @@ export interface GeneratedCompletions {
      * Format of the candidates' text, unless they set their own.
      */
     insertTextFormat?: InsertTextFormat;
+    /**
+     * True if the candidates sort in the order given, inside their tier,
+     * rather than by label.
+     */
+    keepOrder?: boolean;
 }
 
 /**
  * Build a completion list.
  *
  * Later candidates with the same label as an earlier one are dropped.
+ * Candidates sort by tier, then by label or in the order given. The list
+ * sets sortText only where the label alone wouldn't give that order.
  *
  * @param generated Generated completions.
  * @returns The completion list.
@@ -59,15 +78,34 @@ export function buildCompletionList(
     generated: GeneratedCompletions,
 ): CompletionList {
     const seenLabels = new Set<string>();
-    const items: CompletionItem[] = [];
+    const kept: CompletionCandidate[] = [];
     for (const candidate of generated.candidates) {
         if (seenLabels.has(candidate.label)) continue;
         seenLabels.add(candidate.label);
-        const item: CompletionItem = { ...candidate };
+        kept.push(candidate);
+    }
+    const tierOf = (c: CompletionCandidate) =>
+        sortTiers.indexOf(c.sortTier ?? "other");
+    const mixesTiers = new Set(kept.map(tierOf)).size > 1;
+    // Zero-padded so the client's string sort keeps the order given
+    const width = String(kept.length).length;
+    const items = kept.map((candidate, i) => {
+        const item: CompletionItem & Pick<CompletionCandidate, "sortTier"> = {
+            ...candidate,
+        };
+        delete item.sortTier;
         if (candidate.textEdit === undefined)
             item.textEditText ??= candidate.label;
-        items.push(item);
-    }
+        const key = generated.keepOrder
+            ? String(i).padStart(width, "0")
+            : undefined;
+        // The tier's index is one digit, which sorts while there are fewer
+        // than ten tiers
+        if (mixesTiers)
+            item.sortText = `${tierOf(candidate)}${key ?? candidate.label}`;
+        else if (key !== undefined) item.sortText = key;
+        return item;
+    });
     const completionList = CompletionList.create(items);
     if (
         generated.editRange !== undefined ||
@@ -119,7 +157,8 @@ function sameRange(a: Range | undefined, b: Range | undefined): boolean {
 /**
  * Join two generators' completions into one list, which takes the first's
  * defaults. A candidate from the second whose list has a different edit
- * range, or sets a different text format, gets its own.
+ * range, or sets a different text format, gets its own. The list keeps the
+ * order given only if both do.
  *
  * @param first Completions whose defaults the list takes.
  * @param second Completions that follow them.
@@ -137,6 +176,7 @@ export function joinCompletions(
         first.insertTextFormat !== second.insertTextFormat;
     return {
         ...first,
+        keepOrder: first.keepOrder === true && second.keepOrder === true,
         candidates: [
             ...first.candidates,
             ...second.candidates.map((c) => {
