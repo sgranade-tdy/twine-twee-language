@@ -366,13 +366,51 @@ describe("Chapbook Completions", () => {
         }
 
         const inStringRows: readonly (readonly [string, string])[] = [
-            ["inside a string", 'var: "|"--\nContent'],
-            ["just past a string", 'var: ""|--\nContent'],
+            // A "--" not on its own line doesn't end a vars section, so
+            // these are passage text outside any modifier or insert
+            [
+                "in passage text inside a string, with no vars section",
+                'var: "|"--\nContent',
+            ],
+            [
+                "in passage text just past a string, with no vars section",
+                'var: ""|--\nContent',
+            ],
+            ["in a vars-section value's open string", 'v: "ab|\n--\nContent'],
+            ["in a modifier argument's open \" string", '[if x === "ab|'],
+            ["in a modifier argument's open ' string", "[if x === 'ab|"],
+            ["in an insert argument's open \" string", '{ti: "ab|'],
+            ["in an insert argument's open ' string", "{ti: 'ab|"],
+            ["in an insert argument's closed string", "{ti: 'a|b'}"],
+            ["in an insert property's open string", "{ti, p: 'ab|"],
         ];
         for (const [where, text] of inStringRows) {
-            it(`should not suggest variables in the vars section ${where}`, () => {
+            it(`should not suggest variables ${where}`, () => {
                 const results = chapbookCompletionsAt(text, {
-                    references: setAndUnsetVariables,
+                    modifiers: [
+                        {
+                            ...buildModifierInfo({ name: "if", match: /^if/i }),
+                            firstArgument: expressionArgument,
+                        },
+                    ],
+                    inserts: [
+                        testInsert({
+                            name: "ti",
+                            match: /^ti/i,
+                            completions: ["ti"],
+                            firstArgument: expressionArgument,
+                            optionalProps: {
+                                p: {
+                                    placeholder: "x",
+                                    type: ValueType.expression,
+                                },
+                            },
+                        }),
+                    ],
+                    references: [
+                        ...setAndUnsetVariables,
+                        ["abc", OChapbookSymbolKind.VariableSet],
+                    ],
                 });
 
                 expect(results).to.be.null;
@@ -1019,7 +1057,7 @@ describe("Chapbook Completions", () => {
 
         it("should suggest variables for built-in insert property values that take an expression after a { and a , and a :", () => {
             const results = chapbookCompletionsAt(
-                "Let's try {test insert, one: '|here',",
+                "Let's try {test insert, one: |here,",
                 {
                     inserts: [
                         testInsert({
