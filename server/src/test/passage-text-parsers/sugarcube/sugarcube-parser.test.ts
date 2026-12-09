@@ -7,6 +7,7 @@ import {
     Range,
 } from "vscode-languageserver";
 
+import { diagnosticFix } from "../../../diagnostics";
 import { doValidation } from "../../../embedded-languages";
 import { parse } from "../../../parser";
 import { ParseLevel } from "../../../parser-types";
@@ -7921,6 +7922,92 @@ describe("SugarCube Parser", () => {
                     );
                     expect(result.range).to.eql(Range.create(1, 19, 1, 25));
                 });
+
+                // Receiver text, then the fix's replacement, undefined for a
+                // warning with no fix, or null for no warning
+                const receiverQuoteFixCases: [
+                    string,
+                    string | undefined | null,
+                ][] = [
+                    ["$testy", '"$testy"'],
+                    ["$a.b", '"$a.b"'],
+                    ["$a[0]", '"$a[0]"'],
+                    ["$a[$i]", '"$a[$i]"'],
+                    ["_t", '"_t"'],
+                    ["$$v", '"$$v"'],
+                    ['$a["b"]', `'$a["b"]'`],
+                    [`$a["b"]['c']`, undefined],
+                    ["setup.x", undefined],
+                    ["$x+1", undefined],
+                    ["$f()", undefined],
+                    ["`$testy`", null],
+                    ['"$testy"', null],
+                ];
+                for (const [receiver, fixed] of receiverQuoteFixCases) {
+                    const outcome =
+                        fixed === null
+                            ? "not warn"
+                            : fixed === undefined
+                              ? "offer no quote fix"
+                              : `quote ${receiver} as ${fixed}`;
+                    it(`should ${outcome} for the receiver ${receiver}`, () => {
+                        const header = ":: Passage\n";
+                        const passage = `Let's go: <<a bare ${receiver}>>\n`;
+                        const callbacks = new MockCallbacks();
+                        const state = buildParsingState({
+                            content: header + passage,
+                            callbacks: callbacks,
+                        });
+                        const macro = buildMacroInfoWithArgs({
+                            name: "a",
+                            args: ["bareword &+ receiver"],
+                        });
+                        const parser = uut.getSugarCubeParser(undefined, {
+                            allMacros: () => {
+                                return { a: macro };
+                            },
+                            allMacroEnums: () => {
+                                return {};
+                            },
+                        });
+
+                        parser?.parsePassageText(passage, header.length, state);
+                        const result = callbacks.errors.find(
+                            (e) => e.code === "unquoted-receiver",
+                        );
+
+                        if (fixed === null) {
+                            expect(result).to.be.undefined;
+                            return;
+                        }
+                        expect(result?.range).to.eql(
+                            Range.create(1, 19, 1, 19 + receiver.length),
+                        );
+                        const fix =
+                            result === undefined
+                                ? undefined
+                                : diagnosticFix(result);
+                        if (fixed === undefined) {
+                            expect(fix).to.be.undefined;
+                            expect(result?.message).to.include(
+                                `like "${receiver}"`,
+                            );
+                        } else {
+                            expect(fix).to.eql({
+                                range: Range.create(
+                                    1,
+                                    19,
+                                    1,
+                                    19 + receiver.length,
+                                ),
+                                newText: fixed,
+                            });
+                            expect(result?.message).to.include(
+                                `like ${fixed}.`,
+                            );
+                        }
+                    });
+                }
 
                 it("should not error on link values", () => {
                     const header = ":: Passage\n";
