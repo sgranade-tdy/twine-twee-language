@@ -321,9 +321,12 @@ tracks from a group.
 severity and tags (such as `Deprecated`) in `DiagnosticMetadata` (`server/src/diagnostics.ts`). User-facing and
 individually disableable — which is why codes stay coarse.
 
-**Fix**: an edit a diagnostic carries in its `data` field (`DiagnosticData`),
-offered as a "Replace with" quick fix. Built as an `OffsetFix` and turned into
-a `TextEdit` when the diagnostic is created.
+**Fix**: a text replacement that a diagnostic offers as a quick fix to repair
+the problem it reports. Offered only when applying it gives code the story
+format accepts; otherwise the diagnostic offers none, and its message doesn't
+suggest one. A diagnostic can offer several fixes, and at most one is
+preferred: the one an editor's auto-fix applies. Disabling a diagnostic isn't a
+fix.
 
 **Drop-in replacement**: a SugarCube API path that can replace a deprecated
 one without changing behavior (`Save.browser.slot.save` for
