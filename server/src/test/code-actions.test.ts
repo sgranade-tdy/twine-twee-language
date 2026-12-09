@@ -218,13 +218,16 @@ describe("Code Actions", () => {
         const storyData =
             ':: StoryData\n{"ifid": "x", "format": "SugarCube", "format-version": "2.37.0"}\n\n';
 
-        // Code actions for each deprecated-api diagnostic a document gets,
+        // Code actions for each deprecated-API diagnostic a document gets,
         // with the text the fix action's edit produces, if any
         function fixesFor(doc: TextDocument, index: Index) {
             return index
                 .getParseErrors(doc.uri)
                 .filter(
-                    (d) => d.code === DiagnosticCodes.SugarCubeDeprecatedApi,
+                    (d) =>
+                        d.code === DiagnosticCodes.SugarCubeDeprecatedApi ||
+                        d.code ===
+                            DiagnosticCodes.SugarCubeDeprecatedApiRemoved,
                 )
                 .map((d) => {
                     const actions = uut.getCodeActionsAt(
@@ -294,6 +297,23 @@ describe("Code Actions", () => {
 
             expect(result.map((r) => r.fixed)).to.eql([
                 `${storyData}:: Start\n<<set $x to $y and Save.browser.slot.save(0)>>\n`,
+            ]);
+        });
+
+        it("should replace a read of a setting whose drop-in reads the same value", () => {
+            const result = fixesInTwee("<<set _n to Config.saves.slots + 1>>");
+
+            expect(result).to.eql([
+                {
+                    titles: [
+                        "Replace `Config.saves.slots` with `Config.saves.maxSlotSaves`",
+                        "Disable deprecated-api-removed for this passage",
+                    ],
+                    preferred: [
+                        "Replace `Config.saves.slots` with `Config.saves.maxSlotSaves`",
+                    ],
+                    fixed: `${storyData}:: Start\n<<set _n to Config.saves.maxSlotSaves + 1>>\n`,
+                },
             ]);
         });
 
