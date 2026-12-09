@@ -502,6 +502,25 @@ export function parentOf(ancestors: acorn.Node[]): acorn.AnyNode | undefined {
 }
 
 /**
+ * Is a node the operand of `delete` (as in `delete a.b`)?
+ *
+ * @param node Node to check.
+ * @param ancestors Node's ancestors, ending with the node.
+ * @returns True if the node is being deleted.
+ */
+export function isDeleteOperand(
+    node: acorn.Node,
+    ancestors: acorn.Node[],
+): boolean {
+    const parent = parentOf(ancestors);
+    return (
+        parent?.type === "UnaryExpression" &&
+        parent.operator === "delete" &&
+        parent.argument === node
+    );
+}
+
+/**
  * Get the static dotted path of an identifier or member chain
  * (`a.b.c`), if any.
  *

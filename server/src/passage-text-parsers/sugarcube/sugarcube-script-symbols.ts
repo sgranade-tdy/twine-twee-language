@@ -7,6 +7,7 @@ import {
     assignmentShape,
     extractSymbols,
     assignedValue,
+    isDeleteOperand,
     isWriteTarget,
     memberChainProperties,
     objectLiteralProperties,
@@ -653,10 +654,9 @@ function findDeprecatedApiUses(
         node: acorn.MemberExpression,
         ancestors: acorn.Node[],
     ): ConfigUse => {
-        const parent = parentOf(ancestors);
-        if (parent?.type === "UnaryExpression" && parent.operator === "delete")
-            return "delete";
+        if (isDeleteOperand(node, ancestors)) return "delete";
         if (!isWriteTarget(node, ancestors, true)) return "read";
+        const parent = parentOf(ancestors);
         return parent?.type === "UpdateExpression" ||
             (parent?.type === "AssignmentExpression" && parent.operator !== "=")
             ? "read"
@@ -1024,14 +1024,9 @@ export function createTwineScriptExtractor({
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
         // `delete $x` removes a sigiled name
         const deleted = new Set<number>();
-        acornWalk.simple(ast, {
-            UnaryExpression(node) {
-                if (
-                    node.operator === "delete" &&
-                    node.argument.type === "Identifier"
-                ) {
-                    deleted.add(node.argument.start);
-                }
+        acornWalk.ancestor(ast, {
+            Identifier(node, _, ancestors) {
+                if (isDeleteOperand(node, ancestors)) deleted.add(node.start);
             },
         });
         for (const v of sigiled.variables) {
@@ -1137,13 +1132,9 @@ function extractStateRootSymbols(
                 if (!name) break;
 
                 const written = isWriteTarget(node, ancestors, true);
-                const parent = parentOf(ancestors);
                 addVariable(sigil, name, {
                     assigned: written,
-                    removed:
-                        parent?.type === "UnaryExpression" &&
-                        parent.operator === "delete" &&
-                        parent.argument === node,
+                    removed: isDeleteOperand(node, ancestors),
                     temporaryForm:
                         sigil === "$"
                             ? directRootTemporaryForm(node.object)
