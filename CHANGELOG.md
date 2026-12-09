@@ -51,6 +51,7 @@ Four big changes:
 - SugarCube: Completions now follow SugarCube's macro rules. A `>>` or `<<` inside a quoted string in a macro no longer ends or starts a macro, and a `<<` inside a comment or a `{{{ }}}`, `""" """`, `<nowiki>`, `<html>`, `<script>` or `<style>` block no longer brings up macro names.
 - SugarCube: After a macro's closing `>>`, completions offer a closing tag only for container macros like `<<if>>`, not for macros like `<<set>>`.
 - SugarCube: Warnings about deprecated special passages, tags, APIs and `<<endif>>`-style closing macros share the `deprecated` diagnostic code, so disabling it turns them all off, and each is now shown struck through. Errors for things that fail at runtime in your version, like reading `Config.saves.slots` in 2.37, share the `removed` code.
+- Errors for APIs, macros, inserts and modifiers that don't exist yet in your story format version share the `not-available-yet` diagnostic code. Warnings for special passages, media passage tags and Chapbook engine extensions that your version ignores share the `ignored-in-this-version` code. A Chapbook insert or modifier that has been removed now reports `removed`.
 
 ### Fixed
 

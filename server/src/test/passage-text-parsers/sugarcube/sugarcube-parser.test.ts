@@ -4327,7 +4327,7 @@ describe("SugarCube Parser", () => {
                 const errors = callbacks.errors;
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 16, 1, 24));
             });
 
@@ -4537,7 +4537,7 @@ describe("SugarCube Parser", () => {
                     .map((r) => r.contents),
             ).to.eql(["$a", "$b"]);
             expect(errors.length).to.equal(1);
-            expect(errors[0].code).to.equal("api-not-available");
+            expect(errors[0].code).to.equal("not-available-yet");
             expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
             expect(errors[0].range).to.eql(Range.create(1, 31, 1, 39));
         });
@@ -4691,7 +4691,7 @@ describe("SugarCube Parser", () => {
                 [26, 2, ETokenType.operator], // to
             ]);
             expect(errors.length).to.equal(1);
-            expect(errors[0].code).to.equal("api-not-available");
+            expect(errors[0].code).to.equal("not-available-yet");
             expect(errors[0].range).to.eql(Range.create(1, 37, 1, 45));
         });
 
@@ -6447,6 +6447,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+                expect(result.code).to.equal("ignored-in-this-version");
                 expect(result.message).to.include(
                     "StoryDisplayTitle isn't supported in SugarCube version 2.30.0",
                 );
@@ -6479,6 +6480,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+                expect(result.code).to.equal("ignored-in-this-version");
                 expect(result.message).to.include(
                     "StoryInterface isn't supported in SugarCube version 2.17.0",
                 );
@@ -6548,6 +6550,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+                expect(result.code).to.equal("ignored-in-this-version");
                 expect(result.message).to.include(
                     "Twine.audio isn't supported in SugarCube version 2.23.0",
                 );
@@ -6585,6 +6588,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+                expect(result.code).to.equal("ignored-in-this-version");
                 expect(result.message).to.include(
                     "Twine.video isn't supported in SugarCube version 2.23.0",
                 );
@@ -6622,6 +6626,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Warning);
+                expect(result.code).to.equal("ignored-in-this-version");
                 expect(result.message).to.include(
                     "Twine.vtt isn't supported in SugarCube version 2.23.0",
                 );
@@ -6861,7 +6866,7 @@ describe("SugarCube Parser", () => {
                 const [result] = callbacks.errors;
 
                 expect(callbacks.errors.length).to.equal(1);
-                expect(result.code).to.equal("api-not-available");
+                expect(result.code).to.equal("not-available-yet");
                 expect(result.severity).to.eql(DiagnosticSeverity.Error);
                 expect(result.message).to.equal(
                     "`Setting.addValue` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
@@ -6887,7 +6892,7 @@ describe("SugarCube Parser", () => {
                 const [result] = callbacks.errors;
 
                 expect(callbacks.errors.length).to.equal(1);
-                expect(result.code).to.equal("api-not-available");
+                expect(result.code).to.equal("not-available-yet");
                 expect(result.range).to.eql(Range.create(1, 18, 1, 26));
             });
 
@@ -7042,7 +7047,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
                 expect(errors[0].message).to.equal(
                     "`Setting.setValue` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
@@ -7057,7 +7062,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 27, 1, 35));
             });
 
@@ -7068,7 +7073,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 31, 1, 39));
             });
 
@@ -7088,7 +7093,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 20, 1, 28));
             });
 
@@ -7099,7 +7104,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 30, 1, 38));
             });
 
@@ -7185,7 +7190,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
                 expect(errors[0].message).to.equal(
                     "`Save.browser.slot.save` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
@@ -7200,7 +7205,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].message).to.equal(
                     "`Save.browser.slot.save` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
                 );
@@ -7214,7 +7219,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].range).to.eql(Range.create(1, 25, 1, 31));
             });
 
@@ -7234,7 +7239,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].message).to.equal(
                     "`State.metadata.entries` isn't available until SugarCube version 2.36.0 but your StoryFormat version is 2.35.0",
                 );
@@ -7256,7 +7261,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].severity).to.eql(DiagnosticSeverity.Error);
                 expect(errors[0].message).to.equal(
                     "`triggerEvent` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
@@ -7271,7 +7276,7 @@ describe("SugarCube Parser", () => {
                 );
 
                 expect(errors.length).to.equal(1);
-                expect(errors[0].code).to.equal("api-not-available");
+                expect(errors[0].code).to.equal("not-available-yet");
                 expect(errors[0].message).to.equal(
                     "`hasVisited` isn't available until SugarCube version 2.7.0 but your StoryFormat version is 2.6.0",
                 );
@@ -7310,6 +7315,7 @@ describe("SugarCube Parser", () => {
 
                 expect(callbacks.errors.length).to.equal(1);
                 expect(result.severity).to.eql(DiagnosticSeverity.Error);
+                expect(result.code).to.equal("not-available-yet");
                 expect(result.message).to.include(
                     "`testy` isn't available until SugarCube version 2.1.1 but your StoryFormat version is 2.1",
                 );

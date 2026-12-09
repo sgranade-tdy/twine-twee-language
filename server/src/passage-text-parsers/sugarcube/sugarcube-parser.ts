@@ -1163,7 +1163,7 @@ function checkMacroAvailability(
     const availability = MacroInfo.availability(macroInfo, storyFormatVersion);
     if (availability === "not-yet") {
         logDiagnosticFor(
-            DiagnosticCodes.SugarCubeMacroNotAvailable,
+            DiagnosticCodes.NotAvailableYet,
             macroText,
             macroIndex,
             state,
@@ -1698,7 +1698,7 @@ function checkForSpecialPassages(state: ParsingState): boolean {
         if (!isSupported(specialPassage, formatVersion)) {
             logRawDiagnostic(
                 createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeUnsupporedSpecialPassage,
+                    DiagnosticCodes.IgnoredInThisVersion,
                     passageName.location.range,
                     `${specialPassage.name} isn't supported in SugarCube version ${formatVersion}`,
                 ),
@@ -1763,7 +1763,7 @@ function checkPassageTags(
         ) {
             logRawDiagnostic(
                 createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeUnsupporedMediaPassageTags,
+                    DiagnosticCodes.IgnoredInThisVersion,
                     mediaTags[0].location.range,
                     `${mediaTags[0].contents} isn't supported in SugarCube version ${state.storyFormat.formatVersion}`,
                 ),

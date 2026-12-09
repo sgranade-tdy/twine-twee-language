@@ -61,6 +61,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         severity: DiagnosticSeverity.Warning,
         tags: [DiagnosticTag.Deprecated],
     },
+    [DiagnosticCodes.IgnoredInThisVersion]: {
+        message: "This is ignored in this version of the story format",
+        severity: DiagnosticSeverity.Warning,
+    },
     [DiagnosticCodes.IncorrectJavaScript]: {
         message: "Incorrect JavaScript",
     },
@@ -80,6 +84,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     [DiagnosticCodes.MultiplePassageDefinitions]: {
         message: "This passage was defined elsewhere",
         severity: DiagnosticSeverity.Warning,
+    },
+    [DiagnosticCodes.NotAvailableYet]: {
+        message:
+            "This isn't available until a later version of the story format",
     },
     [DiagnosticCodes.PassageHeaderTextAfterMetadata]: {
         message: "Passage headers can't have text after metadata",
@@ -126,9 +134,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.ChapbookFunctionMissingFirstArgument]: {
         message: "Requires a first argument",
-    },
-    [DiagnosticCodes.ChapbookFunctionNotAvailable]: {
-        message: "This isn't available in this version of Chapbook",
     },
     [DiagnosticCodes.ChapbookFunctionWillIgnoreFirstArgument]: {
         message: "Will ignore this first argument",
@@ -193,10 +198,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     [DiagnosticCodes.ChapbookRevealLinkMissingProperty]: {
         message: 'Either the "passage" or "text" property must be defined',
     },
-    [DiagnosticCodes.ChapbookStoryFormatVersionMismatch]: {
-        message: "Story format version doesn't match what's needed",
-        severity: DiagnosticSeverity.Warning,
-    },
     [DiagnosticCodes.ChapbookUnknownEngineTemplateFunction]: {
         message: "Unrecognized engine template function",
         severity: DiagnosticSeverity.Warning,
@@ -215,9 +216,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         severity: DiagnosticSeverity.Warning,
     },
     // SugarCube
-    [DiagnosticCodes.SugarCubeApiNotAvailable]: {
-        message: "This isn't available until a later version of SugarCube",
-    },
     [DiagnosticCodes.SugarCubeEitherDataPassageOrHref]: {
         message: `Both "data-passage" and "href" attributes aren't allowed`,
     },
@@ -263,10 +261,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         message:
             "This macro isn't a container and so doesn't have a closing macro",
     },
-    [DiagnosticCodes.SugarCubeMacroNotAvailable]: {
-        message:
-            "This macro isn't available until a later version of SugarCube",
-    },
     [DiagnosticCodes.SugarCubeMissingCloseMacro]: {
         message: "Matching close macro not found",
     },
@@ -301,15 +295,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.SugarCubeTooManyChildMacros]: {
         message: "Parent macro can't have this many of this child macro",
-    },
-    [DiagnosticCodes.SugarCubeUnsupporedMediaPassageTags]: {
-        message: "Unsupported in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-    },
-    [DiagnosticCodes.SugarCubeUnsupporedSpecialPassage]: {
-        message:
-            "This special passage isn't supported in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeUnquotedReceiver]: {
         message: "Receivers take a variable's name as a quoted string",

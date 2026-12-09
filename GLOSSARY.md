@@ -315,6 +315,9 @@ the author would do about them, not by the kind of thing they're in: one code
 covers every deprecated item that still works, whether it's a macro, a
 variable or an API, and a deprecated item that fails at runtime gets a
 different code so that disabling deprecation warnings can't hide it.
+Something too new for the project's story format version splits the same
+way: one code when using it fails, another when the story format quietly
+ignores it.
 
 **Fix**: a text replacement that a diagnostic offers as a quick fix to repair
 the problem it reports. Offered only when applying it gives code the story
