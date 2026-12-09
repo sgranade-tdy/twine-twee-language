@@ -18,12 +18,12 @@ export class DisableDiagnosticCodeActionProvider
 
         for (const code of codesToDisableGlobally(context.diagnostics)) {
             const action = new vscode.CodeAction(
-                `Disable ${code} globally`,
+                `Disable \`${code}\` globally`,
                 vscode.CodeActionKind.QuickFix,
             );
             action.command = {
                 command: CustomCommands.DisableDiagnosticGlobally,
-                title: `Disable ${code} globally`,
+                title: `Disable \`${code}\` globally`,
                 arguments: [code],
             };
             // Don't attach the diagnostic to it or else it'll show above
