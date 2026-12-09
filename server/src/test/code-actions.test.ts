@@ -166,6 +166,9 @@ describe("Code Actions", () => {
                     const edits = replace?.edit?.changes?.[doc.uri];
                     return {
                         titles: actions.map((a) => a.title),
+                        preferred: actions
+                            .filter((a) => a.isPreferred)
+                            .map((a) => a.title),
                         fixed: edits
                             ? TextDocument.applyEdits(doc, edits)
                             : undefined,
@@ -195,6 +198,14 @@ describe("Code Actions", () => {
             ]);
         });
 
+        it("should prefer the replacement over the disable action", () => {
+            const result = fixesInTwee("<<run Save.slots.save(0)>>");
+
+            expect(result.map((r) => r.preferred)).to.eql([
+                ["Replace with `Save.browser.slot.save`"],
+            ]);
+        });
+
         it("should replace the deprecated path in a passage", () => {
             const result = fixesInTwee("<<run Save.slots.save(0)>>");
 
@@ -221,6 +232,14 @@ describe("Code Actions", () => {
             ]);
         });
 
+        it("should prefer the disable action for a deprecated API with no drop-in", () => {
+            const result = fixesInTwee("<<run Save.slots.load(0)>>");
+
+            expect(result.map((r) => r.preferred)).to.eql([
+                ["Disable deprecated-api for this passage"],
+            ]);
+        });
+
         it("should replace the deprecated path in a story script file", () => {
             const index = new Index();
             const tw = buildDocument({
@@ -242,6 +261,7 @@ describe("Code Actions", () => {
             expect(fixesFor(script, index)).to.eql([
                 {
                     titles: ["Replace with `Save.browser.slot.save`"],
+                    preferred: ["Replace with `Save.browser.slot.save`"],
                     fixed: "Save.browser.slot.save(1);",
                 },
             ]);

@@ -80,8 +80,9 @@ function generateCodeActions(
             },
             CodeActionKind.QuickFix,
         );
-        // Make this action the preferred one over any client extension's
-        action.isPreferred = true;
+        // A fix repairs the problem, so it's preferred over disabling the
+        // diagnostic. Without one, prefer this over any client extension's.
+        action.isPreferred = diagnosticFix(d) === undefined;
         actions.push(action);
     }
 
@@ -109,6 +110,7 @@ function generateFixActions(
             CodeActionKind.QuickFix,
         );
         action.diagnostics = [d];
+        action.isPreferred = true;
         actions.push(action);
     }
     return actions;
