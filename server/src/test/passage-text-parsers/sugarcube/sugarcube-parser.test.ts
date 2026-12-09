@@ -7888,41 +7888,6 @@ describe("SugarCube Parser", () => {
                     expect(result.range).to.eql(Range.create(1, 22, 1, 28));
                 });
 
-                it("should warn on a receiver value that's not a string", () => {
-                    const header = ":: Passage\n";
-                    const passage = "Let's go: <<a bare $testy>>\n";
-                    const callbacks = new MockCallbacks();
-                    const state = buildParsingState({
-                        content: header + passage,
-                        callbacks: callbacks,
-                    });
-                    const macro = buildMacroInfoWithArgs({
-                        name: "a",
-                        args: ["bareword &+ receiver"],
-                    });
-                    const parser = uut.getSugarCubeParser(undefined, {
-                        allMacros: () => {
-                            return { a: macro };
-                        },
-                        allMacroEnums: () => {
-                            return {};
-                        },
-                    });
-
-                    parser?.parsePassageText(passage, header.length, state);
-                    const [result] = callbacks.errors;
-
-                    expect(callbacks.errors.length).to.equal(1);
-                    expect(result.severity).to.eql(DiagnosticSeverity.Warning);
-                    expect(result.code).to.equal("unquoted-receiver");
-                    expect(result.message).to.equal(
-                        'Receivers take a variable\'s name as a quoted string, like "$testy". ' +
-                            "If you mean for $testy's value to be the variable's name, " +
-                            "surround it with back-ticks: `$testy`",
-                    );
-                    expect(result.range).to.eql(Range.create(1, 19, 1, 25));
-                });
-
                 // Receiver text, then the fix's replacement, undefined for a
                 // warning with no fix, or null for no warning
                 const receiverQuoteFixCases: [
@@ -7980,32 +7945,34 @@ describe("SugarCube Parser", () => {
                             expect(result).to.be.undefined;
                             return;
                         }
-                        expect(result?.range).to.eql(
-                            Range.create(1, 19, 1, 19 + receiver.length),
+                        const range = Range.create(
+                            1,
+                            19,
+                            1,
+                            19 + receiver.length,
                         );
-                        const fix =
+                        expect(callbacks.errors.length).to.equal(1);
+                        expect(result?.severity).to.equal(
+                            DiagnosticSeverity.Warning,
+                        );
+                        expect(result?.range).to.eql(range);
+                        // Suggest quoting only when the quoted text names a variable
+                        const suggestion =
+                            fixed === undefined ? "" : `, like ${fixed}`;
+                        expect(result?.message).to.equal(
+                            `Receivers take a variable's name as a quoted string${suggestion}. ` +
+                                `If you mean for ${receiver}'s value to be the variable's name, ` +
+                                `surround it with back-ticks: \`${receiver}\``,
+                        );
+                        expect(
                             result === undefined
                                 ? undefined
-                                : diagnosticFix(result);
-                        if (fixed === undefined) {
-                            expect(fix).to.be.undefined;
-                            expect(result?.message).to.include(
-                                `like "${receiver}"`,
-                            );
-                        } else {
-                            expect(fix).to.eql({
-                                range: Range.create(
-                                    1,
-                                    19,
-                                    1,
-                                    19 + receiver.length,
-                                ),
-                                newText: fixed,
-                            });
-                            expect(result?.message).to.include(
-                                `like ${fixed}.`,
-                            );
-                        }
+                                : diagnosticFix(result),
+                        ).to.eql(
+                            fixed === undefined
+                                ? undefined
+                                : { range, newText: fixed },
+                        );
                     });
                 }
 

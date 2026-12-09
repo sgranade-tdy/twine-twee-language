@@ -692,7 +692,7 @@ function parseMacroArgs(
                                 sc2Token.at,
                                 end,
                                 state.textDocument,
-                                `Receivers take a variable's name as a quoted string, like ${quoted ?? `"${sc2Token.text}"`}. ` +
+                                `Receivers take a variable's name as a quoted string${quoted === undefined ? "" : `, like ${quoted}`}. ` +
                                     `If you mean for ${sc2Token.text}'s value to be the variable's name, ` +
                                     `surround it with back-ticks: \`${sc2Token.text}\``,
                                 quoted === undefined
