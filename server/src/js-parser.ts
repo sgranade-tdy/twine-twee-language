@@ -2145,9 +2145,9 @@ export function tokenizeJavaScript(
                 ...(d.preferredFix
                     ? {
                           preferredFix: {
+                              ...d.preferredFix,
                               start: offset + d.preferredFix.start,
                               end: offset + d.preferredFix.end,
-                              newText: d.preferredFix.newText,
                           },
                       }
                     : {}),

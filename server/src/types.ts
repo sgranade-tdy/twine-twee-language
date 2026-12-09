@@ -19,9 +19,11 @@ export interface TwineDiagnostic extends Diagnostic {
 
 /**
  * A fix for a diagnostic which replaces the text from `start`
- * to `end` with `newText`.
+ * to `end` with `newText`. Its `title` names the change, starting with
+ * a verb and putting code in back-ticks ("Quote as `"$name"`").
  */
 export interface DiagnosticFix {
+    title: string;
     start: number;
     end: number;
     newText: string;
@@ -31,7 +33,8 @@ export interface DiagnosticFix {
  * The fixes a diagnostic offers: at most one preferred fix, which an
  * editor's auto-fix applies, and any others.
  *
- * `Fix` is how each fix is given: by document offsets, or as an edit.
+ * `Fix` is how each fix is given: by document offsets, or as a title and
+ * an edit.
  */
 export interface DiagnosticFixes<Fix = DiagnosticFix> {
     preferredFix?: Fix;

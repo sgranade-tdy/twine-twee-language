@@ -7986,12 +7986,20 @@ describe("SugarCube Parser", () => {
                         expect(fixes?.preferredFix).to.eql(
                             quoted === undefined
                                 ? undefined
-                                : { range, newText: quoted },
+                                : {
+                                      title: `Quote as \`${quoted}\``,
+                                      edit: { range, newText: quoted },
+                                  },
                         );
                         expect(fixes?.otherFixes).to.eql(
                             backTicked === undefined
                                 ? undefined
-                                : [{ range, newText: backTicked }],
+                                : [
+                                      {
+                                          title: `Wrap \`${receiver}\` in back-ticks`,
+                                          edit: { range, newText: backTicked },
+                                      },
+                                  ],
                         );
                     });
                 }
