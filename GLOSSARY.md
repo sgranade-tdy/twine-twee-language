@@ -331,7 +331,8 @@ fix.
 **Drop-in replacement**: a SugarCube API path that can replace a deprecated
 one without changing behavior (`Save.browser.slot.save` for
 `Save.slots.save`). Only deprecations with one get a fix; for a `Config`
-setting, only an assignment does.
+setting, only an assignment does, unless the new setting also reads the
+same value as the old one.
 
 ## Workspace files
 
