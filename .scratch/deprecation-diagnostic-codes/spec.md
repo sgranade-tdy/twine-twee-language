@@ -1,6 +1,6 @@
 # Merge the deprecation diagnostic codes
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** enhancement
 
 Came out of triaging `../sugarcube-deprecated-args-variable/spec.md` and `../sugarcube-deprecated-macro-diagnostics/spec.md` (2026-12-09). Both asked whether to reuse `deprecated-api` or add a code of their own.

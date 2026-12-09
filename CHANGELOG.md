@@ -50,6 +50,7 @@ Four big changes:
 - The "Run Twine game" button doesn't appear until after a game is built.
 - SugarCube: Completions now follow SugarCube's macro rules. A `>>` or `<<` inside a quoted string in a macro no longer ends or starts a macro, and a `<<` inside a comment or a `{{{ }}}`, `""" """`, `<nowiki>`, `<html>`, `<script>` or `<style>` block no longer brings up macro names.
 - SugarCube: After a macro's closing `>>`, completions offer a closing tag only for container macros like `<<if>>`, not for macros like `<<set>>`.
+- SugarCube: Warnings about deprecated special passages, tags, APIs and `<<endif>>`-style closing macros share the `deprecated` diagnostic code, so disabling it turns them all off, and each is now shown struck through. Errors for things that fail at runtime in your version, like reading `Config.saves.slots` in 2.37, share the `removed` code.
 
 ### Fixed
 

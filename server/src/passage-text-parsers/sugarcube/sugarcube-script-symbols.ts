@@ -533,7 +533,7 @@ function findDeprecatedApiUses(
      * - A `Config` setting's use is an assignment or a read, matched as for a
      *   property. A read of a setting that throws on read, including the read
      *   half of a compound assignment (`+=`, `++`), is a
-     *   `deprecated-api-removed` Error instead of a `deprecated-api` Warning.
+     *   `removed` Error instead of a `deprecated` Warning.
      * - A task object's use is any reference to its bare, unbound name. The task
      *   objects aren't SugarCube exports and aren't on `window`, so
      *   `SugarCube.prerender` and `window.prerender` aren't matched.
@@ -572,12 +572,12 @@ function findDeprecatedApiUses(
                 : deprecated.replacement
                   ? `; use ${deprecated.replacement} instead`
                   : "";
-        const removed = read && deprecated.throwsOnRead === true;
-        const status = removed ? "can't be read" : "is deprecated";
+        const { code, status } =
+            read && deprecated.throwsOnRead === true
+                ? { code: DiagnosticCodes.Removed, status: "can't be read" }
+                : { code: DiagnosticCodes.Deprecated, status: "is deprecated" };
         diagnostics.push({
-            code: removed
-                ? DiagnosticCodes.SugarCubeDeprecatedApiRemoved
-                : DiagnosticCodes.SugarCubeDeprecatedApi,
+            code,
             message: `\`${path}\` ${status} as of SugarCube version ${deprecated.since}${replacement}`,
             text: name.name,
             at: name.start,
