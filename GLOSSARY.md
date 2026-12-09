@@ -195,6 +195,10 @@ the name), so it records only reads. A write the parser doesn't count,
 such as `<<print $x = 1>>`, is a read. _Avoid_: "definition", which implies a
 declaration site that Twine JavaScript doesn't have.
 
+**Removal**: an occurrence that deletes a story variable (`<<unset $x>>`,
+`delete State.variables.x`). It isn't an **assignment**: deleting a variable
+is no evidence that it gets set.
+
 **Assignment context**: a construct whose purpose is to set state (`<<set>>`,
 `<<run>>`, a setter link), so write-shaped syntax inside it (`=`, `++`/`--`,
 destructuring and `for` targets) counts as an assignment. Outside one, an
@@ -326,11 +330,12 @@ suggest one. A diagnostic can offer several fixes, and at most one is
 preferred: the one an editor's auto-fix applies. Disabling a diagnostic isn't a
 fix.
 
-**Drop-in replacement**: a SugarCube API path that can replace a deprecated
-one without changing behavior (`Save.browser.slot.save` for
+**Drop-in replacement**: a SugarCube API path or variable that can replace a
+deprecated one without changing behavior (`Save.browser.slot.save` for
 `Save.slots.save`). Only deprecations with one get a fix; for a `Config`
 setting, only an assignment does, unless the new setting also reads the
-same value as the old one.
+same value as the old one. `_args` is one for `$args` only in a widget that
+never assigns a new value to `$args` as a whole.
 
 ## Workspace files
 

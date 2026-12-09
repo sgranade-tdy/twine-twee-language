@@ -93,6 +93,25 @@ export interface JSVariableLabel extends Label, Sigiled, Shorthand, ValueShape {
      * Whether the variable is being assigned to.
      */
     assigned?: boolean;
+    /**
+     * Whether the variable is being removed (`delete`, `<<unset>>`).
+     */
+    removed?: boolean;
+    /**
+     * Edit, by document offsets, that turns this story-variable reference
+     * into a reference to the temporary variable of the same name, if one
+     * local edit can.
+     */
+    temporaryForm?: TextReplacement;
+}
+
+/**
+ * A replacement of the text between two offsets.
+ */
+export interface TextReplacement {
+    start: number;
+    end: number;
+    newText: string;
 }
 
 /**
@@ -184,6 +203,13 @@ export interface ScriptVariableOccurrence extends ValueShape {
     rangeText?: string;
     at: number;
     assigned: boolean;
+    /** Whether the occurrence removes the variable (`delete`). */
+    removed?: boolean;
+    /**
+     * Edit, by offsets in the script text, that turns this story-variable
+     * reference into a reference to the temporary variable of the same name.
+     */
+    temporaryForm?: TextReplacement;
     sigilOutsideRange?: boolean;
     shorthand?: boolean;
     role?: ScriptOccurrenceRole;
@@ -2125,6 +2151,16 @@ export function tokenizeJavaScript(
                     document,
                 ),
                 assigned: variable.assigned,
+                ...(variable.removed ? { removed: true } : {}),
+                ...(variable.temporaryForm
+                    ? {
+                          temporaryForm: {
+                              ...variable.temporaryForm,
+                              start: offset + variable.temporaryForm.start,
+                              end: offset + variable.temporaryForm.end,
+                          },
+                      }
+                    : {}),
                 ...sigilFlag(variable),
                 ...shorthandFlag(variable),
                 ...shapeFlags(variable),

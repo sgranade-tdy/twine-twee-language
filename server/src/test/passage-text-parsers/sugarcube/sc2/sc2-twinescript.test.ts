@@ -444,6 +444,7 @@ describe("SugarCube TwineScript", () => {
                         Range.create(1, 0, 1, 6),
                     ),
                     assigned: false,
+                    temporaryForm: { start: 13, end: 14, newText: "_" },
                 },
             ]);
             expect(result.properties).to.be.empty;
@@ -478,6 +479,7 @@ describe("SugarCube TwineScript", () => {
                         Range.create(1, 0, 1, 6),
                     ),
                     assigned: true,
+                    temporaryForm: { start: 13, end: 14, newText: "_" },
                 },
             ]);
             expect(result.properties).to.be.empty;

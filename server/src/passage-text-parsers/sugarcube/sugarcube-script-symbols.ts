@@ -20,6 +20,7 @@ import {
     StaticPathOf,
     storyPathOf,
     storyVarSetArgumentShape,
+    TextReplacement,
 } from "../../js-parser";
 import { shapeFlags, shorthandFlag, ValueShape } from "../../project-index";
 import {
@@ -1021,6 +1022,21 @@ export function createTwineScriptExtractor({
             pathOf,
         });
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        // `delete $x` removes a sigiled name
+        const deleted = new Set<number>();
+        acornWalk.simple(ast, {
+            UnaryExpression(node) {
+                if (
+                    node.operator === "delete" &&
+                    node.argument.type === "Identifier"
+                ) {
+                    deleted.add(node.argument.start);
+                }
+            },
+        });
+        for (const v of sigiled.variables) {
+            if (deleted.has(v.at)) v.removed = true;
+        }
         return {
             variables: [
                 ...sigiled.variables,
@@ -1036,6 +1052,29 @@ export function createTwineScriptExtractor({
             diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
     };
+}
+
+/**
+ * Find the edit that turns a direct `variables` state root into the
+ * matching `temporary` one: `State.variables` (however `State` is reached)
+ * to `State.temporary`, or `variables()` to `temporary()`.
+ *
+ * @param root Root expression, already known to reach story variables.
+ * @returns The edit, or undefined if the root is an alias.
+ */
+function directRootTemporaryForm(
+    root: acorn.Node,
+): TextReplacement | undefined {
+    const node = root as acorn.AnyNode;
+    const word =
+        node.type === "MemberExpression" && !node.computed
+            ? node.property
+            : node.type === "CallExpression"
+              ? node.callee
+              : undefined;
+    if (word?.type !== "Identifier" || word.name !== "variables")
+        return undefined;
+    return { start: word.start, end: word.end, newText: "temporary" };
 }
 
 /**
@@ -1062,9 +1101,17 @@ function extractStateRootSymbols(
         name: StaticName,
         {
             assigned,
+            removed = false,
+            temporaryForm,
             shorthand = false,
             shape = {},
-        }: { assigned: boolean; shorthand?: boolean; shape?: ValueShape },
+        }: {
+            assigned: boolean;
+            removed?: boolean;
+            temporaryForm?: TextReplacement;
+            shorthand?: boolean;
+            shape?: ValueShape;
+        },
     ) => {
         if (!isIdentifierName(name.name)) return;
         variables.push({
@@ -1072,6 +1119,8 @@ function extractStateRootSymbols(
             rangeText: name.name,
             at: name.start,
             assigned,
+            ...(removed ? { removed: true } : {}),
+            ...(temporaryForm ? { temporaryForm } : {}),
             sigilOutsideRange: true,
             ...shorthandFlag({ shorthand }),
             ...shapeFlags(shape),
@@ -1088,8 +1137,17 @@ function extractStateRootSymbols(
                 if (!name) break;
 
                 const written = isWriteTarget(node, ancestors, true);
+                const parent = parentOf(ancestors);
                 addVariable(sigil, name, {
                     assigned: written,
+                    removed:
+                        parent?.type === "UnaryExpression" &&
+                        parent.operator === "delete" &&
+                        parent.argument === node,
+                    temporaryForm:
+                        sigil === "$"
+                            ? directRootTemporaryForm(node.object)
+                            : undefined,
                     shape: written
                         ? assignmentShape(node, ancestors, pathOf)
                         : {},
@@ -1143,6 +1201,14 @@ function extractStateRootSymbols(
                     { name: literal.name.slice(1), start: literal.start + 1 },
                     {
                         assigned: isSet,
+                        temporaryForm:
+                            sigil === "$"
+                                ? {
+                                      start: literal.start,
+                                      end: literal.start + 1,
+                                      newText: "_",
+                                  }
+                                : undefined,
                         shape: isSet
                             ? storyVarSetArgumentShape(
                                   node.arguments[1],
