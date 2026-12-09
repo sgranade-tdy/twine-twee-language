@@ -7,7 +7,7 @@ import {
 } from "vscode-languageserver";
 
 import { DisableDiagnosticTag, isTwineDiagnostic } from "@tt3/shared";
-import { diagnosticFix } from "./diagnostics";
+import { diagnosticFixes } from "./diagnostics";
 import { Passage, ProjectIndex } from "./project-index";
 import { Label } from "./types";
 
@@ -80,9 +80,10 @@ function generateCodeActions(
             },
             CodeActionKind.QuickFix,
         );
-        // A fix repairs the problem, so it's preferred over disabling the
-        // diagnostic. Without one, prefer this over any client extension's.
-        action.isPreferred = diagnosticFix(d) === undefined;
+        // A preferred fix repairs the problem, so it's preferred over
+        // disabling the diagnostic. Without one, prefer this over any client
+        // extension's.
+        action.isPreferred = diagnosticFixes(d).preferredFix === undefined;
         actions.push(action);
     }
 
@@ -102,16 +103,21 @@ function generateFixActions(
     const actions: CodeAction[] = [];
     for (const d of diagnostics) {
         if (!isTwineDiagnostic(d)) continue;
-        const fix = diagnosticFix(d);
-        if (fix === undefined) continue;
-        const action = CodeAction.create(
-            `Replace with \`${fix.newText}\``,
-            { changes: { [uri]: [fix] } },
-            CodeActionKind.QuickFix,
-        );
-        action.diagnostics = [d];
-        action.isPreferred = true;
-        actions.push(action);
+        const { preferredFix, otherFixes } = diagnosticFixes(d);
+        const fixes = [
+            ...(preferredFix ? [preferredFix] : []),
+            ...(otherFixes ?? []),
+        ];
+        for (const fix of fixes) {
+            const action = CodeAction.create(
+                `Replace with \`${fix.newText}\``,
+                { changes: { [uri]: [fix] } },
+                CodeActionKind.QuickFix,
+            );
+            action.diagnostics = [d];
+            action.isPreferred = fix === preferredFix;
+            actions.push(action);
+        }
     }
     return actions;
 }

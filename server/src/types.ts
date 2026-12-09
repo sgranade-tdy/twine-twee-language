@@ -28,6 +28,17 @@ export interface DiagnosticFix {
 }
 
 /**
+ * The fixes a diagnostic offers: at most one preferred fix, which an
+ * editor's auto-fix applies, and any others.
+ *
+ * `Fix` is how each fix is given: by document offsets, or as an edit.
+ */
+export interface DiagnosticFixes<Fix = DiagnosticFix> {
+    preferredFix?: Fix;
+    otherFixes?: Fix[];
+}
+
+/**
  * Token: an identifier and its zero-based index into the containing document.
  */
 export interface Token {

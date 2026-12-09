@@ -164,7 +164,14 @@ export interface TokenizedJSDiagnostic {
     message: string;
     start: number;
     end: number;
-    fix?: DiagnosticFix;
+    /**
+     * The diagnostic's preferred fix. Script diagnostics carry only a
+     * preferred fix. To offer other fixes from script code, widen this to
+     * `DiagnosticFixes` here and on {@link ScriptDiagnosticOccurrence}, and remap
+     * every fix in both fields where the fix's offsets are shifted into the
+     * document and through the desugaring position map.
+     */
+    preferredFix?: DiagnosticFix;
 }
 
 /**
@@ -221,7 +228,14 @@ export interface ScriptDiagnosticOccurrence {
     message: string;
     text: string;
     at: number;
-    fix?: DiagnosticFix;
+    /**
+     * The diagnostic's preferred fix. Script diagnostics carry only a
+     * preferred fix. To offer other fixes from script code, widen this to
+     * `DiagnosticFixes` here and on {@link TokenizedJSDiagnostic}, and remap
+     * every fix in both fields where the fix's offsets are shifted into the
+     * document and through the desugaring position map.
+     */
+    preferredFix?: DiagnosticFix;
 }
 
 /**
@@ -2128,12 +2142,12 @@ export function tokenizeJavaScript(
                 message: d.message,
                 start: offset + d.at,
                 end: offset + d.at + d.text.length,
-                ...(d.fix
+                ...(d.preferredFix
                     ? {
-                          fix: {
-                              start: offset + d.fix.start,
-                              end: offset + d.fix.end,
-                              newText: d.fix.newText,
+                          preferredFix: {
+                              start: offset + d.preferredFix.start,
+                              end: offset + d.preferredFix.end,
+                              newText: d.preferredFix.newText,
                           },
                       }
                     : {}),

@@ -7,6 +7,7 @@ import { DiagnosticCodes } from "@tt3/shared";
 import { updateProjectIndex, updateScriptFileIndex } from "../indexer";
 import { ParseLevel } from "../parser-types";
 import { Index } from "../project-index";
+import { createDiagnostic } from "../diagnostics";
 import { buildDocument } from "./builders";
 
 import * as uut from "../code-actions";
@@ -139,6 +140,80 @@ describe("Code Actions", () => {
 
             expect(result).to.be.empty;
         });
+    });
+
+    describe("Diagnostic Fixes", () => {
+        // A diagnostic's fixes, as new text for its first four characters on
+        // the passage's second line, then the action titles in order and the
+        // preferred one
+        const fixCases: [
+            { preferredFix?: string; otherFixes?: string[] },
+            string[],
+            string,
+        ][] = [
+            [
+                { preferredFix: '"$x"', otherFixes: ["`$x`"] },
+                [
+                    'Replace with `"$x"`',
+                    "Replace with ``$x``",
+                    "Disable missing-passage for this passage",
+                ],
+                'Replace with `"$x"`',
+            ],
+            [
+                { otherFixes: ["`$x`"] },
+                [
+                    "Replace with ``$x``",
+                    "Disable missing-passage for this passage",
+                ],
+                "Disable missing-passage for this passage",
+            ],
+            [
+                {},
+                ["Disable missing-passage for this passage"],
+                "Disable missing-passage for this passage",
+            ],
+        ];
+        for (const [fixes, titles, preferred] of fixCases) {
+            it(`should order and prefer actions for fixes ${JSON.stringify(fixes)}`, () => {
+                const index = new Index();
+                const tw = buildDocument({
+                    content: ":: Start\n$x is here\n",
+                });
+                updateProjectIndex(tw, ParseLevel.Full, index);
+                const asFix = (newText: string) => ({
+                    start: 9,
+                    end: 13,
+                    newText,
+                });
+                const diagnostic = createDiagnostic(
+                    DiagnosticCodes.MissingPassage,
+                    9,
+                    13,
+                    tw,
+                    undefined,
+                    {
+                        preferredFix:
+                            fixes.preferredFix === undefined
+                                ? undefined
+                                : asFix(fixes.preferredFix),
+                        otherFixes: fixes.otherFixes?.map(asFix),
+                    },
+                );
+
+                const result = uut.getCodeActionsAt(
+                    tw.uri,
+                    Position.create(1, 2),
+                    [diagnostic],
+                    index,
+                );
+
+                expect(result.map((a) => a.title)).to.eql(titles);
+                expect(
+                    result.filter((a) => a.isPreferred).map((a) => a.title),
+                ).to.eql([preferred]);
+            });
+        }
     });
 
     describe("Deprecated API Fixes", () => {
