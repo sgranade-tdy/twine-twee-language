@@ -78,7 +78,9 @@ const contextTrackedDelimiters = new Set(["(", "{"]);
  *
  * This is the corner of the rug where I sweep all of the bits that deal
  * with Acorn internals so, if they change, we only have to adjust this
- * part.
+ * part. It holds the text, Acorn's error, the parser state and the tokens,
+ * and rules ask it questions (`tokenBefore()`, `unclosedDelimiter()`) rather
+ * than reading those structures.
  */
 export class ParseFailure {
     /** The text that failed to parse. */

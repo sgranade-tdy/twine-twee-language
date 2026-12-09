@@ -38,7 +38,8 @@ import { jQueryGlobals } from "../host-globals";
  *
  * Deprecation checks depend on kind: a method's use is a call, a property's
  * is any reference, a `Config` setting's is an assignment or read, and a task
- * object's is any reference to its bare name.
+ * object's is any reference to its bare name. Kind also picks the completion
+ * kind an API is offered with.
  */
 export type SugarCubeApiKind =
     | "object"

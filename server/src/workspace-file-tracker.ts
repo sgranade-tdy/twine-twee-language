@@ -68,6 +68,12 @@ function noPendingPostDeleteWork(): PendingPostDeleteWork {
 
 /**
  * Handles watched-file events plus open-buffer edits.
+ *
+ * The resolved file sets leave out any `.js` file over `maxScriptFileBytes`
+ * on disk. They're re-resolved on every workspace index, after a file is
+ * created, and when a `.js` file's size crosses that limit. A watcher event
+ * matters only if its URI is in one of the sets (or, for a delete, in the
+ * index), so ignored files stay out of the index.
  */
 export class WorkspaceFileTracker {
     private tweeFiles: Set<string> | undefined;

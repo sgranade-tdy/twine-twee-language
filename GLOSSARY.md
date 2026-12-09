@@ -8,20 +8,18 @@ resolves them, not upfront.
 
 ## JavaScript error reporting
 
-Twine passages embed JavaScript, which `server/src/js-parser.ts` parses with
-Acorn. When parsing fails, `server/src/acorn-errors/` turns Acorn's
-`SyntaxError` into something a Twine author can act on.
+Twine passages embed JavaScript, which the extension's JavaScript parser parses
+with Acorn. When parsing fails, the extension turns Acorn's syntax error into
+something a Twine author can act on.
 
-**Parse failure context**: the structured picture of a failed parse — source
-text, Acorn's error, the parser state captured at `raise`, and a token stream.
-Exposes _queries_ (`tokenBefore()`, `unclosedDelimiter()`) rather than raw
-structures, so Acorn's internal representations stay behind one interface.
+**Parse failure context**: the structured picture of a failed parse: source
+text, Acorn's error, the parser state and the tokens. Rules read it rather than
+Acorn's internals.
 _Avoid_: "error info", "parse result".
 
-**Parser state**: what Acorn's parser knows at the moment it raises — the failing
-token, its span, and `this.context`, the open-delimiter stack. Captured by
-subclassing `acorn.Parser` and overriding `raise`. See ADR-0001. Distinct from
-the parse failure context, which is built _from_ it.
+**Parser state**: what Acorn's parser knows when it reports a syntax error: the
+failing token, its span, and the delimiters still open. See ADR-0001. Distinct
+from the parse failure context, which is built _from_ it.
 
 **Rule**: a pure function from a parse failure context to an improved diagnostic,
 or `undefined` if it doesn't apply. Rules are nearly data: each recognizes one
@@ -32,24 +30,17 @@ position is closest to, and not after, Acorn's reported error position, with rul
 priority as the tiebreak. _Avoid_: "priority", "ranking" — those name only the
 tiebreak, not the mechanism.
 
-**Mistake kind**: the internal tag a rule attaches to its diagnostic
-(`unclosed-delimiter`, `incomplete-expression`, …), as `ImprovedMessageKind`
-in `acorn-errors/rules.ts`. Internal on purpose: it is _not_ a
-`DiagnosticCode`, because diagnostic codes are user-disableable and a
-per-error taxonomy would let users silence individual syntax errors.
+**Mistake kind**: the internal tag a rule gives its diagnostic, naming the
+mistake it recognized (an unclosed delimiter, an incomplete expression). It
+isn't a diagnostic code on purpose: users can disable diagnostic codes, and a
+code per mistake would let them silence single syntax errors.
 _Avoid_: bare "kind", which the code uses for many unrelated tags.
 
-**Repair marker**: how `acorn-loose` signals a place it had to patch over — a
-`✖` identifier, a zero-width dummy node, a synthetic token. Named here mainly so
-ADR-0002's rejection of them as a diagnostic signal is legible.
-
 **Span**: a start and end offset delimiting the text a diagnostic refers to.
-Replaces the older `{contents, at}` pair, where `contents` was only ever consumed
-for its `.length`.
 
 ## JavaScript symbol extraction
 
-The other half of `server/src/js-parser.ts`: finding the names in a passage's
+The other half of the JavaScript parser's job: finding the names in a passage's
 JavaScript that belong to the _story_, so they can be indexed, cross-referenced
 and renamed.
 
@@ -94,25 +85,25 @@ reassigned is also a state root. _Avoid_: "accessor", "prefix".
 
 **Host global**: a global the browser or a bundled library provides (`document`,
 `location`, `$`), as opposed to JavaScript's own globals (`Math`, `parseInt`).
-`js-parser.ts` always excludes JavaScript's globals from story variables. Each
-story format decides which host globals to exclude, because the answer depends
-on how the format spells story variables. SugarCube's sigils can't collide with
-a host global, but Chapbook's bare names can (`location`, `history`).
+The JavaScript parser always excludes JavaScript's globals from story variables.
+Each story format decides which host globals to exclude, because the answer
+depends on how the format spells story variables. SugarCube's sigils can't
+collide with a host global, but Chapbook's bare names can (`location`,
+`history`).
 
 **Story-format built-in**: a name the story format itself provides (`State`,
 `setup`, SugarCube's `either()` and `visited()`). Not a host global. Per ADR-0003
 the story-format parser decides which ones aren't story variables; it may hand
-some to `js-parser.ts` in the same exclusion set as its host globals.
+some to the JavaScript parser in the same exclusion set as its host globals.
 
 **SugarCube export**: a member of the `window.SugarCube` object
 (`SugarCube.State`, `SugarCube.setup`). Not every story-format built-in is an
 export: `Template`, `LoadScreen` and `recall()` aren't, so
 `SugarCube.Template` is `undefined`.
 
-**API kind**: what sort of SugarCube API a catalog entry is (`object`,
-`method`, `property`, `config`, `function`, `task-object`,
-`story-data-object`), as `SugarCubeApiKind` in `sugarcube-api.ts`. A
-namespace in an API object (`Save.browser`) is an `object`. The API kind
+**API kind**: what sort of SugarCube API a catalog entry is: object, method,
+property, `Config` setting, function, task object or story data object. A
+namespace in an API object (`Save.browser`) is an object. The API kind
 decides how a deprecated API's use is detected and which completion kind
 the API is offered with. _Avoid_: bare "kind".
 
@@ -153,7 +144,7 @@ separate unbound name. Such a name is checked against script-local
 declarations only when the project never sets a story variable with that name.
 
 **Story property**: a member reached from a story variable, carried with the full
-dotted path that reaches it (`prefix` + name). A property whose path can't be
+dotted path that reaches it. A property whose path can't be
 spelled isn't a story property at all.
 
 **Story data object**: a SugarCube story-format built-in whose members the author
@@ -208,7 +199,7 @@ declaration site that Twine JavaScript doesn't have.
 `<<run>>`, a setter link), so write-shaped syntax inside it (`=`, `++`/`--`,
 destructuring and `for` targets) counts as an assignment. Outside one, an
 assignment is more often a `==` typo or a side effect buried in a read, so the
-parser under-reports. _SugarCube code calls this a setter context._
+parser under-reports.
 
 **Declaration**: a JavaScript binding form: `var`/`let`/`const`, `function` or
 `class`. Every story format keeps declarations out of story state, so a
@@ -317,9 +308,9 @@ tracks from a group.
 
 ## Diagnostics
 
-**Diagnostic code**: a member of `DiagnosticCodes`, with default message,
-severity and tags (such as `Deprecated`) in `DiagnosticMetadata` (`server/src/diagnostics.ts`). User-facing and
-individually disableable — which is why codes stay coarse.
+**Diagnostic code**: a named kind of diagnostic, with a default message,
+severity and tags (such as deprecated). User-facing and individually
+disableable, which is why codes stay coarse.
 
 **Fix**: a text replacement that a diagnostic offers as a quick fix to repair
 the problem it reports. Offered only when applying it gives code the story
@@ -337,9 +328,5 @@ same value as the old one.
 ## Workspace files
 
 **Resolved file sets**: the three URI lists the client resolves from the
-project's configuration: Twee files, story script files and included scripts
-(`ProjectFiles` in code). The server drops any `.js` file over 5 MB on disk
-from them, and re-resolves them on every workspace index, after a file is
-created, and when a `.js` file's size crosses that limit. A watcher event matters only if its URI is in one
-of the sets (or, for a delete, in the index), so ignored files stay out of the
-index. _Avoid_: "project files", which suggests every file in the folder.
+project's configuration: Twee files, story script files and included scripts.
+_Avoid_: "project files", which suggests every file in the folder.
