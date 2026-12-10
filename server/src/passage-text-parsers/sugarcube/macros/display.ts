@@ -84,6 +84,8 @@ export const silentlyMacro: MacroInfo = {
         "Causes any output generated within its body to be discarded, except for errors (which will be displayed). Generally, only really useful for formatting blocks of macros for ease of use/readability, while ensuring that no output is generated, from spacing or whatnot.",
     since: "2.0.0",
     deprecated: "2.37.0",
+    // SugarCube registers <<silently>> as an alias of <<silent>>
+    replacements: [{ name: "silent", dropIn: true }],
 };
 
 export const typeMacro: MacroInfo = {
