@@ -196,12 +196,7 @@ export function parseSugarCubeTwineLink(
             );
         }
     } else if (error === undefined && markupData.isImage) {
-        parseSugarCubeImageSource(
-            markupData,
-            textIndex,
-            state,
-            sugarcubeState,
-        );
+        parseSugarCubeImageSource(markupData, textIndex, state, sugarcubeState);
         // An image's link and setter work like a regular link's
         if (markupData.link !== undefined) {
             parseSugarCubePassageRefOrTwinescriptExpr(

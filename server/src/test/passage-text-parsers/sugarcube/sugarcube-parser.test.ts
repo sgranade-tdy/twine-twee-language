@@ -7034,7 +7034,7 @@ describe("SugarCube Parser", () => {
                     [withoutFix],
                 ],
             ] as const) {
-                it(`should ${expected.includes(withFix) ? "" : "not "}offer a fix in ${description}`, () => {
+                it(`should ${expected.some((m) => m === withFix) ? "" : "not "}offer a fix in ${description}`, () => {
                     const errors = errorsFor(`${passage}\n`, "2.37.3");
 
                     expect(
