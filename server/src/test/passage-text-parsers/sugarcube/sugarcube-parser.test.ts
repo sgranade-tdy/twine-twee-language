@@ -2581,11 +2581,24 @@ describe("SugarCube Parser", () => {
             });
         }
 
-        for (const [version, modifiers] of [
-            ["2.37.3", [ETokenModifier.deprecated]],
-            ["2.36.1", []],
+        for (const [version, tokens] of [
+            [
+                "2.37.3",
+                [
+                    [2, 8, [ETokenModifier.deprecated]],
+                    [15, 1, []],
+                    [16, 8, [ETokenModifier.deprecated]],
+                ],
+            ],
+            [
+                "2.36.1",
+                [
+                    [2, 8, []],
+                    [15, 9, []],
+                ],
+            ],
         ] as const) {
-            it(`should ${modifiers.length ? "" : "not "}indicate deprecation in the semantic tokens of both <<silently>> tags at ${version}`, () => {
+            it(`should strike through only the macro name on each <<silently>> tag at ${version}`, () => {
                 const header = ":: Passage\n";
                 const passage = "<<silently>>x<</silently>>\n";
                 const callbacks = new MockCallbacks();
@@ -2601,10 +2614,21 @@ describe("SugarCube Parser", () => {
 
                 parser?.parsePassageText(passage, header.length, state);
 
-                expect(callbacks.tokens.map((t) => t.tokenModifiers)).to.eql([
-                    modifiers,
-                    modifiers,
-                ]);
+                expect(
+                    callbacks.tokens.map((t) => [
+                        t.char,
+                        t.length,
+                        t.tokenType,
+                        t.tokenModifiers,
+                    ]),
+                ).to.eql(
+                    tokens.map(([char, length, modifiers]) => [
+                        char,
+                        length,
+                        ETokenType.function,
+                        modifiers,
+                    ]),
+                );
             });
         }
 
@@ -7680,7 +7704,7 @@ describe("SugarCube Parser", () => {
                 expect(result.message).to.include(
                     "<<endtesty>> is deprecated; use <</testy>> instead",
                 );
-                expect(result.range).to.eql(Range.create(1, 19, 1, 31));
+                expect(result.range).to.eql(Range.create(1, 21, 1, 29));
             });
 
             it("should warn on each tag of <<silently>> at SugarCube 2.37.0, naming <<silent>>, tagged deprecated", () => {
@@ -7840,6 +7864,38 @@ describe("SugarCube Parser", () => {
                     );
                 });
             }
+
+            it("should put the closer warning on <<endsilently>>'s name, where its strikethrough is", () => {
+                const header = ":: Passage\n";
+                const passage = "<<silently>>x<<endsilently>>\n";
+                const callbacks = new MockCallbacks();
+                const state = buildParsingState({
+                    content: header + passage,
+                    callbacks: callbacks,
+                });
+                state.storyFormat = {
+                    format: "SugarCube",
+                    formatVersion: "2.37.3",
+                };
+                const parser = uut.getSugarCubeParser(undefined);
+
+                parser?.parsePassageText(passage, header.length, state);
+
+                expect(
+                    callbacks.tokens.map((t) => [
+                        t.char,
+                        t.length,
+                        t.tokenModifiers,
+                    ]),
+                ).to.eql([
+                    [2, 8, [ETokenModifier.deprecated]],
+                    [15, 11, [ETokenModifier.deprecated]],
+                ]);
+                expect(callbacks.errors.map((e) => e.range)).to.eql([
+                    Range.create(1, 2, 1, 10),
+                    Range.create(1, 15, 1, 26),
+                ]);
+            });
 
             it("should span the whole name of a deprecated macro whose name starts with end", () => {
                 const macro = buildMacroInfo({ name: "endtesty" });
