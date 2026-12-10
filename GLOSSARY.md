@@ -107,6 +107,16 @@ namespace in an API object (`Save.browser`) is an object. The API kind
 decides how a deprecated API's use is detected and which completion kind
 the API is offered with. _Avoid_: bare "kind".
 
+**MacroContext**: the object SugarCube passes as `this` to a custom macro's
+handler, carrying the invocation's arguments, output and parse state
+(`this.args`, `this.output`). It isn't a state root or story data, so its
+members are never indexed. _Avoid_: "macro this", "macro object".
+
+**Passage object**: SugarCube's runtime record of one passage (`Story.get()`'s
+result), with members like `tags` and `text`. Not a passage name: `passage()`
+and `State.passage` return the name, a string. It isn't story data, so its
+members are never indexed. _Avoid_: bare "passage" for the object.
+
 **Story script file**: a `.js` file matched by the project's `storySourceFiles`
 (and not by `ignores`), compiled into the built story as Story JavaScript. Treated
 as a `script`-tagged passage that happens to live in its own file. _Avoid_:
