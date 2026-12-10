@@ -223,7 +223,17 @@ export type CompletionSite =
           valueEnd: number;
       }
     /** A script passage or a `<<script>>` macro's body */
-    | { kind: "script"; language: "javascript" | "twinescript"; path: Path }
+    | {
+          kind: "script";
+          language: "javascript" | "twinescript";
+          path: Path;
+          /**
+           * Document offsets of the start and end of the script's code: the
+           * passage's text, or the `<<script>>` body through its closing
+           * tag or the passage's end.
+           */
+          code: { start: number; end: number };
+      }
     /**
      * TwineScript in markup: a link's setter, or the value of a
      * `data-setter` attribute or an attribute directive (`@attr`,
@@ -1245,7 +1255,12 @@ export function classifyCompletionContext(
     const path = pathEndingAt(text, offset, passage.start);
     if (passage.header !== undefined && isScriptPassageHeader(passage.header)) {
         return {
-            site: { kind: "script", language: "javascript", path },
+            site: {
+                kind: "script",
+                language: "javascript",
+                path,
+                code: { start: passage.start, end: passage.end },
+            },
             ...noContainers,
         };
     }
@@ -1368,10 +1383,17 @@ export function classifyCompletionContext(
     } else if (afterMacro !== undefined) {
         site = { kind: "after-macro", macro: afterMacro };
     } else if (openScript !== undefined) {
+        // The body ends at a closing tag, as SugarCube finds it
+        const bodyEnd = /<<(?:\/|end)script>>/.exec(passageText.slice(at));
         site = closeNameSiteAt(erased, passage.start, at, closable) ?? {
             kind: "script",
             language: scriptMacroLanguage(openScript.fullText),
             path,
+            code: {
+                start:
+                    passage.start + openScript.at + openScript.fullText.length,
+                end: bodyEnd === null ? passage.end : offset + bodyEnd.index,
+            },
         };
     } else if (walk.isHiddenInSvgBlock(at)) {
         site = { kind: "svg-block" };

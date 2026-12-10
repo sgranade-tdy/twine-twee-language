@@ -4,6 +4,7 @@ import * as eslintScope from "eslint-scope";
 
 import { DiagnosticCodes } from "@tt3/shared";
 import {
+    analyzeScopes,
     assignmentShape,
     extractSymbols,
     assignedValue,
@@ -12,6 +13,7 @@ import {
     memberChainProperties,
     objectLiteralProperties,
     parentOf,
+    parseJS,
     roleOccurrences,
     ScriptOccurrenceRole,
     ScriptDiagnosticOccurrence,
@@ -522,6 +524,50 @@ function createRootTracer(
         memberName,
         objectAssignCall,
     };
+}
+
+/**
+ * Get the root-typed path of the object a member access in script code reads
+ * from, if the object is a MacroContext or Passage object or one of their
+ * members: `<MacroContext>` for `this.` in a macro handler, or
+ * `<MacroContext>.args` for `this.args.`.
+ *
+ * @param text Script code.
+ * @param dot Offset in the code of the member access's `.`.
+ * @returns The object's root-typed path, or undefined if it isn't one.
+ */
+export function rootTypedPathBefore(
+    text: string,
+    dot: number,
+): string | undefined {
+    // While a member name is half typed (`this.`), the strict parse fails and
+    // `parseJS` falls back to `acorn-loose`. ADR-0002 bars the loose AST only
+    // as a signal for error messages, so tracing roots in it is fine.
+    const [ast] = parseJS(text, true);
+    if (ast === undefined) return undefined;
+    const { rootTypeOf, rootMemberChain } = createRootTracer(
+        ast,
+        text,
+        analyzeScopes(ast),
+    );
+    let path: string | undefined;
+    acornWalk.full(ast, (node) => {
+        if (path !== undefined || node.type !== "MemberExpression") return;
+        const { object, computed } = node as acorn.MemberExpression;
+        // The access's object ends at the dot, or at the `?` of a `?.`
+        if (
+            computed ||
+            object.end > dot ||
+            !/^\s*\??$/.test(text.slice(object.end, dot))
+        )
+            return;
+        path =
+            rootTypeOf(object) ??
+            (object.type === "MemberExpression"
+                ? rootMemberChain(object)?.names.join(".")
+                : undefined);
+    });
+    return path;
 }
 
 /**

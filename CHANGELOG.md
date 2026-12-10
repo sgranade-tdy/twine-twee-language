@@ -33,6 +33,7 @@ Four big changes:
 - SugarCube: Warns if a passage uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since SugarCube doesn't expose those variables.
 - SugarCube: Warns on use of deprecated API methods, property reads, task objects (like `prerender`), and `Config` settings.
 - SugarCube: Warns on deprecated and not-yet-available members of a custom macro's `this` (like `this.contextHas()`) and of passages from `Story.get()` or `Story.find()` (like `.title`), with quick fixes to their replacements.
+- SugarCube: In script passages and `<<script>>` macros, auto-completes the members of a custom macro's `this` and of passages from `Story.get()` or `Story.find()`, leaving out ones your SugarCube version doesn't have or has deprecated.
 - SugarCube: Warns on deprecated macros (`<<silently>>`, `<<actions>>`, `<<choice>>` and custom macros marked `deprecated`), with a quick fix that renames `<<silently>>` to `<<silent>>`. A custom macro's `deprecatedSuggestions` are named in the warning.
 - SugarCube: Special story variables `_args` and `_contents` now produce warnings if used outside of `<<widget>>` macros.
 - SugarCube: Reports if you use API functions or object methods that don't yet exist in your version of SugarCube.
