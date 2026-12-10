@@ -1,8 +1,8 @@
 /**
  * SugarCube's API catalog: the API objects, global functions, task objects,
  * `l10nStrings` and story data objects SugarCube provides, with the version
- * each was introduced in and any deprecation. Every SugarCube API lookup is
- * derived from this one table.
+ * each was introduced in and any deprecation. Every lookup of a global-rooted
+ * SugarCube API is derived from this one table.
  *
  * Sources: SugarCube's GitHub docs and source at 2.38.0-alpha.10 (commit
  * ba17b12): the `#### History:` lines in `docs/api/*.md`,
@@ -14,13 +14,13 @@
  * left out while it's in pre-release (2026/11/27), as is the undocumented
  * `WikifierUtil` export.
  *
- * Not covered: `MacroContext` (`this.name`, `this.args`) and `Passage` (`id`,
- * `name`, `tags`, `text`) members. The parser doesn't emit properties rooted
- * in `this` or a call result like `passage()`, so such entries would never
- * match, and exempting those names on any story variable would hide typos in
- * e.g. `$player.name`. If the parser ever traces those roots, they'll need
- * root-keyed entries. See
- * `.scratch/sugarcube-macro-context-passage-roots/spec.md`.
+ * A second table, `rootCatalog`, holds the members of a MacroContext and a
+ * Passage object (see GLOSSARY.md), keyed by root type as in SugarCube's docs
+ * (`<MacroContext>.contextSome`, `<Passage>.title`). Those members get their
+ * own lookup and stay out of every global-path one, so that `name`, `tags`
+ * or `args` on a story variable (`$player.name`) isn't taken for a built-in.
+ * Source: SugarCube v2.37.3 `docs/api/api-macrocontext.md` and
+ * `docs/api/api-passage.md`.
  */
 
 import { jQueryGlobals } from "../host-globals";
@@ -627,6 +627,55 @@ const catalog: Readonly<Record<string, ApiNode>> = {
 };
 
 /**
+ * Members of objects that aren't globals, keyed by root type: a
+ * MacroContext and a Passage object (see GLOSSARY.md). Their flattened
+ * paths are spelled as in SugarCube's docs (`<MacroContext>.contextSome`).
+ * The roots themselves aren't APIs.
+ */
+const rootCatalog: Readonly<Record<string, ApiNode>> = {
+    "<MacroContext>": object({
+        args: {
+            ...property(),
+            members: { full: property(), raw: property() },
+        },
+        name: property(),
+        output: property(),
+        parent: property(),
+        parser: property(),
+        payload: property(),
+        self: property(),
+        contextFilter: method({ since: "2.37.0" }),
+        contextFind: method({ since: "2.37.0" }),
+        contextSome: method({ since: "2.37.0" }),
+        error: method(),
+        shadowHandler: method({ since: "2.37.0" }),
+        contextHas: method({
+            deprecated: dropIn("2.37.0", "<MacroContext>.contextSome"),
+        }),
+        contextSelect: method({
+            deprecated: dropIn("2.37.0", "<MacroContext>.contextFind"),
+        }),
+        contextSelectAll: method({
+            deprecated: dropIn("2.37.0", "<MacroContext>.contextFilter"),
+        }),
+        createShadowWrapper: method({
+            since: "2.14.0",
+            deprecated: dropIn("2.37.0", "<MacroContext>.shadowHandler"),
+        }),
+    }),
+    "<Passage>": object({
+        id: property({ since: "2.37.0" }),
+        name: property({ since: "2.37.0" }),
+        tags: property(),
+        text: property(),
+        processText: method(),
+        domId: property({ deprecated: dropIn("2.37.0", "<Passage>.id") }),
+        title: property({ deprecated: dropIn("2.37.0", "<Passage>.name") }),
+        description: method({ deprecated: { since: "2.37.0" } }),
+    }),
+};
+
+/**
  * A SugarCube API with its full path (`Save.browser.slot.save`).
  */
 interface SugarCubeApi {
@@ -820,3 +869,31 @@ export const builtinVars: ReadonlySet<string> = new Set([
     ...topLevelApis.map((api) => api.path),
     ...jQueryGlobals,
 ]);
+
+/**
+ * A member of a MacroContext or Passage object.
+ */
+export interface RootMemberApi {
+    kind: SugarCubeApiKind;
+    /** SugarCube version it was introduced in. */
+    since: string;
+    deprecated?: ApiDeprecation;
+}
+
+/**
+ * Members of MacroContexts and Passage objects, keyed by root-typed path
+ * (`<MacroContext>.args.full`, `<Passage>.title`). None of them is in the
+ * global-path lookups above.
+ */
+export const rootMemberApis: ReadonlyMap<string, RootMemberApi> = new Map(
+    flatten(rootCatalog)
+        .filter((api) => !api.topLevel)
+        .map((api) => [
+            api.path,
+            {
+                kind: api.kind,
+                since: api.since,
+                ...(api.deprecated ? { deprecated: api.deprecated } : {}),
+            },
+        ]),
+);
