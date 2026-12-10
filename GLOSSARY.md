@@ -330,9 +330,11 @@ suggest one. A diagnostic can offer several fixes, and at most one is
 preferred: the one an editor's auto-fix applies. Disabling a diagnostic isn't a
 fix.
 
-**Drop-in replacement**: a SugarCube API path or variable that can replace a
-deprecated one without changing behavior (`Save.browser.slot.save` for
-`Save.slots.save`). Only deprecations with one get a fix; for a `Config`
+**Drop-in replacement**: a SugarCube API path, variable or macro that can
+replace a deprecated one without changing behavior (`Save.browser.slot.save`
+for `Save.slots.save`, `<<silent>>` for `<<silently>>`). A replacement that's
+only suggested, such as a custom macro's suggested alternatives, isn't a
+drop-in. Only deprecations with one get a fix; for a `Config`
 setting, only an assignment does, unless the new setting also reads the
 same value as the old one. `_args` is one for `$args` only in a widget that
 never assigns a new value to `$args` as a whole.
