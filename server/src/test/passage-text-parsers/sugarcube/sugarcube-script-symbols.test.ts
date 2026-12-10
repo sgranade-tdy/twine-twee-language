@@ -150,6 +150,14 @@ describe("SugarCube Script Symbols", () => {
         expect(extract("State.variables['a b'];").vars).to.eql([]);
     });
 
+    it("should index nothing reached through a MacroContext or Passage object", () => {
+        const result = extract(
+            'Macro.add("x", { handler() { const self = this; this.args.a = 1; self.b = 2; } }); const p = Story.get("A"); p.c = 3; Story.find(f).d.e;',
+        );
+
+        expect([result.vars, result.props]).to.eql([[], []]);
+    });
+
     it("should capture properties of a state variable", () => {
         const result = extract("State.variables.a.b.c = 1;");
 
@@ -596,6 +604,20 @@ describe("SugarCube Script Symbols", () => {
                 "2.31.0",
             ],
             ['Template.add("t", f)', "Template.add", "add", "2.28.0", "2.29.0"],
+            [
+                'Macro.add("x", { handler() { this.contextSome(f); } })',
+                "<MacroContext>.contextSome",
+                "contextSome",
+                "2.36.1",
+                "2.37.0",
+            ],
+            [
+                'Macro.add("x", { handler() { const self = this; self.shadowHandler(f); } })',
+                "<MacroContext>.shadowHandler",
+                "shadowHandler",
+                "2.36.1",
+                "2.37.0",
+            ],
         ]) {
             it(`should report ${path} at ${before} but not at ${since}`, () => {
                 const text = `${call};`;
@@ -652,7 +674,7 @@ describe("SugarCube Script Symbols", () => {
         it("should not report optional calls or member reads", () => {
             expect(
                 extract(
-                    "Save.metadata.entries?.(); if (Fullscreen.request) {} const f = Story.filter;",
+                    'Save.metadata.entries?.(); if (Fullscreen.request) {} const f = Story.filter; Macro.add("x", { handler() { this.contextFind?.(f); } }); Story.get("A").name;',
                     { formatVersion: "2.35.0" },
                 ).diagnostics,
             ).to.eql([]);
@@ -1045,6 +1067,91 @@ describe("SugarCube Deprecated API Calls", () => {
             ).to.eql([]);
         });
     }
+
+    const contextHasMessage =
+        "`<MacroContext>.contextHas` is deprecated as of SugarCube version 2.37.0; use `<MacroContext>.contextSome` instead";
+    // Code, and whether its `contextHas` call is on a MacroContext
+    const macroContextUses: [string, boolean][] = [
+        ['Macro.add("x", { handler() { this.contextHas(f); } });', true],
+        [
+            'Macro.add("x", { handler: function () { this.contextHas(f); } });',
+            true,
+        ],
+        ['Macro.add("x", { "handler"() { this.contextHas(f); } });', true],
+        [
+            'SugarCube.Macro.add("x", { handler() { this.contextHas(f); } });',
+            true,
+        ],
+        [
+            'window.SugarCube.Macro.add("x", { handler() { this.contextHas(f); } });',
+            true,
+        ],
+        [
+            'Macro.add("x", { handler() { a.forEach(() => this.contextHas(f)); } });',
+            true,
+        ],
+        [
+            'Macro.add("x", { handler() { var self = this; a.forEach(function () { self.contextHas(f); }); } });',
+            true,
+        ],
+        [
+            'Macro.add("x", { handler() { a.forEach(function () { this.contextHas(f); }); } });',
+            false,
+        ],
+        [
+            'Macro.add("x", { handler() { let self = this; self = x; self.contextHas(f); } });',
+            false,
+        ],
+        ['Macro.add("x", { handler: () => { this.contextHas(f); } });', false],
+        [
+            'Macro.add("x", { skipArgs: true, tags() { this.contextHas(f); } });',
+            false,
+        ],
+        [
+            'const def = { handler() { this.contextHas(f); } }; Macro.add("x", def);',
+            false,
+        ],
+        ["Macro.add({ handler() { this.contextHas(f); } });", false],
+        [
+            'const Macro = {}; Macro.add("x", { handler() { this.contextHas(f); } });',
+            false,
+        ],
+        ["function f() { this.contextHas(f); }", false],
+        [
+            'Macro.add("x", { handler() { class C { [this.contextHas(f)] = 1; } } });',
+            true,
+        ],
+        [
+            'Macro.add("x", { handler() { class C { x = this.contextHas(f); } } });',
+            false,
+        ],
+        ['Macro.add("x", { ["handler"]() { this.contextHas(f); } });', false],
+    ];
+    for (const [text, reported] of macroContextUses) {
+        it(`should ${reported ? "" : "not "}report contextHas in \`${text}\``, () => {
+            const result = extract(text, { formatVersion: "2.37.0" });
+
+            expect(result.diagnostics).to.eql(
+                reported
+                    ? [["deprecated", "contextHas", contextHasMessage]]
+                    : [],
+            );
+        });
+    }
+
+    it("should report deprecated MacroContext methods only from 2.37.0", () => {
+        const text =
+            'Macro.add("x", { handler() { this.contextSelect(f); this.contextSelectAll(f); this.createShadowWrapper(f); } });';
+
+        const results = ["2.36.1", "2.37.0"].map((formatVersion) =>
+            extract(text, { formatVersion }).diagnostics.map((d) => d[1]),
+        );
+
+        expect(results).to.eql([
+            [],
+            ["contextSelect", "contextSelectAll", "createShadowWrapper"],
+        ]);
+    });
 });
 
 describe("SugarCube Deprecated Properties and Task Objects", () => {
@@ -1103,6 +1210,58 @@ describe("SugarCube Deprecated Properties and Task Objects", () => {
             }).diagnostics,
         ).to.eql([]);
     });
+
+    it("should report deprecated Passage object getters from Story.get, Story.find and an alias", () => {
+        expect(
+            extract(
+                'Story.get("A").title; Story.find(fn).domId; const p = Story.get("A"); p.title;',
+                { formatVersion: "2.37.0" },
+            ).diagnostics,
+        ).to.eql([
+            [
+                "deprecated",
+                "title",
+                "`<Passage>.title` is deprecated as of SugarCube version 2.37.0; use `<Passage>.name` instead",
+            ],
+            [
+                "deprecated",
+                "domId",
+                "`<Passage>.domId` is deprecated as of SugarCube version 2.37.0; use `<Passage>.id` instead",
+            ],
+            [
+                "deprecated",
+                "title",
+                "`<Passage>.title` is deprecated as of SugarCube version 2.37.0; use `<Passage>.name` instead",
+            ],
+        ]);
+    });
+
+    it("should report a deprecated Passage object method on a call but not a read", () => {
+        expect(
+            extract(
+                'const p = Story.get("A"); p.description(); if (p.description) {}',
+                { formatVersion: "2.37.0" },
+            ).diagnostics,
+        ).to.eql([
+            [
+                "deprecated",
+                "description",
+                "`<Passage>.description` is deprecated as of SugarCube version 2.37.0",
+            ],
+        ]);
+    });
+
+    for (const [text, formatVersion] of [
+        ['Story.get("A").title;', "2.36.1"],
+        ["passage().title;", "2.37.0"],
+        ["Story.filter(fn)[0].title;", "2.37.0"],
+        ['let p = Story.get("A"); p = x; p.title;', "2.37.0"],
+        ['const Story = {}; Story.get("A").title;', "2.37.0"],
+    ]) {
+        it(`should not report \`${text}\` at ${formatVersion}`, () => {
+            expect(extract(text, { formatVersion }).diagnostics).to.eql([]);
+        });
+    }
 
     it("should report task-object references at 2.31.0 on the name", () => {
         expect(
@@ -1364,6 +1523,26 @@ describe("SugarCube Deprecated API Quick Fixes", () => {
             'Serial.createReviver("c", d);',
             reviverTitle,
         ],
+        [
+            'Macro.add("x", { handler() { this.contextHas(f); } });',
+            'Macro.add("x", { handler() { this.contextSome(f); } });',
+            "Replace `<MacroContext>.contextHas` with `<MacroContext>.contextSome`",
+        ],
+        [
+            'Macro.add("x", { handler() { const self = this; self.createShadowWrapper?.(f); } });',
+            'Macro.add("x", { handler() { const self = this; self.shadowHandler?.(f); } });',
+            "Replace `<MacroContext>.createShadowWrapper` with `<MacroContext>.shadowHandler`",
+        ],
+        [
+            'Story.get("A").title;',
+            'Story.get("A").name;',
+            "Replace `<Passage>.title` with `<Passage>.name`",
+        ],
+        [
+            "const p = SugarCube.Story.find(fn); p?.domId;",
+            "const p = SugarCube.Story.find(fn); p?.id;",
+            "Replace `<Passage>.domId` with `<Passage>.id`",
+        ],
     ];
     for (const [text, expected, title] of fixes) {
         it(`should fix \`${text}\` to \`${expected}\` titled "${title}"`, () => {
@@ -1395,6 +1574,8 @@ describe("SugarCube Deprecated API Quick Fixes", () => {
         'JSON?.reviveWrapper("c", d);',
         'window?.JSON.reviveWrapper("c", d);',
         'window["JSON"].reviveWrapper("c", d);',
+        'Story.get("A").description();',
+        'Story.get("A")["title"];',
     ]) {
         it(`should offer no fix for \`${text}\``, () => {
             // No arrange
