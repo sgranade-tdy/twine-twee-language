@@ -283,10 +283,11 @@
         "build-window-globals": "tsx scripts/build-window-globals.ts",
         "esbuild": "node esbuild.mjs",
         "check-types": "tsc -b --noEmit && tsc -p tsconfig.test.json --noEmit",
+        "check-package-versions": "tsx scripts/check-package-versions.ts",
         "watch": "npm-run-all2 -p watch:*",
         "watch:esbuild": "npm run prebuild && node esbuild.mjs --watch",
         "watch:tsc": "tsc -b --noEmit --watch",
-        "package": "npm-run-all2 check-types prebuild \"esbuild -- --production\"",
+        "package": "npm-run-all2 check-types check-package-versions prebuild \"esbuild -- --production\"",
         "test": "mocha --import=tsx",
         "coverage": "nyc npm run test && nyc report --reporter=text-lcov > coverage.lcov",
         "lint": "eslint ./client/src ./server/src ./shared/src"

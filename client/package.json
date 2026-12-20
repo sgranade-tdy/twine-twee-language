@@ -14,7 +14,7 @@
     },
     "dependencies": {
         "jszip": "^3.10.1",
-        "vscode-languageclient": "^10.1.0",
+        "vscode-languageclient": "^12.0.0",
         "vscode-uri": "^3.0.8",
         "zod": "^4.6.7"
     },
