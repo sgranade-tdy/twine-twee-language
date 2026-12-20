@@ -32,7 +32,7 @@ jobs:
             - name: Install Packages
               run: npm ci
             - name: Check Duplicate Protocol Packages
-              run: npm run check-versions
+              run: npm run check-package-versions
             - name: Build
               run: npm run build --if-present
             - name: Test
