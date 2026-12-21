@@ -1180,7 +1180,13 @@ describe(".js File Story Variable References", () => {
             'SimpleAudio.groups.add(":ui", "bgm");\nSimpleAudio.tracks.add("sfx", "s.mp3");\n';
         const passageText =
             "Say ?yolo, then ?yolo again. " +
-            '<<cacheaudio "bgm" "a.mp3">><<audio ":ui:not(bgm) bgm sfx" play>><<removeaudiogroup ":ui">>';
+            '<<cacheaudio "bgm" "a.mp3">><<audio ":ui:not(bgm) bgm sfx" play>><<removeaudiogroup ":ui">>' +
+            " <<say>> and <<say>><<twice>><<box>>in<</box>>\n" +
+            ":: Widgets [widget]\n" +
+            '<<widget "say">>hi<</widget>>\n' +
+            '<<widget "twice">>a<</widget>>\n' +
+            '<<widget "twice">>b<</widget>>\n' +
+            '<<widget "box" container>>_contents<</widget>>';
         const options = { formatVersion: "2.37.3" };
         // Position just inside the first occurrence of some text
         const at = (doc: TextDocument, text: string) =>
@@ -1192,6 +1198,14 @@ describe(".js File Story Variable References", () => {
             [":ui:not", "file:///s.js: :ui@2:24"],
             ['sfx" play', "file:///s.js: sfx@3:24"],
             ["bgm sfx", "file:///story.tw: bgm@4:43"],
+            ["<say>> and", "file:///story.tw: say@6:10"],
+            [
+                "<twice>>",
+                ["file:///story.tw: twice@7:10", "file:///story.tw: twice@8:10"],
+            ],
+            ["<box>>", "file:///story.tw: box@9:10"],
+            ["/box>>", []],
+            ["<audio", []],
         ] as const) {
             it(`should go from ${JSON.stringify(text)} in a passage to ${expected}`, () => {
                 const { index, tw, script } = build(js, passageText, options);
@@ -1205,8 +1219,9 @@ describe(".js File Story Variable References", () => {
                         .map(
                             (d) =>
                                 `${d.uri}: ${(d.uri === script.uri ? script : tw).getText(d.range)}@${d.range.start.line}:${d.range.start.character}`,
-                        ),
-                ).to.eql([expected]);
+                        )
+                        .sort(),
+                ).to.eql([expected].flat());
             });
         }
 
@@ -1239,6 +1254,24 @@ describe(".js File Story Variable References", () => {
                     "file:///story.tw@4:43",
                     "file:///story.tw@4:74",
                     "file:///story.tw@4:79",
+                ],
+            ],
+            [
+                "tw",
+                "<say>> and",
+                [
+                    "file:///story.tw@4:123",
+                    "file:///story.tw@4:135",
+                    "file:///story.tw@6:10",
+                ],
+            ],
+            [
+                "tw",
+                'twice">>a',
+                [
+                    "file:///story.tw@4:142",
+                    "file:///story.tw@7:10",
+                    "file:///story.tw@8:10",
                 ],
             ],
         ] as const) {

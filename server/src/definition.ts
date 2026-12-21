@@ -11,7 +11,14 @@ export function getDefinitionAt(
 ): Definition | undefined {
     // First: check the index
     const definition = index.getDefinitionBySymbolAt(document.uri, position);
-    if (definition !== undefined) return definition.location;
+    if (definition !== undefined) {
+        // A name defined more than once has every definition offered
+        const locations = index.getSymbolDefinitionsByName(
+            definition.contents,
+            definition.kind,
+        );
+        return locations.length > 1 ? locations : definition.location;
+    }
 
     // Second: check the story format
     return getStoryFormatParser(

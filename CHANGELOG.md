@@ -56,6 +56,7 @@ Four big changes:
     - Deprecated macros, which previously were only marked as deprecated but raised no warning.
 - Chapbook: Story variables and properties in script passages and `[JavaScript]` modifier blocks are now properly indexed, including those set in calls to `engine.state.set()`.
 - Chapbook: Warns if an insert, var section, or `[Javascript]` block uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since Chapbook doesn't expose those variables.
+- SugarCube: Go to Definition and Find All References now work on widgets. A widget defined more than once offers every definition.
 
 ### Removed
 

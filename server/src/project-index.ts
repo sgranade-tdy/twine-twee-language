@@ -363,6 +363,16 @@ export interface ProjectIndex {
         kind: TwineSymbolKind,
     ): Location | undefined;
     /**
+     * Find every definition of an indexed symbol by that symbol's name and kind.
+     *
+     * A name defined more than once (such as a duplicated widget) has more
+     * than one definition.
+     * @param name Symbol name.
+     * @param kind Kind of symbol.
+     * @returns Locations of the symbol's definitions.
+     */
+    getSymbolDefinitionsByName(name: string, kind: TwineSymbolKind): Location[];
+    /**
      * Get the symbol definition (if any) at a location in a document.
      * @param uri Document URI.
      * @param position Position in the document.
@@ -643,25 +653,19 @@ export class Index implements ProjectIndex {
         name: string,
         kind: number,
     ): Location | undefined {
+        return this.getSymbolDefinitionsByName(name, kind)[0];
+    }
+    getSymbolDefinitionsByName(name: string, kind: number): Location[] {
         // Special case passages, since they're not stored as definitions
         if (kind === TwineSymbolKind.Passage) {
-            for (const passages of Object.values(this._passages)) {
-                const match = passages.find((p) => p.name.contents === name);
-                if (match !== undefined) {
-                    return match.name.location;
-                }
-            }
+            return this.getPassage(name).map((p) => p.name.location);
         }
 
-        for (const defsPerKind of Object.values(this._definitions)) {
-            const defs = defsPerKind[kind] ?? [];
-            const match = defs.find((d) => d.contents === name);
-            if (match !== undefined) {
-                return match.location;
-            }
-        }
-
-        return undefined;
+        return Object.values(this._definitions).flatMap((defsPerKind) =>
+            (defsPerKind[kind] ?? [])
+                .filter((d) => d.contents === name)
+                .map((d) => d.location),
+        );
     }
     getDefinitionAt(uri: string, position: Position): ProjSymbol | undefined {
         // See if the index has a passage name here
@@ -793,13 +797,12 @@ export class Index implements ProjectIndex {
 
         // Finally, if we need the definition, find and include it
         if (includeDeclaration) {
-            const symbolDefinitionLocation = this.getSymbolDefinitionByName(
-                references.contents,
-                references.kind,
+            references.locations.push(
+                ...this.getSymbolDefinitionsByName(
+                    references.contents,
+                    references.kind,
+                ),
             );
-            if (symbolDefinitionLocation !== undefined) {
-                references.locations.push(symbolDefinitionLocation);
-            }
         }
 
         return references;
