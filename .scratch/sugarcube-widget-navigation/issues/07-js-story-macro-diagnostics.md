@@ -1,0 +1,22 @@
+# 07: Report story macro definition errors in `.js` files
+
+**What to build:** A `.js` story file publishes only its parse-time diagnostics (`ScriptDiagnosticsPublisher`). The index-level checks in `generateDiagnostics` (`validator.ts`) run only on Twee documents. So a `Macro.add` in a `.js` file is never flagged as a duplicate, a built-in name or a child-tag clash. The exception is when the other definition is in a Twee file, and then the error shows only there. Two clashing `Macro.add` calls in `.js` files are never reported. Publish the story macro *definition* diagnostics on `.js` files too. See `../spec.md` and ADR-0011.
+
+Decided with the user (grilling, 2026-12-21):
+
+- **Only the definition errors:** the duplicate, built-in-name and child-tag-clash diagnostics from ticket 06 (`no-multiple-macro-definitions`, `no-macro-named-after-built-in`). `variable-never-set` and the other index-level checks stay off `.js` files.
+- This partly reopens `js-file-variables` user story 57 ("no diagnostics reported on my `.js` files, so that VS Code's JS service stays the single source of JS errors"). It uses the same reasoning `js-file-diagnostics` used for parse-time format diagnostics: these are SugarCube startup errors that VS Code's JS service can't know about. Record this in ADR-0011 and add a note to `../../js-file-variables/spec.md`.
+- **Freshness:** these errors depend on other files (a `<<widget "m">>` added in a `.tw` file makes `Macro.add("m")` a duplicate). Each time `revalidateOpenTweeDocuments` runs, re-publish every script file's diagnostics: its stored parse errors plus its definition diagnostics. Do this for every script file, open or not, as the publisher does today. The check reads only definitions already in the index.
+- The project-wide `tt3.disabledDiagnostics` setting already filters `.js` diagnostics in the client. There's no per-file disable, as `js-file-diagnostics` decided.
+
+**Blocked by:** 06
+
+**Status:** open
+
+- [ ] Two `Macro.add("m", …)` calls in `.js` files each get the duplicate diagnostic
+- [ ] `Macro.add("print", …)` in a `.js` file gets the built-in-name diagnostic
+- [ ] Adding `<<widget "m">>` in a `.tw` file makes a `.js` file's `Macro.add("m")` report the duplicate without editing the `.js` file, and removing the widget clears it
+- [ ] No `variable-never-set` or other index-level diagnostics appear on `.js` files
+- [ ] ADR-0011 and `js-file-variables/spec.md` note the reopened decision; CHANGELOG entry
+
+## Comments

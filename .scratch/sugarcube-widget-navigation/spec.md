@@ -30,5 +30,7 @@ The definition and its uses are indexed under different symbol kinds:
 - `03` Index `Macro.add` macros defined in script code (blocked by 01). The user wants this gap closed.
 - `04` Don't report `<<endname>>` closing a container widget as an unknown macro (blocked by 02)
 - `05` Go to a `Macro.add` definition from a T3LT-configured macro's use (blocked by 03)
+- `06` Close ticket 03's known gaps: aliases, child-tag clashes, `<<endw>>` vs. a child tag, code renames (blocked by 03)
+- `07` Report story macro definition errors in `.js` files (blocked by 06)
 
 ## Comments
