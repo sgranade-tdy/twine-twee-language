@@ -58,6 +58,7 @@ Four big changes:
 - Chapbook: Warns if an insert, var section, or `[Javascript]` block uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since Chapbook doesn't expose those variables.
 - SugarCube: Go to Definition and Find All References now work on widgets. A widget defined more than once offers every definition.
 - SugarCube: Rename works on widgets, from the definition or any use, and rewrites a container widget's `<</name>>` and `<<endname>>` closing tags. It refuses names SugarCube won't accept for a widget, including built-in macros and existing widgets. Renaming a built-in or configured macro is refused.
+- SugarCube: Macros defined with `Macro.add("name", …)` in story JavaScript, `script` passages and `<<script>>` are recognized. Their uses no longer warn as unknown macros, including the closing tags and child tags of a container macro (`tags`), and Go to Definition, Find All References and Rename reach the name in the `Macro.add` call.
 
 ### Removed
 

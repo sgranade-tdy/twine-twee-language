@@ -10,9 +10,10 @@ import type { MacroInfo } from "./macros/types";
  */
 export const OSugarCubeSymbolKind = {
     KnownMacro: TwineSymbolKind._end + 1, // Use of a built-in or T3LT-configured macro
-    // Widget definition, or use of any other macro (which may be a widget
-    // defined elsewhere; one with no definition is an unknown macro)
-    Widget: TwineSymbolKind._end + 2,
+    // Story macro definition (`<<widget>>` or `Macro.add`), or use of any
+    // other macro (which may be a story macro defined elsewhere; one with no
+    // definition is an unknown macro)
+    StoryMacro: TwineSymbolKind._end + 2,
     Variable: TwineSymbolKind._end + 3,
     // Additional symbol for a variable being set (the
     // regular variable symbol will also be captured)
@@ -27,9 +28,9 @@ export const OSugarCubeSymbolKind = {
     AudioGroup: TwineSymbolKind._end + 12, // `<<createaudiogroup>>` or `SimpleAudio.groups.add` ID
     Playlist: TwineSymbolKind._end + 13, // `<<createplaylist>>` or `SimpleAudio.lists.add` ID
     // `<</name>>` closing a macro that isn't built-in or configured, recorded
-    // so renaming a container widget can rewrite it. No definitions pair with
+    // so renaming a container story macro can rewrite it. No definitions pair with
     // it, so it's not a place to navigate from.
-    WidgetClose: TwineSymbolKind._end + 14,
+    StoryMacroClose: TwineSymbolKind._end + 14,
 };
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
@@ -51,6 +52,11 @@ export interface SugarCubeSymbol extends ProjSymbol {
      * Whether the symbol corresponds to a container macro.
      */
     container?: boolean;
+    /**
+     * Whether the symbol is a child tag a `Macro.add` definition's `tags`
+     * names, which macros can share.
+     */
+    childTag?: boolean;
 }
 
 /**
