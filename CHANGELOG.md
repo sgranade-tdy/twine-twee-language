@@ -57,6 +57,7 @@ Four big changes:
 - Chapbook: Story variables and properties in script passages and `[JavaScript]` modifier blocks are now properly indexed, including those set in calls to `engine.state.set()`.
 - Chapbook: Warns if an insert, var section, or `[Javascript]` block uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since Chapbook doesn't expose those variables.
 - SugarCube: Go to Definition and Find All References now work on widgets. A widget defined more than once offers every definition.
+- SugarCube: Rename works on widgets, from the definition or any use, and rewrites a container widget's `<</name>>` and `<<endname>>` closing tags. It refuses names SugarCube won't accept for a widget, including built-in macros and existing widgets. Renaming a built-in or configured macro is refused.
 
 ### Removed
 

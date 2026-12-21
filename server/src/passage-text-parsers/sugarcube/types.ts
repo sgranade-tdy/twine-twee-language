@@ -26,6 +26,10 @@ export const OSugarCubeSymbolKind = {
     AudioTrack: TwineSymbolKind._end + 11, // `<<cacheaudio>>` or `SimpleAudio.tracks.add` ID
     AudioGroup: TwineSymbolKind._end + 12, // `<<createaudiogroup>>` or `SimpleAudio.groups.add` ID
     Playlist: TwineSymbolKind._end + 13, // `<<createplaylist>>` or `SimpleAudio.lists.add` ID
+    // `<</name>>` closing a macro that isn't built-in or configured, recorded
+    // so renaming a container widget can rewrite it. No definitions pair with
+    // it, so it's not a place to navigate from.
+    WidgetClose: TwineSymbolKind._end + 14,
 };
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
