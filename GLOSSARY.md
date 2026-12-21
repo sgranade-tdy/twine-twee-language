@@ -240,9 +240,9 @@ assigned path itself (`$inv = $inv || {}`) is ignored. _Avoid_: "untyped",
 shape another path copies, by plain assignment (`_p = $player`), `clone()`, or
 object spread (`{...$base, a: 1}`). A path can have several shape sources; a property beneath
 it counts as set if any source sets it, and the path is opaque if any source is.
-It only affects never-set warnings: it doesn't make the two paths the same
-symbol, so find-references and rename never follow it. _Avoid_: "alias", which
-already names a binding to a state root.
+It affects never-set warnings and property completion, but doesn't make the two
+paths the same symbol, so find-references, go-to-definition and rename never
+follow it. _Avoid_: "alias", which already names a binding to a state root.
 
 ## SugarCube markup
 
