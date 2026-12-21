@@ -18,10 +18,11 @@ The definition and its uses are indexed under different symbol kinds:
 - **Rename `UnknownMacro` to `Widget`.** It covers widget definitions plus every use of a macro missing from the built-in or configured list. `KnownMacro` then means only built-in or T3LT-configured macros. An *unknown macro* is a `Widget` reference with no `Widget` definition, which matches SugarCube's behavior.
 - F12 works from the opening tag only. Closing tags (`<</w>>`, `<<endw>>`) aren't recorded as references (`makeMacroRef` is `isOpenMacro`), and that stays as it is for navigation. Ticket 02 later recorded `<</w>>` as a separate `WidgetClose` kind so rename can rewrite it; nothing defines that kind, so F12 and Find All References still do nothing from a closing tag.
 - When a widget is defined in more than one passage, F12 offers every definition.
-- Out of scope: a widget that shares a name with a T3LT-configured macro. Its uses are classified `KnownMacro`, so F12 won't reach the widget. This is rare and self-inflicted, so it gets no diagnostic.
+- A widget that shares a name with a T3LT-configured macro gets no diagnostic. Navigation from its uses was first ruled out of scope; ticket 05 now covers it, along with `Macro.add` macros.
 - No ADR: unifying the kind is easy to reverse.
 - GLOSSARY gains **Widget**. Don't call widgets "known macros."
 - Ticket 03 later renamed the kind `StoryMacro` (and `WidgetClose` to `StoryMacroClose`) when `Macro.add` calls started defining it too. See ADR-0011.
+- Ticket 05 narrows `KnownMacro` to built-in macros. Uses of T3LT-configured macros become `StoryMacro`, so the index pairs them with any definition. See ADR-0011.
 
 ## Tickets
 
@@ -32,5 +33,7 @@ The definition and its uses are indexed under different symbol kinds:
 - `05` Go to a `Macro.add` definition from a T3LT-configured macro's use (blocked by 03)
 - `06` Close ticket 03's known gaps: aliases, child-tag clashes, `<<endw>>` vs. a child tag, code renames (blocked by 03)
 - `07` Report story macro definition errors in `.js` files (blocked by 06)
+- `08` Rename a macro's T3LT config entry along with its story code (blocked by 05)
+- `09` Reparse story files when a T3LT config file changes
 
 ## Comments
