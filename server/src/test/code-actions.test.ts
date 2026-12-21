@@ -7,6 +7,7 @@ import { DiagnosticCodes } from "@tt3/shared";
 import { updateProjectIndex, updateScriptFileIndex } from "../indexer";
 import { ParseLevel } from "../parser-types";
 import { Index } from "../project-index";
+import { createDiagnostic } from "../diagnostics";
 import { buildDocument } from "./builders";
 
 import * as uut from "../code-actions";
@@ -45,7 +46,7 @@ describe("Code Actions", () => {
             const result = actionsInTwee(":: passage\nSome text\n");
 
             expect(result.map((a) => a.title)).to.eql([
-                "Disable missing-passage for this passage",
+                "Disable `missing-passage` for this passage",
             ]);
         });
 
@@ -126,7 +127,7 @@ describe("Code Actions", () => {
                 Range.create(0, 0, 0, 5),
                 "error",
                 undefined,
-                DiagnosticCodes.SugarCubeApiNotAvailable,
+                DiagnosticCodes.NotAvailableYet,
                 "Twine",
             );
 
@@ -141,17 +142,91 @@ describe("Code Actions", () => {
         });
     });
 
+    describe("Diagnostic Fixes", () => {
+        // A diagnostic's fixes as titles of fixes that replace its first
+        // four characters on the passage's second line, then the action
+        // titles in order and the preferred one
+        const fixCases: [
+            { preferredFix?: string; otherFixes?: string[] },
+            string[],
+            string,
+        ][] = [
+            [
+                { preferredFix: "Fix one", otherFixes: ["Fix two"] },
+                [
+                    "Fix one",
+                    "Fix two",
+                    "Disable `missing-passage` for this passage",
+                ],
+                "Fix one",
+            ],
+            [
+                { otherFixes: ["Fix two"] },
+                ["Fix two", "Disable `missing-passage` for this passage"],
+                "Disable `missing-passage` for this passage",
+            ],
+            [
+                {},
+                ["Disable `missing-passage` for this passage"],
+                "Disable `missing-passage` for this passage",
+            ],
+        ];
+        for (const [fixes, titles, preferred] of fixCases) {
+            it(`should order and prefer actions for fixes ${JSON.stringify(fixes)}`, () => {
+                const index = new Index();
+                const tw = buildDocument({
+                    content: ":: Start\n$x is here\n",
+                });
+                updateProjectIndex(tw, ParseLevel.Full, index);
+                const asFix = (title: string) => ({
+                    title,
+                    start: 9,
+                    end: 13,
+                    newText: "$y",
+                });
+                const diagnostic = createDiagnostic(
+                    DiagnosticCodes.MissingPassage,
+                    9,
+                    13,
+                    tw,
+                    undefined,
+                    {
+                        preferredFix:
+                            fixes.preferredFix === undefined
+                                ? undefined
+                                : asFix(fixes.preferredFix),
+                        otherFixes: fixes.otherFixes?.map(asFix),
+                    },
+                );
+
+                const result = uut.getCodeActionsAt(
+                    tw.uri,
+                    Position.create(1, 2),
+                    [diagnostic],
+                    index,
+                );
+
+                expect(result.map((a) => a.title)).to.eql(titles);
+                expect(
+                    result.filter((a) => a.isPreferred).map((a) => a.title),
+                ).to.eql([preferred]);
+            });
+        }
+    });
+
     describe("Deprecated API Fixes", () => {
         const storyData =
             ':: StoryData\n{"ifid": "x", "format": "SugarCube", "format-version": "2.37.0"}\n\n';
 
-        // Code actions for each deprecated-api diagnostic a document gets,
-        // with the text a "Replace with" action's edit produces, if any
+        // Code actions for each deprecated diagnostic a document gets,
+        // with the text the fix action's edit produces, if any
         function fixesFor(doc: TextDocument, index: Index) {
             return index
                 .getParseErrors(doc.uri)
                 .filter(
-                    (d) => d.code === DiagnosticCodes.SugarCubeDeprecatedApi,
+                    (d) =>
+                        d.code === DiagnosticCodes.Deprecated ||
+                        d.code === DiagnosticCodes.Removed,
                 )
                 .map((d) => {
                     const actions = uut.getCodeActionsAt(
@@ -160,12 +235,15 @@ describe("Code Actions", () => {
                         [d],
                         index,
                     );
-                    const replace = actions.find((a) =>
-                        a.title.startsWith("Replace with"),
+                    const fix = actions.find(
+                        (a) => !a.title.startsWith("Disable"),
                     );
-                    const edits = replace?.edit?.changes?.[doc.uri];
+                    const edits = fix?.edit?.changes?.[doc.uri];
                     return {
                         titles: actions.map((a) => a.title),
+                        preferred: actions
+                            .filter((a) => a.isPreferred)
+                            .map((a) => a.title),
                         fixed: edits
                             ? TextDocument.applyEdits(doc, edits)
                             : undefined,
@@ -189,9 +267,17 @@ describe("Code Actions", () => {
 
             expect(result.map((r) => r.titles)).to.eql([
                 [
-                    "Replace with `Save.browser.slot.save`",
-                    "Disable deprecated-api for this passage",
+                    "Replace `Save.slots.save` with `Save.browser.slot.save`",
+                    "Disable `deprecated` for this passage",
                 ],
+            ]);
+        });
+
+        it("should prefer the replacement over the disable action", () => {
+            const result = fixesInTwee("<<run Save.slots.save(0)>>");
+
+            expect(result.map((r) => r.preferred)).to.eql([
+                ["Replace `Save.slots.save` with `Save.browser.slot.save`"],
             ]);
         });
 
@@ -213,11 +299,66 @@ describe("Code Actions", () => {
             ]);
         });
 
+        it("should replace a read of a setting whose drop-in reads the same value", () => {
+            const result = fixesInTwee("<<set _n to Config.saves.slots + 1>>");
+
+            expect(result).to.eql([
+                {
+                    titles: [
+                        "Replace `Config.saves.slots` with `Config.saves.maxSlotSaves`",
+                        "Disable `removed` for this passage",
+                    ],
+                    preferred: [
+                        "Replace `Config.saves.slots` with `Config.saves.maxSlotSaves`",
+                    ],
+                    fixed: `${storyData}:: Start\n<<set _n to Config.saves.maxSlotSaves + 1>>\n`,
+                },
+            ]);
+        });
+
+        it("should prefer replacing $args with _args in a widget body", () => {
+            const result = fixesInTwee(
+                '<<widget "w">><<print $args[0]>><</widget>>',
+            );
+
+            expect(result).to.eql([
+                {
+                    titles: [
+                        "Replace `$args` with `_args`",
+                        "Disable `deprecated` for this passage",
+                    ],
+                    preferred: ["Replace `$args` with `_args`"],
+                    fixed: `${storyData}:: Start\n<<widget "w">><<print _args[0]>><</widget>>\n`,
+                },
+            ]);
+        });
+
+        it("should replace state-root forms of $args with their _args forms in a widget body", () => {
+            const result = fixesInTwee(
+                '<<widget "w">><<run State.variables.args[0]; variables().args; State.getVar("$args"); State.variables?.args>><</widget>>',
+            );
+
+            expect(result.map((r) => r.fixed)).to.eql([
+                `${storyData}:: Start\n<<widget "w">><<run State.temporary.args[0]; variables().args; State.getVar("$args"); State.variables?.args>><</widget>>\n`,
+                `${storyData}:: Start\n<<widget "w">><<run State.variables.args[0]; temporary().args; State.getVar("$args"); State.variables?.args>><</widget>>\n`,
+                `${storyData}:: Start\n<<widget "w">><<run State.variables.args[0]; variables().args; State.getVar("_args"); State.variables?.args>><</widget>>\n`,
+                `${storyData}:: Start\n<<widget "w">><<run State.variables.args[0]; variables().args; State.getVar("$args"); State.temporary?.args>><</widget>>\n`,
+            ]);
+        });
+
         it("should offer only the disable action for a deprecated API with no drop-in", () => {
             const result = fixesInTwee("<<run Save.slots.load(0)>>");
 
             expect(result.map((r) => r.titles)).to.eql([
-                ["Disable deprecated-api for this passage"],
+                ["Disable `deprecated` for this passage"],
+            ]);
+        });
+
+        it("should prefer the disable action for a deprecated API with no drop-in", () => {
+            const result = fixesInTwee("<<run Save.slots.load(0)>>");
+
+            expect(result.map((r) => r.preferred)).to.eql([
+                ["Disable `deprecated` for this passage"],
             ]);
         });
 
@@ -241,7 +382,12 @@ describe("Code Actions", () => {
 
             expect(fixesFor(script, index)).to.eql([
                 {
-                    titles: ["Replace with `Save.browser.slot.save`"],
+                    titles: [
+                        "Replace `Save.slots.save` with `Save.browser.slot.save`",
+                    ],
+                    preferred: [
+                        "Replace `Save.slots.save` with `Save.browser.slot.save`",
+                    ],
                     fixed: "Save.browser.slot.save(1);",
                 },
             ]);

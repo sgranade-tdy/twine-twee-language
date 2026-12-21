@@ -38,12 +38,14 @@ function extract(
         ]),
         // Text each diagnostic's fix produces, or undefined if it has none
         fixed: (result.diagnostics ?? []).map((d) =>
-            d.fix
-                ? text.slice(0, d.fix.start) +
-                  d.fix.newText +
-                  text.slice(d.fix.end)
+            d.preferredFix
+                ? text.slice(0, d.preferredFix.start) +
+                  d.preferredFix.newText +
+                  text.slice(d.preferredFix.end)
                 : undefined,
         ),
+        // Title of each diagnostic's fix, or undefined if it has none
+        fixTitles: (result.diagnostics ?? []).map((d) => d.preferredFix?.title),
         vars: result.variables.map((v) => [
             v.contents,
             text.slice(
@@ -54,6 +56,17 @@ function extract(
             !!v.sigilOutsideRange,
         ]),
         props: result.properties.map((p) => [p.prefix, p.contents]),
+        // Templates as [role, name, located text]
+        templates: result.variables
+            .filter((v) => v.role?.startsWith("template-"))
+            .map((v) => [
+                v.role,
+                v.contents,
+                text.slice(
+                    state.textDocument.offsetAt(v.location.range.start),
+                    state.textDocument.offsetAt(v.location.range.end),
+                ),
+            ]),
         // Properties as [prefix, contents, assigned, located text]
         located: result.properties.map((p) => [
             p.prefix,
@@ -135,6 +148,14 @@ describe("SugarCube Script Symbols", () => {
         ]);
         expect(extract("State.variables['\\x66oo'];").vars).to.eql([]);
         expect(extract("State.variables['a b'];").vars).to.eql([]);
+    });
+
+    it("shouldn't index anything reached through a MacroContext or Passage object", () => {
+        const result = extract(
+            'Macro.add("x", { handler() { const self = this; this.args.a = 1; self.b = 2; } }); const p = Story.get("A"); p.c = 3; Story.find(f).d.e;',
+        );
+
+        expect([result.vars, result.props]).to.eql([[], []]);
     });
 
     it("should capture properties of a state variable", () => {
@@ -394,6 +415,53 @@ describe("SugarCube Script Symbols", () => {
         });
     });
 
+    describe("Template Object", () => {
+        const def = "template-definition";
+        const ref = "template-reference";
+        // Each row is [code, templates as [role, name, located text]]
+        for (const [code, templates] of [
+            ['Template.add("yolo", "YOLO");', [[def, "yolo", "yolo"]]],
+            [
+                'Template.add(["a-b", `c`], f);',
+                [
+                    [def, "a-b", "a-b"],
+                    [def, "c", "c"],
+                ],
+            ],
+            ["Template.add('x', f, 1);", [[def, "x", "x"]]],
+            // SugarCube throws on an invalid name
+            ['Template.add("9lives", "X");', []],
+            ['Template.add(["ok", "no way"], "X");', [[def, "ok", "ok"]]],
+            // Only literal names
+            ['Template.add(name, "X");', []],
+            ['Template.add([name, "y"], "X");', [[def, "y", "y"]]],
+            ['Template.add(`a${b}`, "X");', []],
+            [
+                'Template.has("yolo"); Template.get("a"); Template.delete(`b`);',
+                [
+                    [ref, "yolo", "yolo"],
+                    [ref, "a", "a"],
+                    [ref, "b", "b"],
+                ],
+            ],
+            ['Template.has(["yolo"]);', []],
+            ['Template.size; Template.add; Template.nope("x");', []],
+            ['const Template = {}; Template.add("y", "Y");', []],
+            ['function f(Template) { Template.has("y"); }', []],
+        ] as const) {
+            it(`should find templates ${JSON.stringify(templates)} in ${JSON.stringify(code)}`, () => {
+                expect(extract(code).templates).to.eql(templates);
+            });
+        }
+
+        it("should find templates whatever the format version", () => {
+            expect(
+                extract('Template.add("a", "A");', { formatVersion: "2.28.0" })
+                    .templates,
+            ).to.eql([[def, "a", "a"]]);
+        });
+    });
+
     describe("Setting Methods Newer than the Format Version", () => {
         it("should report Setting.addValue before 2.37.0 on the method name", () => {
             expect(
@@ -402,7 +470,7 @@ describe("SugarCube Script Symbols", () => {
                 }).diagnostics,
             ).to.eql([
                 [
-                    "api-not-available",
+                    "not-available-yet",
                     "addValue",
                     "`Setting.addValue` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
                 ],
@@ -422,7 +490,7 @@ describe("SugarCube Script Symbols", () => {
                     extract(text, { formatVersion: before }).diagnostics,
                 ).to.eql([
                     [
-                        "api-not-available",
+                        "not-available-yet",
                         method,
                         `\`Setting.${method}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${before}`,
                     ],
@@ -505,7 +573,7 @@ describe("SugarCube Script Symbols", () => {
                 }).diagnostics,
             ).to.eql([
                 [
-                    "api-not-available",
+                    "not-available-yet",
                     "save",
                     "`Save.browser.slot.save` isn't available until SugarCube version 2.37.0 but your StoryFormat version is 2.36.1",
                 ],
@@ -544,7 +612,7 @@ describe("SugarCube Script Symbols", () => {
                     extract(text, { formatVersion: before }).diagnostics,
                 ).to.eql([
                     [
-                        "api-not-available",
+                        "not-available-yet",
                         method,
                         `\`${path}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${before}`,
                     ],
@@ -684,7 +752,7 @@ describe("SugarCube Script Symbols", () => {
                         extract(`${call};`, { formatVersion }).diagnostics,
                     ).to.eql([
                         [
-                            "api-not-available",
+                            "not-available-yet",
                             method,
                             `\`${path}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${formatVersion}`,
                         ],
@@ -729,7 +797,7 @@ describe("SugarCube Script Symbols", () => {
             });
         }
 
-        it("should report SugarCube.Template.add at 2.28.0 as not-exported only, but Template.add as api-not-available", () => {
+        it("should report SugarCube.Template.add at 2.28.0 as not-exported only, but Template.add as not-available-yet", () => {
             expect(
                 extract(
                     'SugarCube.Template.add("t", f); Template.add("t", f);',
@@ -739,7 +807,7 @@ describe("SugarCube Script Symbols", () => {
                 ).diagnostics.map((d) => [d[0], d[1]]),
             ).to.eql([
                 ["not-exported", "Template"],
-                ["api-not-available", "add"],
+                ["not-available-yet", "add"],
             ]);
         });
 
@@ -811,7 +879,7 @@ describe("SugarCube Script Symbols", () => {
                     extract(text, { formatVersion: before }).diagnostics,
                 ).to.eql([
                     [
-                        "api-not-available",
+                        "not-available-yet",
                         name,
                         `\`${name}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${before}`,
                     ],
@@ -878,7 +946,7 @@ describe("SugarCube Deprecated API Calls", () => {
                 .diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "save",
                 "`Save.slots.save` is deprecated as of SugarCube version 2.37.0; use `Save.browser.slot.save` instead",
             ],
@@ -897,7 +965,7 @@ describe("SugarCube Deprecated API Calls", () => {
             extract("UI.jumpto();", { formatVersion: "2.37.0" }).diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "jumpto",
                 "`UI.jumpto` is deprecated as of SugarCube version 2.37.0",
             ],
@@ -909,7 +977,7 @@ describe("SugarCube Deprecated API Calls", () => {
             extract("Save.slots.save?.(1);", {
                 formatVersion: "2.37.0",
             }).diagnostics.map((d) => [d[0], d[1]]),
-        ).to.eql([["deprecated-api", "save"]]);
+        ).to.eql([["deprecated", "save"]]);
     });
 
     it("should not report bare reads of a method", () => {
@@ -995,12 +1063,12 @@ describe("SugarCube Deprecated Properties and Task Objects", () => {
             }).diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "title",
                 "`Story.title` is deprecated as of SugarCube version 2.37.0; use `Story.name` instead",
             ],
             [
-                "deprecated-api",
+                "deprecated",
                 "title",
                 "`Story.title` is deprecated as of SugarCube version 2.37.0; use `Story.name` instead",
             ],
@@ -1012,7 +1080,7 @@ describe("SugarCube Deprecated Properties and Task Objects", () => {
             extract('Story.title = "x";', {
                 formatVersion: "2.37.0",
             }).diagnostics.map((d) => [d[0], d[1]]),
-        ).to.eql([["deprecated-api", "title"]]);
+        ).to.eql([["deprecated", "title"]]);
     });
 
     it("should report Story.domId, SugarCube.Story.title and Save.slots.length at 2.37.0", () => {
@@ -1052,17 +1120,17 @@ describe("SugarCube Deprecated Properties and Task Objects", () => {
             ).diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "prerender",
                 "`prerender` is deprecated as of SugarCube version 2.31.0",
             ],
             [
-                "deprecated-api",
+                "deprecated",
                 "predisplay",
                 "`predisplay` is deprecated as of SugarCube version 2.31.0",
             ],
             [
-                "deprecated-api",
+                "deprecated",
                 "postrender",
                 "`postrender` is deprecated as of SugarCube version 2.31.0",
             ],
@@ -1104,24 +1172,45 @@ describe("SugarCube Deprecated Config Settings", () => {
                 .diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "slots",
                 "`Config.saves.slots` is deprecated as of SugarCube version 2.37.0; use `Config.saves.maxSlotSaves` instead",
             ],
         ]);
     });
 
-    it("should report a read and a compound assignment of Config.saves.slots at 2.37.0 as removed", () => {
+    it("should report reads and compound assignments of Config.saves.slots at 2.37.0 as removed", () => {
         const removed = [
-            "deprecated-api-removed",
+            "removed",
             "slots",
             "`Config.saves.slots` can't be read as of SugarCube version 2.37.0; use `Config.saves.maxSlotSaves` instead",
         ];
         expect(
-            extract("const n = Config.saves.slots; Config.saves.slots += 1;", {
-                formatVersion: "2.37.0",
-            }).diagnostics,
-        ).to.eql([removed, removed]);
+            extract(
+                "const n = Config.saves.slots; Config.saves.slots += 1; Config.saves.slots ??= 4; if (Config.saves.slots) {}",
+                { formatVersion: "2.37.0" },
+            ).diagnostics,
+        ).to.eql([removed, removed, removed, removed]);
+    });
+
+    it("should name what <<if>> checks for a read of Config.macros.ifAssignmentError, and the replacement for an assignment", () => {
+        expect(
+            extract(
+                "const n = Config.macros.ifAssignmentError; Config.macros.ifAssignmentError = true;",
+                { formatVersion: "2.37.0" },
+            ).diagnostics,
+        ).to.eql([
+            [
+                "removed",
+                "ifAssignmentError",
+                "`Config.macros.ifAssignmentError` can't be read as of SugarCube version 2.37.0; to check whether `<<if>>` reports assignments, read `Config.debug || Config.enableOptionalDebugging`",
+            ],
+            [
+                "deprecated",
+                "ifAssignmentError",
+                "`Config.macros.ifAssignmentError` is deprecated as of SugarCube version 2.37.0; use `Config.enableOptionalDebugging` instead",
+            ],
+        ]);
     });
 
     it("should report deleting a throwing setting as deprecated, not removed", () => {
@@ -1129,7 +1218,7 @@ describe("SugarCube Deprecated Config Settings", () => {
             extract("delete Config.saves.slots;", {
                 formatVersion: "2.37.0",
             }).diagnostics.map((d) => [d[0], d[1]]),
-        ).to.eql([["deprecated-api", "slots"]]);
+        ).to.eql([["deprecated", "slots"]]);
     });
 
     it("should report a read of a setting that doesn't throw as deprecated, not removed", () => {
@@ -1139,7 +1228,7 @@ describe("SugarCube Deprecated Config Settings", () => {
             }).diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "autoload",
                 "`Config.saves.autoload` is deprecated as of SugarCube version 2.37.0",
             ],
@@ -1151,7 +1240,7 @@ describe("SugarCube Deprecated Config Settings", () => {
             extract("if (Config.saves.onLoad) {}", {
                 formatVersion: "2.36.0",
             }).diagnostics.map((d) => [d[0], d[1]]),
-        ).to.eql([["deprecated-api-removed", "onLoad"]]);
+        ).to.eql([["removed", "onLoad"]]);
     });
 
     it("should report an assignment to Config.saves.onLoad at 2.36.0 but not 2.35.0", () => {
@@ -1160,7 +1249,7 @@ describe("SugarCube Deprecated Config Settings", () => {
                 .diagnostics,
         ).to.eql([
             [
-                "deprecated-api",
+                "deprecated",
                 "onLoad",
                 "`Config.saves.onLoad` is deprecated as of SugarCube version 2.36.0; use the `Save.onLoad` API instead",
             ],
@@ -1176,7 +1265,7 @@ describe("SugarCube Deprecated Config Settings", () => {
             extract("SugarCube.Config.saves.slots = 4;", {
                 formatVersion: "2.37.0",
             }).diagnostics.map((d) => [d[0], d[1]]),
-        ).to.eql([["deprecated-api", "slots"]]);
+        ).to.eql([["deprecated", "slots"]]);
         expect(
             extract("const Config = { saves: {} }; Config.saves.slots = 4;", {
                 formatVersion: "2.37.0",
@@ -1205,46 +1294,106 @@ describe("SugarCube Deprecated API Quick Fixes", () => {
         ]);
     });
 
-    const fixes: [string, string][] = [
-        ["Story.title;", "Story.name;"],
-        ["UIBar.update();", "UI.update();"],
-        ["Save.slots.length;", "Save.browser.slot.size;"],
-        ["Config.saves.slots = 4;", "Config.saves.maxSlotSaves = 4;"],
+    const saveTitle = "Replace `Save.slots.save` with `Save.browser.slot.save`";
+    const slotsTitle =
+        "Replace `Config.saves.slots` with `Config.saves.maxSlotSaves`";
+    const reviverTitle =
+        "Replace `JSON.reviveWrapper` with `Serial.createReviver`";
+    // Text, its fixed text, and the fix's title
+    const fixes: [string, string, string][] = [
+        [
+            "Story.title;",
+            "Story.name;",
+            "Replace `Story.title` with `Story.name`",
+        ],
+        [
+            "UIBar.update();",
+            "UI.update();",
+            "Replace `UIBar.update` with `UI.update`",
+        ],
+        [
+            "Save.slots.length;",
+            "Save.browser.slot.size;",
+            "Replace `Save.slots.length` with `Save.browser.slot.size`",
+        ],
+        [
+            "Config.saves.slots = 4;",
+            "Config.saves.maxSlotSaves = 4;",
+            slotsTitle,
+        ],
+        [
+            "const n = Config.saves.slots;",
+            "const n = Config.saves.maxSlotSaves;",
+            slotsTitle,
+        ],
+        [
+            "Config.saves.slots += 1;",
+            "Config.saves.maxSlotSaves += 1;",
+            slotsTitle,
+        ],
+        [
+            "Config.saves.slots ??= 4;",
+            "Config.saves.maxSlotSaves ??= 4;",
+            slotsTitle,
+        ],
+        [
+            "if (Config.saves.slots) {}",
+            "if (Config.saves.maxSlotSaves) {}",
+            slotsTitle,
+        ],
         [
             "Config.macros.ifAssignmentError = true;",
             "Config.enableOptionalDebugging = true;",
+            "Replace `Config.macros.ifAssignmentError` with `Config.enableOptionalDebugging`",
         ],
         [
             "SugarCube.Save.slots.save(1);",
             "SugarCube.Save.browser.slot.save(1);",
+            saveTitle,
         ],
         [
             "window.SugarCube.Save.slots.save(1);",
             "window.SugarCube.Save.browser.slot.save(1);",
+            saveTitle,
         ],
         [
             "SugarCube?.Save.slots.save(1);",
             "SugarCube?.Save.browser.slot.save(1);",
+            saveTitle,
         ],
-        ["Save.slots.save?.(1);", "Save.browser.slot.save?.(1);"],
-        ['JSON.reviveWrapper("c", d);', 'Serial.createReviver("c", d);'],
-        ['window.JSON.reviveWrapper("c", d);', 'Serial.createReviver("c", d);'],
+        ["Save.slots.save?.(1);", "Save.browser.slot.save?.(1);", saveTitle],
+        [
+            'JSON.reviveWrapper("c", d);',
+            'Serial.createReviver("c", d);',
+            reviverTitle,
+        ],
+        [
+            'window.JSON.reviveWrapper("c", d);',
+            'Serial.createReviver("c", d);',
+            reviverTitle,
+        ],
     ];
-    for (const [text, expected] of fixes) {
-        it(`should fix \`${text}\` to \`${expected}\``, () => {
-            expect(fixed(text)).to.eql([expected]);
+    for (const [text, expected, title] of fixes) {
+        it(`should fix \`${text}\` to \`${expected}\` titled "${title}"`, () => {
+            // No arrange
+
+            const result = extract(text, { formatVersion: "2.37.0" });
+
+            expect([result.fixed, result.fixTitles]).to.eql([
+                [expected],
+                [title],
+            ]);
         });
     }
 
     for (const text of [
         'Story.lookup("tags", "x");',
+        'Dialog.setup("Title");',
         "Save.slots.load(0);",
         "Save.autosave.has();",
         "UI.jumpto();",
         "prerender.x = f;",
-        "const n = Config.saves.slots;",
-        "Config.saves.slots += 1;",
-        "Config.saves.slots ??= 4;",
+        "const n = Config.macros.ifAssignmentError;",
         "delete Config.saves.slots;",
         'Save["slots"].save(1);',
         'Save.slots["save"](1);',

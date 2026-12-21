@@ -1,4 +1,5 @@
 import { ParsingState } from "../../types";
+import { isVersionAtLeast, isVersionBefore } from "../../../utilities";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
 import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { Parameters } from "../sc2/t3lt-parameters";
@@ -27,7 +28,24 @@ export namespace MacroParent {
         const p = val as MacroParent;
         return p.name !== undefined && p.max !== undefined;
     }
+    /**
+     * Get the names of a child macro's parents.
+     *
+     * @param parents The child macro's parents.
+     * @returns The parents' names.
+     */
+    export function namesOf(
+        parents: readonly (string | MacroParent)[],
+    ): string[] {
+        return parents.map((p) => (is(p) ? p.name : p));
+    }
 }
+
+/**
+ * Kind of TwineScript: `"setter"` if it sets state, so that assignments in it
+ * are writes (an assignment context), and `"expression"` otherwise.
+ */
+export type TwineScriptKind = "expression" | "setter";
 
 // Note on macro argument parsing order:
 //
@@ -35,15 +53,33 @@ export namespace MacroParent {
 //   If it returns true, then it's parsed successfully and no more parsing occurs
 //   If it returns false, then parsing continues
 //
-// Second, if `MacroInfo.arguments` is undefined, parsing ends
+// Second, if `MacroInfo.twineScriptArguments` is defined, the args are parsed as
+// TwineScript and parsing ends
 //
-// Third, if `MacroInfo.parsedArguments` is defined, then T3LT-style validation occurs
+// Third, if `MacroInfo.arguments` is undefined, parsing ends
 //
-// Fourth, the arguments parsed into T3LT tokens are used to generate references and sematic tokens
+// Fourth, if `MacroInfo.parsedArguments` is defined, then T3LT-style validation occurs
+//
+// Fifth, the arguments parsed into T3LT tokens are used to generate references and sematic tokens
 //
 // Finally, if `MacroInfo.arguments` is true/false, then warnings are generated if there are arguments
 // where none are expected (`MacroInfo.arguments = false`) or there are none where there should be some
 // (`MacroInfo.arguments = true`).
+
+/**
+ * A macro to use in place of a deprecated one.
+ */
+export interface MacroReplacement {
+    /**
+     * Name of the replacement macro.
+     */
+    name: string;
+    /**
+     * Whether the replacement behaves the same as the deprecated macro, so
+     * renaming the deprecated macro's tags to it is a fix.
+     */
+    dropIn?: boolean;
+}
 
 /**
  * Information about a specific macro.
@@ -71,6 +107,10 @@ export interface MacroInfo {
      */
     parsedArguments?: Parameters;
     /**
+     * Are the macro's arguments a TwineScript expression or a setter?
+     */
+    twineScriptArguments?: TwineScriptKind;
+    /**
      * Macro that is a parent of this macro.
      */
     parents?: (string | MacroParent)[];
@@ -87,9 +127,15 @@ export interface MacroInfo {
      */
     since?: string;
     /**
-     * SugarCube version when this macro became deprecated.
+     * SugarCube version when this macro became deprecated, or `true` if
+     * it's deprecated in every version (hi, T3LT custom macros!).
      */
-    deprecated?: string;
+    deprecated?: string | true;
+    /**
+     * Macros to use in place of this one once it's deprecated, which a
+     * deprecation diagnostic names. The first drop-in becomes its fix.
+     */
+    replacements?: MacroReplacement[];
     /**
      * SugarCube version when this function was removed.
      */
@@ -132,7 +178,57 @@ export interface MacroInfo {
 }
 
 /**
- * Utility function for macros who parse their arguments as TwineScript.
+ * Whether a SugarCube version has a macro: `"not-yet"` if the version is
+ * before the macro was added, `"removed"` if it's at or after the macro was
+ * removed, and `"available"` otherwise.
+ */
+export type MacroAvailability = "available" | "not-yet" | "removed";
+
+export namespace MacroInfo {
+    /**
+     * Whether a SugarCube version has a macro.
+     *
+     * @param info Macro information.
+     * @param version SugarCube version.
+     * @returns The macro availability.
+     */
+    export function availability(
+        info: MacroInfo,
+        version: string | undefined,
+    ): MacroAvailability {
+        if (info.since !== undefined && isVersionBefore(version, info.since))
+            return "not-yet";
+        if (
+            info.removed !== undefined &&
+            isVersionAtLeast(version, info.removed)
+        )
+            return "removed";
+        return "available";
+    }
+
+    /**
+     * Is a macro deprecated in a SugarCube version?
+     *
+     * @param info Macro information.
+     * @param version SugarCube version.
+     * @returns True if the macro is deprecated in every version, or if the
+     * version is at or after the macro's `deprecated`. With a missing or
+     * unparsable version, only a macro deprecated in every version counts.
+     */
+    export function isDeprecated(
+        info: MacroInfo,
+        version: string | undefined,
+    ): boolean {
+        if (info.deprecated === true) return true;
+        return (
+            info.deprecated !== undefined &&
+            isVersionAtLeast(version, info.deprecated)
+        );
+    }
+}
+
+/**
+ * Parse a macro's arguments as TwineScript.
  *
  * @param args Unparsed arguments.
  * @param argsIndex Index of the unparsed arguments in the larger document (zero-based).

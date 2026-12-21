@@ -1,6 +1,7 @@
 import { Range } from "vscode-languageserver";
 
 import { ProjSymbol, TwineSymbolKind } from "../../project-index";
+import type { DiagnosticFix } from "../../types";
 import type { StoryFormatParsingState } from "../types";
 import type { MacroInfo } from "./macros/types";
 
@@ -19,6 +20,10 @@ export const OSugarCubeSymbolKind = {
     ScriptRootDeclaration: TwineSymbolKind._end + 7, // Recorded for the script-local declaration check
     GlobalExport: TwineSymbolKind._end + 8, // e.g. `window.<name>` writes in JavaScript
     UnboundName: TwineSymbolKind._end + 9, // Bare name unbound by TwineScript or `<<script>>`
+    Template: TwineSymbolKind._end + 10, // `Template.add` name or `?name` markup
+    AudioTrack: TwineSymbolKind._end + 11, // `<<cacheaudio>>` or `SimpleAudio.tracks.add` ID
+    AudioGroup: TwineSymbolKind._end + 12, // `<<createaudiogroup>>` or `SimpleAudio.groups.add` ID
+    Playlist: TwineSymbolKind._end + 13, // `<<createplaylist>>` or `SimpleAudio.lists.add` ID
 };
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
@@ -76,7 +81,30 @@ export interface SugarCubeParsingState extends StoryFormatParsingState {
      * Ranges of <<widget>> macros in the document, since they create variables.
      */
     widgetMacroRanges: Range[];
+    /**
+     * References to the deprecated `$args` inside <<widget>> bodies, reported
+     * once the whole passage is parsed.
+     */
+    widgetArgsReferences: WidgetArgsReference[];
     api: SugarCubeParserAPI;
+}
+
+/**
+ * A reference to the deprecated `$args` widget variable inside a <<widget>> body.
+ */
+export interface WidgetArgsReference {
+    /**
+     * Location of the reference.
+     */
+    range: Range;
+    /**
+     * Whether the reference assigns `$args` a new value or removes it.
+     */
+    replacesValue: boolean;
+    /**
+     * Fix that rewrites the reference to use `_args`, if its form has one.
+     */
+    fix?: DiagnosticFix;
 }
 
 /**

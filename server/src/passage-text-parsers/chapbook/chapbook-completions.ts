@@ -3,20 +3,28 @@ import {
     CompletionItemKind,
     InsertTextFormat,
     Position,
-    Range,
-    CompletionItem,
-    TextEdit,
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
+import {
+    CompletionCandidate,
+    GeneratedCompletions,
+    buildCompletionList,
+    generateIndexedPathCompletions,
+    joinCompletions,
+} from "../../completion-list";
 import { EmbeddedDocument } from "../../embedded-languages";
 import { ProjectIndex } from "../../project-index";
-import { removeAndCountPadding } from "../../utilities";
+import { escapeStringText, rangeOf } from "../../utilities";
 import {
-    divideChapbookPassage,
-    findStartOfModifierOrInsert,
-    getChapbookDefinitions,
-} from "./chapbook-parser";
+    ArgumentText,
+    CompletionSite,
+    ExpressionSpot,
+    Path,
+    ValueSite,
+    classifyCompletionContext,
+} from "./chapbook-completion-context";
+import { getChapbookDefinitions } from "./chapbook-parser";
 import {
     ArgumentRequirement,
     ChapbookFunctionInfo,
@@ -29,193 +37,107 @@ import {
 
 /**
  * Generate completions for variables and properties.
+ *
  * @param document Document in which to generate the completions.
- * @param text Text from the start of the context to the point where completions are to be generated.
- * @param offset Offset for the text in the document.
+ * @param path The path ending at the completion position.
+ * @param spot Whether the position is in a string in the expression.
  * @param index Project index.
- * @returns Completions list.
+ * @returns Completions, or null if the position is in a string.
  */
 function generateVariableAndPropertyCompletions(
     document: TextDocument,
-    text: string,
-    offset: number,
+    path: Path,
+    spot: ExpressionSpot,
     index: ProjectIndex,
-): CompletionList | null {
-    const completions: string[] = [];
+): GeneratedCompletions | null {
+    // A string holds text, not code
+    if (spot === "string") return null;
 
-    // Since we get auto-completion suggestions after a quote mark, if we're next to a quote mark,
-    // don't make any suggestions
-    if (text[text.length - 1] === '"') {
-        return null;
-    }
-
-    // If there's a period and then variable characters at the end of the string, assume we're being
-    // asked to generate properties. Only get ones that match the full context (like var1.prop)
-    const m = /(\w+\.(\w+\.)*)(\w*)$/.exec(text);
-    const context = m === null ? undefined : m[1];
-    const range =
-        m === null
-            ? undefined
-            : Range.create(
-                  document.positionAt(offset + text.length - m[3].length),
-                  document.positionAt(offset + text.length),
-              );
-    if (context !== undefined) {
-        // Get all set properties whose contents match the full context
-        completions.push(
-            ...index
-                .getProjectReferences([OChapbookSymbolKind.PropertySet])
-                .filter((ref) => ref.contents.startsWith(context))
-                .map((ref) => ref.contents.split(".").pop() ?? ref.contents),
-        );
-    } else {
-        // Get all set variables
-        completions.push(
-            ...index
-                .getProjectReferences([OChapbookSymbolKind.VariableSet])
-                .map((ref) => ref.contents),
-        );
-    }
-    if (range !== undefined) {
-        return CompletionList.create(
-            Array.from(new Set<string>(completions)).map((c) => {
-                return {
-                    label: c,
-                    kind: CompletionItemKind.Property,
-                    textEdit: TextEdit.replace(range, c),
-                };
-            }),
-        );
-    } else {
-        return CompletionList.create(
-            Array.from(new Set<string>(completions)).map((c) => {
-                return {
-                    label: c,
-                    kind: CompletionItemKind.Variable,
-                    textEditText: c,
-                };
-            }),
-        );
-    }
+    return generateIndexedPathCompletions(document, path, index, {
+        variableKinds: [
+            OChapbookSymbolKind.VariableSet,
+            OChapbookSymbolKind.Variable,
+        ],
+        propertyKinds: [
+            OChapbookSymbolKind.PropertySet,
+            OChapbookSymbolKind.Property,
+        ],
+    });
 }
 
 /**
- * The character that marks the end of a modifier.
+ * Generate completions for a value that's a modifier's or insert's argument
+ * or an insert property's value, by the type of value it takes.
+ *
+ * @param document Document in which to generate the completions.
+ * @param type Type of value it takes, if known.
+ * @param site The value's site.
+ * @param index Project index.
+ * @returns Completions, or null if the type has none.
  */
-const modifierStopChar = /[\];\r\n]/g;
-
+function generateValueCompletions(
+    document: TextDocument,
+    type: ValueType | undefined,
+    site: ValueSite,
+    index: ProjectIndex,
+): GeneratedCompletions | null {
+    if (type === ValueType.passage || type === ValueType.urlOrPassage) {
+        return generatePassageCompletions(document, site.argument, index);
+    } else if (type === ValueType.expression) {
+        return generateVariableAndPropertyCompletions(
+            document,
+            site.path,
+            site.in,
+            index,
+        );
+    }
+    return null;
+}
 /**
  * Generate completions for a Chapbook [modifier].
  *
  * @param document Document in which to generate the completions.
- * @param modifierContentStart Offset where the modifier starts (just past the [).
- * @param offset Offset where the completion is to be generated.
+ * @param site The position's site in the modifier.
+ * @param modifiers Known modifiers.
  * @param index Project index.
- * @param api API for Chapbook parser functions.
  * @returns Completions list.
  */
 function generateModifierCompletions(
     document: TextDocument,
-    modifierContentStart: number,
-    offset: number,
+    site: Extract<
+        CompletionSite,
+        { kind: "modifier-name" } | { kind: "modifier-argument" }
+    >,
+    modifiers: readonly ChapbookFunctionInfo[],
     index: ProjectIndex,
-    api: ChapbookParserAPI,
-): CompletionList | null {
-    const text = document.getText();
-    let i = offset;
-    // Merge built-in and custom modifiers into one list, since they share
-    // the ChapbookFunctionInfo interface
-    const modifiers: ChapbookFunctionInfo[] = [
-        ...api.allModifiers(),
-        ...getChapbookDefinitions(OChapbookSymbolKind.CustomModifier, index),
-    ];
-
-    // Make sure we don't need to move the modifier content start
-    // to a semicolon
-    let atSemicolon = false;
-    for (; i > modifierContentStart; i--) {
-        // Don't falsely decide that we're at a semicolon when the insertion point
-        // is at a semicolon (as in "[mod ;]" when the cursor's in front of the semicolon)
-        if (text[i] === ";" && i < offset) {
-            atSemicolon = true;
-            // Move forward ahead of the semicolon
-            i++;
-            break;
-        }
-    }
-    modifierContentStart = i;
-
-    // Find the end of the modifier section: ], ;, or the end of the line
-    modifierStopChar.lastIndex = offset;
-    const modifierContentEnd = modifierStopChar.test(text)
-        ? modifierStopChar.lastIndex - 1
-        : text.length;
-
-    let modifierText = text.slice(modifierContentStart, modifierContentEnd);
-    // Skip only the spaces on the left
-    let hasLeadingSpace = false;
-    for (
-        i = 0;
-        i < modifierText.length && modifierText[i] === " ";
-        ++i, hasLeadingSpace = true
-    );
-    if (i < modifierText.length) {
-        modifierText = modifierText.substring(i);
-        modifierContentStart += i;
-    }
-
-    const modifier = modifiers.find((modifier) =>
-        modifier.match.test(modifierText),
-    );
-    const modifierMatch = modifier?.match.exec(modifierText) ?? undefined;
-
-    if (modifier !== undefined && modifierMatch !== undefined) {
-        // If we found a modifier, then the first text matches and we should create
-        // argument completions, if any
+): GeneratedCompletions | null {
+    if (site.kind === "modifier-argument") {
+        // Create argument completions, if any
+        const modifier = site.modifier;
+        const type = modifier.firstArgument?.type;
         if (
-            modifier.firstArgument?.type === ValueType.passage ||
-            modifier.firstArgument?.type === ValueType.urlOrPassage
+            type === ValueType.passage ||
+            type === ValueType.urlOrPassage ||
+            type === ValueType.expression
         ) {
-            return generatePassageCompletions(
-                document,
-                text.slice(
-                    modifierContentStart + modifierMatch[0].length,
-                    modifierContentEnd,
-                ),
-                modifierContentStart + modifierMatch[0].length,
-                modifierContentEnd,
-                index,
-            );
-        } else if (modifier.firstArgument?.type === ValueType.expression) {
-            return generateVariableAndPropertyCompletions(
-                document,
-                text.slice(modifierContentStart, offset),
-                modifierContentStart,
-                index,
-            );
-        } else if (
-            modifier.firstArgument?.required === ArgumentRequirement.required
-        ) {
+            return generateValueCompletions(document, type, site, index);
+        }
+        if (modifier.firstArgument?.required === ArgumentRequirement.required) {
             const label = modifier.name ?? modifier.match.source;
             const textEditText = `${label} ${placeholderWithTabStop(modifier.firstArgument.placeholder ?? "arg", 1)}`;
-            const completionList = CompletionList.create([
-                {
-                    label: label,
-                    kind: CompletionItemKind.Function,
-                    textEditText: textEditText,
-                },
-            ]);
-            completionList.itemDefaults = {
+            return {
+                candidates: [
+                    {
+                        label: label,
+                        kind: CompletionItemKind.Function,
+                        textEditText: textEditText,
+                    },
+                ],
                 insertTextFormat: InsertTextFormat.Snippet,
-                editRange: Range.create(
-                    document.positionAt(modifierContentStart),
-                    document.positionAt(modifierContentEnd),
-                ),
+                editRange: rangeOf(site.nameStart, site.end, document),
             };
-            return completionList;
-        } else {
-            return null;
         }
+        return null;
     }
 
     const modifierCompletions: string[] = [];
@@ -225,26 +147,19 @@ function generateModifierCompletions(
         else if (modifier.name !== undefined)
             modifierCompletions.push(modifier.name);
     }
-    // If we're at a semicolon and there's no leading space, put a space before each modifier's name
-    const leadingSpace = atSemicolon && !hasLeadingSpace ? " " : "";
-    const completionList = CompletionList.create(
-        modifierCompletions.map((c) => {
+    // Put a space between a ; and each modifier's name
+    const leadingSpace = site.directlyAfterSemicolon ? " " : "";
+    return {
+        candidates: modifierCompletions.map((c) => {
             return {
                 label: c,
                 kind: CompletionItemKind.Function,
                 textEditText: leadingSpace + c,
             };
         }),
-    );
-    completionList.itemDefaults = {
         insertTextFormat: InsertTextFormat.Snippet,
-        editRange: Range.create(
-            document.positionAt(modifierContentStart),
-            document.positionAt(modifierContentEnd),
-        ),
+        editRange: rangeOf(site.start, site.end, document),
     };
-
-    return completionList;
 }
 
 /**
@@ -299,7 +214,7 @@ function insertPropertyPlaceholder(
  */
 function insertPropertiesToCompletionItems(
     props: Record<string, string | InsertProperty | null>,
-): CompletionItem[] {
+): CompletionCandidate[] {
     return (
         Object.entries(props) as [string, string | InsertProperty | null][]
     ).map(([name, info]) => {
@@ -312,116 +227,75 @@ function insertPropertiesToCompletionItems(
 }
 
 /**
+ * Choose the quote to wrap a string in: `'`, unless the text already has a
+ * `'` but no `"`. The text then needs escaping only if it holds both quotes.
+ *
+ * @param text Text that will go in the string.
+ * @returns The quote character.
+ */
+function stringQuoteFor(text: string): string {
+    return text.includes("'") && !text.includes('"') ? '"' : "'";
+}
+
+/**
  * Generate completions for passage names.
  *
  * @param document Document in which to generate the completions.
- * @param section Text of the section where completions will go.
- * @param start Offset where the section begins in the document.
- * @param end Offset where the section ends.
+ * @param argument The argument where completions will go.
  * @param index Project index.
  * @returns Completions list.
  */
 function generatePassageCompletions(
     document: TextDocument,
-    section: string,
-    start: number,
-    end: number,
+    argument: ArgumentText,
     index: ProjectIndex,
-): CompletionList {
+): GeneratedCompletions {
     // If there's existing text surrounded by quotes, we need to
     // leave those in place so editors that reduce completion options
     // based on that existing text don't fail because none of the
     // passage names start with quote marks
-    let prefix = "'";
-    let suffix = "'";
-    const [sec, padLeft, padRight] = removeAndCountPadding(section);
-    start += padLeft;
-    end -= padRight;
-    if (sec.startsWith("'") || sec.startsWith('"')) {
-        prefix = "";
-        suffix = sec[0];
-        start++;
-    }
-    if (sec.endsWith("'") || sec.endsWith('"')) {
-        suffix = "";
-        if (prefix !== "") prefix = sec.slice(-1);
-        end--;
-    }
-
-    const completionList = CompletionList.create(
-        index.getPassageNames().map((p) => {
+    return {
+        candidates: index.getPassageNames().map((p) => {
+            const quote = argument.quote ?? stringQuoteFor(p);
+            const escaped = escapeStringText(p, quote);
             return {
                 label: p,
                 kind: CompletionItemKind.Class,
-                textEditText: `${prefix}${p}${suffix}`,
+                textEditText: `${argument.hasOpeningQuote ? "" : quote}${escaped}${argument.hasClosingQuote ? "" : quote}`,
             };
         }),
-    );
-    completionList.itemDefaults = {
-        insertTextFormat: InsertTextFormat.Snippet,
-        editRange: Range.create(
-            document.positionAt(start),
-            document.positionAt(end),
-        ),
+        insertTextFormat: InsertTextFormat.PlainText,
+        editRange: rangeOf(argument.start, argument.end, document),
     };
-
-    return completionList;
 }
-
-/**
- * The character that marks the end of an insert's section.
- */
-const insertStopChar = /[,:}\r\n]/g;
 
 /**
  * Generate completions for a Chapbook {insert}.
  *
  * @param document Document in which to generate the completions.
- * @param insertContentStart Offset where the insert starts (just past the {).
- * @param offset Offset where the completion is to be generated.
+ * @param site The position's site in the insert.
+ * @param inserts Known inserts.
  * @param index Project index.
- * @param api API for Chapbook parser functions.
  * @returns Completions list.
  */
 function generateInsertCompletions(
     document: TextDocument,
-    insertContentStart: number,
-    offset: number,
+    site: Extract<
+        CompletionSite,
+        | { kind: "insert-name" }
+        | { kind: "insert-argument" }
+        | { kind: "insert-property-name" }
+        | { kind: "insert-property-value" }
+    >,
+    inserts: readonly ChapbookFunctionInfo[],
     index: ProjectIndex,
-    api: ChapbookParserAPI,
-): CompletionList | null {
-    let i: number;
-    const text = document.getText();
-    // Merge built-in inserts and custom inserts into one list, since they share
-    // the ChapbookFunctionInfo interface
-    const inserts: ChapbookFunctionInfo[] = [
-        ...api.allInserts(),
-        ...getChapbookDefinitions(OChapbookSymbolKind.CustomInsert, index),
-    ];
-
-    insertStopChar.lastIndex = insertContentStart;
-    let insertNameEnd = insertStopChar.test(text)
-        ? insertStopChar.lastIndex - 1
-        : text.length;
-
-    if (offset <= insertNameEnd) {
+): GeneratedCompletions | null {
+    if (site.kind === "insert-name") {
         // Insert (or variable)'s name
-
-        // If we're at the end of the document, treat only the word up to the cursor position
-        // as the end of the insert's name
-        if (insertNameEnd === text.length) {
-            for (i = offset; i < text.length; ++i) {
-                if (text[i] === " ") {
-                    insertNameEnd = i;
-                    break;
-                }
-            }
-        }
-
-        const colonMissing = text[insertNameEnd] !== ":";
-        const commaMissing = text[insertNameEnd] !== ",";
+        const colonMissing = site.followedBy !== ":";
+        const commaMissing = site.followedBy !== ",";
         let placeholderCount = 1;
-        const insertCompletions: CompletionItem[] = [];
+        const insertCompletions: CompletionCandidate[] = [];
         for (const insert of inserts) {
             // Completions can be explicitly defined, but if not,
             // use the insert's name or (if a custom insert) contents
@@ -461,156 +335,71 @@ function generateInsertCompletions(
             }
         }
 
-        // If we have a one-word insert (so far), it could also be a variable (or property), so add those completions in
-        if (
-            text[insertNameEnd] === "}" ||
-            text[insertNameEnd] === "\r" ||
-            text[insertNameEnd] === "\n" ||
-            text[insertNameEnd] === undefined
-        ) {
-            insertCompletions.push(
-                ...(generateVariableAndPropertyCompletions(
+        const insertNames: GeneratedCompletions = {
+            candidates: insertCompletions,
+            insertTextFormat: InsertTextFormat.Snippet,
+            editRange: rangeOf(site.start, site.end, document),
+        };
+
+        // A one-word insert (so far) could also be a variable (or property)
+        if (site.variablePath !== undefined) {
+            return joinCompletions(
+                insertNames,
+                generateVariableAndPropertyCompletions(
                     document,
-                    text.slice(insertContentStart, offset),
-                    insertContentStart,
+                    site.variablePath,
+                    "expression",
                     index,
-                )?.items ?? []),
+                ),
             );
         }
 
-        const completionList = CompletionList.create(insertCompletions);
-        completionList.itemDefaults = {
-            insertTextFormat: InsertTextFormat.Snippet,
-            editRange: Range.create(
-                document.positionAt(insertContentStart),
-                document.positionAt(insertNameEnd),
-            ),
-        };
-
-        return completionList;
+        return insertNames;
     }
 
-    const insertName = text.slice(insertContentStart, insertNameEnd);
-    const insert = inserts.find((insert) => insert.match.test(insertName));
-    if (insert === undefined) return null; // No insert? No completions.
-
-    // Find where this section of the insert ends
-    insertStopChar.lastIndex = offset;
-    let insertSectionEnd = insertStopChar.test(text)
-        ? insertStopChar.lastIndex - 1
-        : offset;
-
-    // Now find where this section begins
-    for (
-        i = offset;
-        i > insertContentStart && text[i] !== ":" && text[i] !== ",";
-        --i
-    );
-
-    if (text[i] === ",") {
-        // Property name
-
-        const insertSectionStart = i + 1; // To leave the comma alone
-
-        // If there's a colon already in the text, swallow it
-        if (text[insertSectionEnd] === ":") insertSectionEnd++;
-
+    const insert = site.insert;
+    if (site.kind === "insert-property-name") {
         const propCompletions = insertPropertiesToCompletionItems(
             insert.requiredProps ?? {},
         );
         propCompletions.push(
             ...insertPropertiesToCompletionItems(insert.optionalProps ?? {}),
         );
-        const completionList = CompletionList.create(propCompletions);
-        completionList.itemDefaults = {
+        return {
+            candidates: propCompletions,
             insertTextFormat: InsertTextFormat.Snippet,
-            editRange: Range.create(
-                document.positionAt(insertSectionStart),
-                document.positionAt(insertSectionEnd),
-            ),
+            editRange: rangeOf(site.start, site.end, document),
         };
-
-        return completionList;
     }
 
-    // We should be either at the insert's first argument or a property value,
-    // indicated by having stopped the backwards search at a :. If that's not
-    // the case, then we won't have any completions.
-    if (text[i] !== ":") return null;
-
-    const insertSectionStart = i + 1; // To leave the colon alone
-
-    // If insertNameEnd abuts this section, we're at the insert's first argument
-    if (i === insertNameEnd) {
-        // First argument
-
-        // Create completions if the first argument's type supports it
-        if (
-            insert.firstArgument?.type === ValueType.passage ||
-            insert.firstArgument?.type === ValueType.urlOrPassage
-        ) {
-            return generatePassageCompletions(
-                document,
-                text.slice(insertSectionStart, insertSectionEnd),
-                insertSectionStart,
-                insertSectionEnd,
-                index,
-            );
-        } else if (insert.firstArgument?.type === ValueType.expression) {
-            return generateVariableAndPropertyCompletions(
-                document,
-                text.slice(insertSectionStart, offset),
-                insertSectionStart,
-                index,
-            );
-        }
-    } else {
-        // Property value
-
-        // Find the property's name by scanning further back
-        for (
-            i = i - 1; // Skip before the property's colon
-            i > insertNameEnd && text[i] !== ",";
-            --i
+    if (site.kind === "insert-argument") {
+        return generateValueCompletions(
+            document,
+            insert.firstArgument?.type,
+            site,
+            index,
         );
-        if (text[i] === ",") {
-            const propertyNameStart = i + 1;
-            const propertyNameEnd = insertSectionStart - 1; // End at the :
-            const propName = text
-                .slice(propertyNameStart, propertyNameEnd)
-                .trim();
-            const propInfo =
-                insert.requiredProps?.[propName] ||
-                insert.optionalProps?.[propName];
-
-            // Create completions if the property's value type supports it
-            if (InsertProperty.is(propInfo)) {
-                if (
-                    propInfo.type === ValueType.passage ||
-                    propInfo.type === ValueType.urlOrPassage
-                ) {
-                    return generatePassageCompletions(
-                        document,
-                        text.slice(insertSectionStart, insertSectionEnd),
-                        insertSectionStart,
-                        insertSectionEnd,
-                        index,
-                    );
-                } else if (propInfo.type === ValueType.expression) {
-                    return generateVariableAndPropertyCompletions(
-                        document,
-                        text.slice(insertSectionStart, offset),
-                        insertSectionStart,
-                        index,
-                    );
-                }
-            }
-        }
     }
 
-    return null;
+    // Property value
+    const propInfo =
+        insert.requiredProps?.[site.property] ||
+        insert.optionalProps?.[site.property];
+    return InsertProperty.is(propInfo)
+        ? generateValueCompletions(document, propInfo.type, site, index)
+        : null;
 }
 
+/**
+ * Generate Chapbook completions.
+ *
+ * @param document Document in which to generate the completions.
+ * @param position Completion position.
+ * @param deferredEmbeddedDocuments Embedded documents deferred to Chapbook.
+ * @param index Project index.
+ * @param api API for Chapbook parser functions.
+ * @returns Completions list, or null if there are no completions.
+ */
 export function generateCompletions(
     document: TextDocument,
     position: Position,
@@ -618,63 +407,92 @@ export function generateCompletions(
     index: ProjectIndex,
     api: ChapbookParserAPI,
 ): CompletionList | null {
-    const offset = document.offsetAt(position);
+    const generated = generateChapbookCompletions(
+        document,
+        position,
+        deferredEmbeddedDocuments,
+        index,
+        api,
+    );
+    return generated === null ? null : buildCompletionList(generated);
+}
+
+/**
+ * Generate Chapbook completions before they're built into a list.
+ *
+ * @param document Document in which to generate the completions.
+ * @param position Completion position.
+ * @param deferredEmbeddedDocuments Embedded documents deferred to Chapbook.
+ * @param index Project index.
+ * @param api API for Chapbook parser functions.
+ * @returns Completions, or null if there are none.
+ */
+function generateChapbookCompletions(
+    document: TextDocument,
+    position: Position,
+    deferredEmbeddedDocuments: EmbeddedDocument[],
+    index: ProjectIndex,
+    api: ChapbookParserAPI,
+): GeneratedCompletions | null {
     const passage = index.getPassageAt(document.uri, position);
     if (passage === undefined) return null;
 
-    // Passage scopes start at the ":: Passage" line, so its contents start
-    // on the line after the scope's start
-    const passageTextScope = Range.create(
-        Position.create(passage.scope.start.line + 1, 0),
-        passage.scope.end,
-    );
-    const passageTextOffset = document.offsetAt(passageTextScope.start);
-    const passageText = document.getText(passageTextScope);
-    let i: number | undefined = offset - passageTextOffset;
-
-    // Split the passage text into the vars and content sections
-    const passageParts = divideChapbookPassage(passageText);
-
-    // If we're inside the vars section, suggest variables
-    if (i < passageParts.contentIndex) {
-        return generateVariableAndPropertyCompletions(
-            document,
-            passageText.slice(0, i),
-            passageTextOffset,
-            index,
-        );
-    }
-
     // If we're in a JavaScript embedded document, that's due
     // to a [JavaScript] modifier, and we shouldn't try to create
-    // any modifier or insert completions
+    // any completions
     for (const embeddedDocument of deferredEmbeddedDocuments) {
         if (embeddedDocument.document.languageId === "javascript") {
             return null;
         }
     }
 
-    // See if we're inside a modifier or insert
-    i = findStartOfModifierOrInsert(passageText, i);
-    if (i !== undefined) {
-        if (passageText[i] === "[") {
+    // Merge built-in and custom modifiers and inserts, since they share
+    // the ChapbookFunctionInfo interface
+    const modifiers: ChapbookFunctionInfo[] = [
+        ...api.allModifiers(),
+        ...getChapbookDefinitions(OChapbookSymbolKind.CustomModifier, index),
+    ];
+    const inserts: ChapbookFunctionInfo[] = [
+        ...api.allInserts(),
+        ...getChapbookDefinitions(OChapbookSymbolKind.CustomInsert, index),
+    ];
+
+    // Passage scopes start at the ":: Passage" line, so its contents start
+    // on the line after the scope's start
+    const site = classifyCompletionContext(
+        document,
+        position,
+        {
+            start: document.offsetAt(
+                Position.create(passage.scope.start.line + 1, 0),
+            ),
+            end: document.offsetAt(passage.scope.end),
+        },
+        { modifiers, inserts },
+    );
+
+    switch (site.kind) {
+        case "none":
+            return null;
+        case "vars":
+            return generateVariableAndPropertyCompletions(
+                document,
+                site.path,
+                site.in,
+                index,
+            );
+        case "modifier-name":
+        case "modifier-argument":
             return generateModifierCompletions(
                 document,
-                passageTextOffset + i + 1,
-                offset,
+                site,
+                modifiers,
                 index,
-                api,
             );
-        } else if (passageText[i] === "{") {
-            return generateInsertCompletions(
-                document,
-                passageTextOffset + i + 1,
-                offset,
-                index,
-                api,
-            );
-        }
+        case "insert-name":
+        case "insert-argument":
+        case "insert-property-name":
+        case "insert-property-value":
+            return generateInsertCompletions(document, site, inserts, index);
     }
-
-    return null;
 }

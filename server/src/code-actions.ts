@@ -7,7 +7,7 @@ import {
 } from "vscode-languageserver";
 
 import { DisableDiagnosticTag, isTwineDiagnostic } from "@tt3/shared";
-import { diagnosticFix } from "./diagnostics";
+import { diagnosticFixes } from "./diagnostics";
 import { Passage, ProjectIndex } from "./project-index";
 import { Label } from "./types";
 
@@ -74,14 +74,15 @@ function generateCodeActions(
         }
 
         const action = CodeAction.create(
-            `Disable ${d.code} for this passage`,
+            `Disable \`${d.code}\` for this passage`,
             {
                 changes: { [uri]: [TextEdit.insert(insertPos, editText)] },
             },
             CodeActionKind.QuickFix,
         );
-        // Make this action the preferred one over any client extension's
-        action.isPreferred = true;
+        // Only prefer the disabling action if there's no prefered quick fix
+        // which repairs the problem
+        action.isPreferred = diagnosticFixes(d).preferredFix === undefined;
         actions.push(action);
     }
 
@@ -101,15 +102,21 @@ function generateFixActions(
     const actions: CodeAction[] = [];
     for (const d of diagnostics) {
         if (!isTwineDiagnostic(d)) continue;
-        const fix = diagnosticFix(d);
-        if (fix === undefined) continue;
-        const action = CodeAction.create(
-            `Replace with \`${fix.newText}\``,
-            { changes: { [uri]: [fix] } },
-            CodeActionKind.QuickFix,
-        );
-        action.diagnostics = [d];
-        actions.push(action);
+        const { preferredFix, otherFixes } = diagnosticFixes(d);
+        const fixes = [
+            ...(preferredFix ? [preferredFix] : []),
+            ...(otherFixes ?? []),
+        ];
+        for (const fix of fixes) {
+            const action = CodeAction.create(
+                fix.title,
+                { changes: { [uri]: [fix.edit] } },
+                CodeActionKind.QuickFix,
+            );
+            action.diagnostics = [d];
+            action.isPreferred = fix === preferredFix;
+            actions.push(action);
+        }
     }
     return actions;
 }

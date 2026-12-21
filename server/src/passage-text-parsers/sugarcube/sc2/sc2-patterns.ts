@@ -26,14 +26,33 @@ const lineTerminator = "[\\n\\r\\u2028\\u2029]";
  */
 const anyChar = `(?:.|${lineTerminator})`;
 /**
- * TwineScript variables with a single `$` (with no `$` before it) or `_` sigil.
- * Separate from the `variable` pattern b/c we don't accept `$$var` but do accept `_$var`.
+ * Naked variable with a `$` or `_` sigil in passage text outside of
+ * TwineScript.
  */
-export const variableWithSigil = "(?:(?<!\\$)\\$[A-Za-z_]|_[A-Za-z$_])[\\w$]*";
+export const nakedVariable =
+    "(?:(?<=(?<!\\$)(?:\\$\\$)*)\\$[A-Za-z_]|(?<=(?<!_)(?:__)*)_[A-Za-z$])[\\w$]*";
+/**
+ * A sigiled variable in TwineScript.
+ */
+export const twineScriptVariable = "[$_][$A-Za-z_][\\w$]*";
 /**
  * TwineScript variable identifier.
  */
 export const identifier = "[A-Za-z$_][\\w$]*";
+/**
+ * A naked variable with the accessors SugarCube's `nakedVariable` parser
+ * includes: `.prop`, `[0]`, `["key"]`, `['key']` and `[$v]`.
+ *
+ * Follows `src/markup/parserlib.js` at v2.37.3, with `nakedVariable`'s
+ * sigil-run rules.
+ */
+export const nakedVariableWithAccessors = `${nakedVariable}(?:\\.${identifier}|\\[\\d+\\]|\\["(?:\\\\.|[^"\\\\])+"\\]|\\['(?:\\\\.|[^'\\\\])+'\\]|\\[${twineScriptVariable}\\])*`;
+/**
+ * A URL that SugarCube's `urlLink` parser turns into a link.
+ *
+ * Equal to SugarCube's `Patterns.url` (`src/lib/patterns.js` at v2.37.3).
+ */
+export const url = `(?:file|https?|mailto|ftp|javascript|irc|news|data):[^\\s'"]+`;
 /**
  * Blocks that act as a comment block.
  */
@@ -62,7 +81,7 @@ export const noWikiBlock = [
 export const htmlScriptStyleBlock = [
     ["(?!<<)<html>(?!>)", "(?!<<)</html>(?!>)"],
     ["(?!<<)<script[^>]*>(?!>)", "(?!<<)</script>(?!>)"],
-    ["(?!<<)<style[^>]*>(?!>)", "(?!<<)</style>(?!>)"],
+    ["<style[^>]*>", "</style>"],
 ]
     .map(([open, close]) => `(?:${open}(?:.|\r?\n)*?${close})`)
     .join("|");
@@ -96,6 +115,16 @@ export const htmlAttrValue = `(?:"[^"]*?"|'[^']*?'|[^\\s"'=<>\`]+)`;
  */
 export const htmlTag = `<${htmlTagName}(?:\\s+${htmlAttrName}(?:\\s*=\\s*${htmlAttrValue})?)*\\s*\\/?>`;
 /**
+ * An `<svg>` opening tag (c.f. `src/markup/parserlib.js`).
+ */
+export const svgTag = "<[Ss][Vv][Gg][^>]*>";
+/**
+ * An `<svg>` or `</svg>` tag as SugarCube's `svgTag` parser's lookahead
+ * counts them to find the end of an SVG block. Group 1 is `/` for a closing
+ * tag.
+ */
+export const svgNestingTag = "<(\\/?)[Ss][Vv][Gg][^>]*>";
+/**
  * CSS ID or class sigil.
  */
 const cssIdOrClassSigil = "[#.]";
@@ -120,6 +149,11 @@ const conjoinedCssIdsOrClasses = `(${spaceNoTerminator}*)((?:${cssIdOrClassSigil
  */
 export const inlineCss = `${cssStyle}|${conjoinedCssIdsOrClasses}`;
 /**
+ * The legacy `style(value):` form of inline CSS, which SugarCube's
+ * `Patterns.inlineCss` also reads (c.f. `src/lib/patterns.js` at v2.37.3).
+ */
+export const legacyInlineCss = `${anyLetter}+\\([^\\)\\|\\n]+\\):`;
+/**
  * Script macro.
  */
 export const scriptMacro = "<<script(?:\\s*(?<language>.*?)\\s*)>>";
@@ -131,7 +165,7 @@ export const forMacroIsRange = `^(?:\\S${anyChar}*?\\s+)?range\\s+\\S${anyChar}*
 /**
  * The separated internals of a for macro that's using the range format.
  */
-export const forMacroRangeFormat = `^(?:(?:(${variableWithSigil})\\s*,\\s*)?(${variableWithSigil})\\s+)?range\\s+(\\S.*?)$`;
+export const forMacroRangeFormat = `^(?:(?:(${twineScriptVariable})\\s*,\\s*)?(${twineScriptVariable})\\s+)?range\\s+(\\S.*?)$`;
 
 // Most of the macro regexes are in `client-server.ts` because the client
 // needs access to them
@@ -139,7 +173,7 @@ export const forMacroRangeFormat = `^(?:(?:(${variableWithSigil})\\s*,\\s*)?(${v
 /**
  * A macro name.
  */
-const sc2MacroNamePattern = `[A-Za-z][\\w-]*|[=-]`;
+export const sc2MacroNamePattern = `[A-Za-z][\\w-]*|[=-]`;
 /**
  * Pattern for a full macro. Taken from twee3-language-tools, `macros.ts`
  */

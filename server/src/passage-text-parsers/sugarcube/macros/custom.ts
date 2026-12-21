@@ -112,6 +112,7 @@ interface T3LTMacroInfo {
     children?: string | object[];
     parents?: string[];
     deprecated?: boolean;
+    deprecatedSuggestions?: unknown[];
     parameters?: string[];
 }
 
@@ -144,8 +145,15 @@ function t3ltMacrosToMacroInfos(t3ltMacros: any): MacroInfo[] {
             macroInfo.container = t3ltInfo.container;
         }
         if (t3ltInfo.deprecated === true) {
-            // Fake the funk by saying that this is deprecated since an early version
-            macroInfo.deprecated = "0.1";
+            macroInfo.deprecated = true;
+            const suggestions = Array.isArray(t3ltInfo.deprecatedSuggestions)
+                ? t3ltInfo.deprecatedSuggestions.filter(
+                      (s): s is string => typeof s === "string",
+                  )
+                : [];
+            if (suggestions.length > 0) {
+                macroInfo.replacements = suggestions.map((name) => ({ name }));
+            }
         }
         if (Array.isArray(t3ltInfo.parameters)) {
             macroInfo.arguments = [

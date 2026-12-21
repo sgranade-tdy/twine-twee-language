@@ -1,28 +1,24 @@
-import {
-    DiagnosticRelatedInformation,
-    Location,
-    Range,
-} from "vscode-languageserver";
+import { DiagnosticRelatedInformation, Location } from "vscode-languageserver";
 
 import { DiagnosticCodes } from "@tt3/shared";
 import { createDiagnosticFor } from "../../../diagnostics";
 import { markTokensAsAssigned, TokenizedJS } from "../../../js-parser";
 import { logDiagnosticFor, logRawDiagnostic } from "../../../parser";
-import { skipSpaces } from "../../../utilities";
+import { rangeOf, skipSpaces } from "../../../utilities";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
 import { forMacroIsRange, forMacroRangeFormat } from "../sc2/sc2-patterns";
 import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { MacroLocationInfo } from "../types";
-import { MacroInfo, parseArgsAsTwineScript } from "./types";
+import { MacroInfo } from "./types";
 
 export const ifMacro: MacroInfo = {
     name: "if",
+    twineScriptArguments: "expression",
     container: true,
     syntax: "<<if conditional>> … [<<elseif conditional>> …] [<<else>> …] <</if>>",
     description:
         "Executes its contents if the given conditional expression evaluates to true. If the condition evaluates to false and an `<<elseif>>` or `<<else>>` exists, then other contents can be executed.",
     since: "2.0.0",
-    parseArgs: parseArgsAsTwineScript,
     parseChildren(children, state) {
         // An <<elseif>> after an <<else>> is an error
         let elseifMacro: MacroLocationInfo | undefined;
@@ -46,14 +42,11 @@ export const ifMacro: MacroInfo = {
                         DiagnosticRelatedInformation.create(
                             Location.create(
                                 state.textDocument.uri,
-                                Range.create(
-                                    state.textDocument.positionAt(
-                                        children[i].at,
-                                    ),
-                                    state.textDocument.positionAt(
-                                        children[i].at +
-                                            children[i].fullText.length,
-                                    ),
+                                rangeOf(
+                                    children[i].at,
+                                    children[i].at +
+                                        children[i].fullText.length,
+                                    state.textDocument,
                                 ),
                             ),
                             "The <<else>> before this <<elseif>>",
@@ -68,12 +61,12 @@ export const ifMacro: MacroInfo = {
 
 export const elseifMacro: MacroInfo = {
     name: "elseif",
+    twineScriptArguments: "expression",
     parents: ["if"],
     syntax: "<<elseif conditional>>",
     description:
         "Executes its contents if the given conditional expression evaluates to true.",
     since: "2.0.0",
-    parseArgs: parseArgsAsTwineScript,
 };
 
 export const elseMacro: MacroInfo = {
@@ -97,6 +90,7 @@ const forMacroInOfRegex = /^\S+\s+(in|of)\s+\S+/i;
 
 export const forMacro: MacroInfo = {
     name: "for",
+    twineScriptArguments: "expression",
     container: true,
     syntax: "<<for [conditional]>> … <</for>>\n<<for [init] ; [conditional] ; [post]>> … <</for>>\n<<for [keyVariable ,] valueVariable range collection>> … <</for>>",
     description:
@@ -238,12 +232,12 @@ export const continueMacro: MacroInfo = {
 
 export const switchMacro: MacroInfo = {
     name: "switch",
+    twineScriptArguments: "expression",
     container: true,
     syntax: "<<switch expression>>\n\t[<<case valueList>> …]\n\t[<<default>> …]\n<</switch>>",
     description:
         "Evaluates the given expression and compares it to the value(s) within its `<<case>>` children. The value(s) within each case are compared to the result of the expression given to the parent `<<switch>>`. Upon a successful match, the matching case will have its contents executed. If no cases match and an optional `<<default>>` case exists, which must be the final case, then its contents will be executed. At most one case will execute.",
     since: "2.7.2",
-    parseArgs: parseArgsAsTwineScript,
 };
 
 export const caseMacro: MacroInfo = {

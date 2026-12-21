@@ -10,7 +10,12 @@ import {
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
-import { diagnosticCodeSet } from "@tt3/shared";
+import { diagnosticCodeSet, findHeaderTagList } from "@tt3/shared";
+import {
+    GeneratedCompletions,
+    buildCompletionList,
+    passageNameCompletions,
+} from "./completion-list";
 import {
     EmbeddedDocument,
     doComplete,
@@ -18,15 +23,18 @@ import {
     storyDataJSONUri,
     updateEmbeddedDocument,
 } from "./embedded-languages";
+import { twineLinkTargetAt } from "./parser";
 import { getStoryFormatParser } from "./passage-text-parsers";
-import { ProjectIndex } from "./project-index";
-import { containingRange, positionInRange } from "./utilities";
+import { Passage, ProjectIndex } from "./project-index";
+import { containingRange, positionInRange, rangeOf } from "./utilities";
+import type { StoryFormatParser } from "./passage-text-parsers/types";
 
 /**
  * Create a string completion.
  *
  * A string completion is a label that will replace the entire string in the
- * document, including quote marks.
+ * document, including quote marks. The label's inserted as written as a
+ * JSON string.
  *
  * @param label Completion label.
  * @param range Range to be replaced in the document.
@@ -40,12 +48,12 @@ function createStringCompletion(
     kind?: CompletionItemKind,
     documentation?: string,
 ): CompletionItem {
-    const newText = `"${label}"`;
+    const newText = JSON.stringify(label);
     const item = {
         label: newText,
         kind: kind,
         documentation: documentation,
-        insertTextFormat: InsertTextFormat.Snippet,
+        insertTextFormat: InsertTextFormat.PlainText,
         textEdit: {
             range: range,
             newText: newText,
@@ -99,9 +107,10 @@ function generateStoryDataCompletions(
     const jsonDocument = parseJSON(embeddedDocument.document);
     const node = jsonDocument.getNodeFromOffset(offset);
     if (node?.parent?.type === "property") {
-        const nodeRange = Range.create(
-            embeddedDocument.document.positionAt(node.offset),
-            embeddedDocument.document.positionAt(node.offset + node.length),
+        const nodeRange = rangeOf(
+            node.offset,
+            node.offset + node.length,
+            embeddedDocument.document,
         );
 
         // A new IFID value
@@ -160,30 +169,34 @@ function generateStoryDataCompletions(
  * Remove item defaults from a completion list.
  *
  * Not all clients support completion item defaults. For those, add the default
- * values to each individual completion item.
+ * values to each completion item that doesn't set its own, as an item's own
+ * values override the defaults. An item's `textEditText` becomes its edit's
+ * text.
  *
  * @param completionList Completion list with item defaults.
- * @returns List with defaults added to each individual completion item.
+ * @returns List with the defaults added to completion items that don't set their own.
  */
 function removeCompletionListItemDefaults(
     completionList: CompletionList,
 ): CompletionList {
     const insertTextFormat = completionList.itemDefaults?.insertTextFormat;
     const editRange = completionList.itemDefaults?.editRange;
-    if (
-        insertTextFormat !== undefined &&
-        editRange !== undefined &&
-        Range.is(editRange)
-    ) {
-        completionList.items = completionList.items.map((item) => {
-            item.insertTextFormat = insertTextFormat;
-            item.textEdit = TextEdit.replace(editRange, item.label);
-            if (item.textEditText !== undefined) {
-                item.label = item.textEditText;
-            }
-            return item;
-        });
-    }
+    // An item's own values override the list's defaults
+    completionList.items = completionList.items.map((item) => {
+        item.insertTextFormat ??= insertTextFormat;
+        if (
+            item.textEdit === undefined &&
+            editRange !== undefined &&
+            Range.is(editRange)
+        ) {
+            item.textEdit = TextEdit.replace(
+                editRange,
+                item.textEditText ?? item.label,
+            );
+            item.textEditText = undefined;
+        }
+        return item;
+    });
     completionList.itemDefaults = undefined;
     return completionList;
 }
@@ -264,93 +277,71 @@ async function generateEmbeddedDocumentCompletions(
  * @param document Document to generate completions for.
  * @param completionOffset Offset into the document where to generate the completions.
  * @param index Twine project index.
- * @param hasCompletionListItemDefaults Whether the client supports CompletionList.itemDefaults.
- * @returns Completion list, or null if no Twine link completions are possible.
+ * @param parser The story format's parser, if any.
+ * @returns Completions, or undefined if no Twine link completions are possible.
  */
 function generateTwineLinkCompletions(
     document: TextDocument,
     completionOffset: number,
     index: ProjectIndex,
-    hasCompletionListItemDefaults: boolean,
-): CompletionList | undefined {
-    const text = document.getText();
-    let i = completionOffset;
-    let linkBeginOffset: number | undefined;
-    let arrowOrPipeOffset: number | undefined;
-    // Find where the link should begin: [[, -> or |
-    for (; i >= 1; i--) {
-        // Don't go further back than the current line
-        if (text[i] === "\n") break;
+    parser: StoryFormatParser | undefined,
+): GeneratedCompletions | undefined {
+    // The story format reads its own links
+    if (parser?.completesLinks) return undefined;
+    const target = twineLinkTargetAt(document.getText(), completionOffset);
+    if (target === undefined) return undefined;
 
-        // Go until we find a leading [[, but note if we see a -> or | along the way
-        if (text[i - 1] === "[" && text[i] === "[") {
-            linkBeginOffset = i + 1;
-            break;
-        } else if (
-            text[i] === "|" ||
-            (text[i - 1] === "-" && text[i] === ">")
-        ) {
-            arrowOrPipeOffset = i + 1;
-        }
-    }
-    if (linkBeginOffset !== undefined) {
-        // If we found an arrow or pipe, that's where the link should begin
-        if (arrowOrPipeOffset !== undefined) {
-            linkBeginOffset = arrowOrPipeOffset;
-        }
+    return {
+        ...passageNameCompletions(
+            rangeOf(target.start, target.end, document),
+            index,
+        ),
+        insertTextFormat: InsertTextFormat.PlainText,
+    };
+}
 
-        // Find where the link should end: ]], <-, or the end of the line
-        let linkEndOffset: number | undefined;
-        let suggestAPassage = true;
-        for (i = completionOffset; i < text.length; i++) {
-            // Don't go further forward than the current line,
-            // the pipe character, or a ->
-            if (text[i] === "\r" || text[i] === "\n") break;
-            if (text[i] === "|" || (text[i] === "-" && text[i + 1] === ">")) {
-                suggestAPassage = false;
-                break;
-            }
+/**
+ * Generate passage name completions in a passage header's name if possible.
+ *
+ * @param document Document to generate completions for.
+ * @param position Where to generate the completions.
+ * @param index Twine project index.
+ * @param specialPassageNames The story format's special passage names.
+ * @returns Completion, or undefined if the position isn't in a header's name.
+ */
+function generateSpecialPassageNameCompletions(
+    document: TextDocument,
+    position: Position,
+    index: ProjectIndex,
+    specialPassageNames: readonly string[],
+): GeneratedCompletions | undefined {
+    const passage = index.getPassageAt(document.uri, position);
+    if (passage === undefined) return;
+    const nameRange = passage.name.location.range;
+    if (
+        nameRange.start.line !== position.line ||
+        position.character < nameRange.start.character ||
+        position.character > nameRange.end.character
+    )
+        return;
 
-            if (
-                (text[i] === "]" && text[i + 1] === "]") ||
-                (text[i] === "<" && text[i + 1] === "-") ||
-                text[i] === "|"
-            ) {
-                linkEndOffset = i;
-                break;
-            }
-        }
+    // Don't offer a name that another passage already has
+    const isThisPassage = (other: Passage) =>
+        other.name.location.uri === passage.name.location.uri &&
+        other.name.location.range.start.line === nameRange.start.line &&
+        other.name.location.range.start.character === nameRange.start.character;
+    const names = specialPassageNames.filter((name) =>
+        index.getPassage(name).every(isThisPassage),
+    );
+    if (names.length === 0) return;
 
-        // If we didn't have a pipe or -> to the right, suggest passage names
-        if (suggestAPassage) {
-            if (linkEndOffset === undefined) {
-                linkEndOffset = i;
-            }
-            const replacementRange = Range.create(
-                document.positionAt(linkBeginOffset),
-                document.positionAt(linkEndOffset),
-            );
-
-            let completionList = CompletionList.create(
-                index.getPassageNames().map((p): CompletionItem => {
-                    return {
-                        label: p,
-                        kind: CompletionItemKind.Class,
-                    };
-                }),
-                false,
-            );
-            completionList.itemDefaults = {
-                editRange: replacementRange,
-                insertTextFormat: InsertTextFormat.Snippet,
-            };
-            if (!hasCompletionListItemDefaults) {
-                completionList =
-                    removeCompletionListItemDefaults(completionList);
-            }
-            return completionList;
-        }
-    }
+    return {
+        candidates: names.map((name) => {
+            return { label: name, kind: CompletionItemKind.Class };
+        }),
+        editRange: nameRange,
+        insertTextFormat: InsertTextFormat.PlainText,
+    };
 }
 
 /**
@@ -359,15 +350,15 @@ function generateTwineLinkCompletions(
  * @param document Document to generate completions for.
  * @param position Where to generate the completions.
  * @param index Twine project index.
- * @param hasCompletionListItemDefaults Whether the client supports CompletionList.itemDefaults.
- * @returns Completion list, or null if no tag completions are possible.
+ * @param specialPassageTags The story format's special passage tags.
+ * @returns Completions, or undefined if no tag completions are possible.
  */
 function generatePassageTagCompletions(
     document: TextDocument,
     position: Position,
     index: ProjectIndex,
-    hasCompletionListItemDefaults: boolean,
-): CompletionList | undefined {
+    specialPassageTags: readonly string[],
+): GeneratedCompletions | undefined {
     // We will only have tag completions if the position is on the same line
     // as the passage's name and also after its name
     const passage = index.getPassageAt(document.uri, position);
@@ -378,68 +369,58 @@ function generatePassageTagCompletions(
     )
         return;
 
+    // Follow the parser's header structure (`parsePassageHeader`): after the
+    // name, the first unescaped [ or { decides whether there's a tag list,
+    // and the list runs to the next unescaped ]. A [ or ] inside metadata
+    // isn't part of it, and a { inside the list is part of a tag.
     const completionOffset = document.offsetAt(position);
     const text = document.getText();
-    let tagBeginOffset: number | undefined;
-    let bracketOffset: number | undefined;
-    let spaceOffset: number | undefined;
-    let commaOffset: number | undefined;
-    // Find where the tags begin and note if there's a space before us
-    for (let i = completionOffset; i >= 0; i--) {
-        // Don't go further back than the current line
-        if (text[i] === "\n") break;
 
-        // Go until we find a leading [, but note if we find a space or a comma (prior to a space)
-        if (text[i] === "[") {
-            bracketOffset = i;
-            tagBeginOffset = i + 1;
-            break;
-        } else if (
-            text[i] === "," &&
-            spaceOffset === undefined &&
-            commaOffset === undefined
-        ) {
-            commaOffset = i;
-        } else if (text[i] === " " && spaceOffset === undefined) {
-            spaceOffset = i;
-        }
-    }
-    if (tagBeginOffset === undefined) return;
+    const nameEndOffset = document.offsetAt(passage.name.location.range.end);
+    const lineBreak = text.slice(nameEndOffset).search(/[\r\n]/);
+    const lineEndOffset =
+        lineBreak === -1 ? text.length : nameEndOffset + lineBreak;
+    const afterName = text.slice(nameEndOffset, lineEndOffset);
+    const tagList = findHeaderTagList(afterName);
+    if (tagList === undefined) return;
+    const bracketOffset = nameEndOffset + tagList.open;
+    if (completionOffset <= bracketOffset) return;
+    const tagListEndOffset =
+        tagList.close === undefined
+            ? lineEndOffset
+            : nameEndOffset + tagList.close;
+    if (completionOffset > tagListEndOffset) return;
 
-    // If we found a space, that's where the tag should begin
-    if (spaceOffset !== undefined) {
-        tagBeginOffset = spaceOffset + 1;
-    }
-
-    // Find where the tag should end: ], { (for metadata), a space, or EOL
-    let tagEndOffset: number | undefined;
-    for (
-        tagEndOffset = completionOffset;
-        tagBeginOffset < text.length;
-        tagEndOffset++
-    ) {
-        // Don't go further than the current line, ], {, or a space
-        if (
-            text[tagEndOffset] === "]" ||
-            text[tagEndOffset] === "{" ||
-            text[tagEndOffset] === " " ||
-            text[tagEndOffset] === "\r" ||
-            text[tagEndOffset] === "\n"
-        ) {
-            break;
-        }
-    }
-    tagEndOffset--;
-    // Handle the case where the tag is empty []
-    if (tagEndOffset < tagBeginOffset) tagEndOffset = tagBeginOffset;
+    // Tags are separated by whitespace
+    const beforeCursor = text.slice(bracketOffset + 1, completionOffset);
+    const lastWhitespace = beforeCursor.search(/\s\S*$/);
+    // beforeCursor starts one past the [; the tag starts one past the whitespace
+    let tagBeginOffset =
+        lastWhitespace === -1
+            ? bracketOffset + 1
+            : bracketOffset + 1 + lastWhitespace + 1;
+    const afterCursor = text.slice(completionOffset, tagListEndOffset);
+    const nextWhitespace = afterCursor.search(/\s/);
+    let tagEndOffset =
+        nextWhitespace === -1
+            ? tagListEndOffset
+            : completionOffset + nextWhitespace;
+    // A comma in the tag being typed separates `tt3-disable` codes
+    const lastComma = text
+        .slice(tagBeginOffset, completionOffset)
+        .lastIndexOf(",");
+    const commaOffset =
+        lastComma === -1 ? undefined : tagBeginOffset + lastComma;
 
     let tags: Set<string>;
     // If the tag `tt3-disable` is before the current one, we need to suggest diagnostics
     if (/tt3-disable\s+$/.test(text.slice(bracketOffset, tagBeginOffset))) {
         tags = new Set<string>(diagnosticCodeSet);
         if (commaOffset !== undefined) {
+            // Codes before the comma are already present; the one after it
+            // is the one being completed
             for (const code of text
-                .slice(tagBeginOffset, tagEndOffset)
+                .slice(tagBeginOffset, commaOffset)
                 .split(",")) {
                 tags.delete(code);
             }
@@ -449,7 +430,10 @@ function generatePassageTagCompletions(
             }
         }
     } else {
-        tags = new Set<string>(index.getAllPassageTags());
+        tags = new Set<string>([
+            ...index.getAllPassageTags(),
+            ...specialPassageTags,
+        ]);
         // Remove any current passage tags from the list
         if (passage.tags) {
             for (const t of passage.tags) {
@@ -457,23 +441,13 @@ function generatePassageTagCompletions(
             }
         }
     }
-    let completionList = CompletionList.create(
-        [...tags].map((t): CompletionItem => {
+    return {
+        candidates: [...tags].map((t) => {
             return { label: t, kind: CompletionItemKind.Text };
         }),
-        false,
-    );
-    completionList.itemDefaults = {
-        editRange: Range.create(
-            document.positionAt(tagBeginOffset),
-            document.positionAt(tagEndOffset),
-        ),
-        insertTextFormat: InsertTextFormat.Snippet,
+        editRange: rangeOf(tagBeginOffset, tagEndOffset, document),
+        insertTextFormat: InsertTextFormat.PlainText,
     };
-    if (!hasCompletionListItemDefaults) {
-        completionList = removeCompletionListItemDefaults(completionList);
-    }
-    return completionList;
 }
 
 /**
@@ -533,42 +507,57 @@ export async function generateCompletions(
         }
     }
 
-    // See if we're potentially inside a Twine link
-    const linkCompletions = generateTwineLinkCompletions(
-        document,
-        completionOffset,
-        index,
-        hasCompletionListItemDefaults,
-    );
-    if (linkCompletions) return linkCompletions;
+    const storyFormat = index.getStoryData()?.storyFormat;
+    const parser =
+        storyFormat !== undefined
+            ? api.getStoryFormatParser(storyFormat)
+            : undefined;
 
-    // See if we're potentially creating tags
-    const tagCompletions = generatePassageTagCompletions(
-        document,
-        position,
-        index,
-        hasCompletionListItemDefaults,
-    );
-    if (tagCompletions) return tagCompletions;
+    // Check for built-in completions first: a Twine link, a passage header's
+    // name, or a passage's tags
+    const specialPassageNames = parser?.getSpecialPassageNames?.(index) ?? [];
+    const generated =
+        generateTwineLinkCompletions(
+            document,
+            completionOffset,
+            index,
+            parser,
+        ) ??
+        (specialPassageNames.length > 0
+            ? generateSpecialPassageNameCompletions(
+                  document,
+                  position,
+                  index,
+                  specialPassageNames,
+              )
+            : undefined) ??
+        generatePassageTagCompletions(
+            document,
+            position,
+            index,
+            parser?.getSpecialPassageTags?.(index) ?? [],
+        );
+    if (generated !== undefined) {
+        const completionList = buildCompletionList(generated);
+        return hasCompletionListItemDefaults
+            ? completionList
+            : removeCompletionListItemDefaults(completionList);
+    }
 
     // If there's a story format, let its parser provide optional completions
-    const storyFormat = index.getStoryData()?.storyFormat;
-    if (storyFormat !== undefined) {
-        const parser = api.getStoryFormatParser(storyFormat);
-        if (parser !== undefined) {
-            let completionList = parser.generateCompletions(
-                document,
-                position,
-                deferredEmbeddedDocuments,
-                index,
-            );
-            if (completionList !== null) {
-                if (!hasCompletionListItemDefaults) {
-                    completionList =
-                        removeCompletionListItemDefaults(completionList);
-                }
-                return completionList;
+    if (parser !== undefined) {
+        let completionList = parser.generateCompletions(
+            document,
+            position,
+            deferredEmbeddedDocuments,
+            index,
+        );
+        if (completionList !== null) {
+            if (!hasCompletionListItemDefaults) {
+                completionList =
+                    removeCompletionListItemDefaults(completionList);
             }
+            return completionList;
         }
     }
 

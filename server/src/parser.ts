@@ -1,7 +1,17 @@
 import { Location, Range } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
-import { DiagnosticCode, DiagnosticCodes, StoryFormat } from "@tt3/shared";
+import {
+    closeMetaCharRegex,
+    DiagnosticCode,
+    DiagnosticCodes,
+    findHeaderTagList,
+    metadataRegex,
+    openMetaCharRegex,
+    passageHeaderRegex,
+    StoryFormat,
+    unescapeHeaderText,
+} from "@tt3/shared";
 import {
     createDiagnostic,
     createDiagnosticFor,
@@ -14,12 +24,6 @@ import {
     parseJSON,
     storyDataJSONUri,
 } from "./embedded-languages";
-import {
-    closeMetaCharRegex,
-    metadataRegex,
-    openMetaCharRegex,
-    tagRegex,
-} from "./language";
 import { ParseLevel, ParserCallbacks } from "./parser-types";
 import {
     ParsingState,
@@ -35,51 +39,14 @@ import {
     TwineSymbolKind,
 } from "./project-index";
 import { ETokenType, TokenModifier, TokenType } from "./semantic-tokens";
-import { Label, DiagnosticFix, Token, TwineDiagnostic } from "./types";
+import { DiagnosticFixes, Label, Token, TwineDiagnostic } from "./types";
 import {
+    createLocationFor,
     nextLineIndex,
     pairwise,
-    removeAndCountPadding,
+    rangeOf,
     skipSpaces,
 } from "./utilities";
-
-//#region UtilityFunctions
-
-/**
- * Utility functions for creating common parsing constructs.
- */
-
-/**
- * Create a location for text in a document.
- *
- * @param text Document text to create the location for.
- * @param at Index where the text occurs in the document (zero-based).
- * @param doc Text document.
- * @returns The location containing the text.
- */
-export function createLocationFor(
-    text: string,
-    at: number,
-    doc: TextDocument,
-): Location {
-    return Location.create(doc.uri, createRangeFor(text, at, doc));
-}
-
-/**
- * Create a range for text in a document.
- *
- * @param text Document text to create the range for.
- * @param at Index where the text occurs in the document (zero-based).
- * @param doc Text document.
- * @returns The range containing the text.
- */
-export function createRangeFor(
-    text: string,
-    at: number,
-    doc: TextDocument,
-): Range {
-    return Range.create(doc.positionAt(at), doc.positionAt(at + text.length));
-}
 
 /**
  * Create a symbol for text in a document.
@@ -132,7 +99,7 @@ export function logRawDiagnostic(
  * @param end End location in the text of the diagnostic message.
  * @param state Parsing state.
  * @param message Diagnostic message to override the default message associated with the code.
- * @param fix Quick fix for the diagnostic.
+ * @param fixes Quick fixes for the diagnostic, if any.
  */
 export function logDiagnostic(
     code: DiagnosticCode,
@@ -140,10 +107,10 @@ export function logDiagnostic(
     end: number,
     state: ParsingState,
     message?: string,
-    fix?: DiagnosticFix,
+    fixes?: DiagnosticFixes,
 ): void {
     logRawDiagnostic(
-        createDiagnostic(code, start, end, state.textDocument, message, fix),
+        createDiagnostic(code, start, end, state.textDocument, message, fixes),
         state,
     );
 }
@@ -268,64 +235,120 @@ export interface TwineLink {
 }
 
 /**
+ * The sections of a Twine link's text before their spaces are trimmed.
+ */
+interface LinkSections {
+    /**
+     * Start and end in the link's text of the target.
+     */
+    target: [number, number];
+    /**
+     * The divider and display text, if the link has a divider.
+     */
+    displaySection?: {
+        /**
+         * The divider (`|`, `->`, or `<-`) w/its index in the link's
+         * text rather than the document.
+         */
+        divider: Token;
+        /**
+         * Start and end in the link's text of the display text.
+         */
+        display: [number, number];
+    };
+}
+
+/**
+ * Split a Twine link's text into its target and display text.
+ *
+ * Any `|` divides the link first, then `->`, then `<-`.
+ *
+ * @param linkText Text containing the link's internals without the [[ ]]
+ * @returns The link's sections.
+ */
+function splitLink(linkText: string): LinkSections {
+    for (const divider of ["|", "->", "<-"]) {
+        const at = linkText.indexOf(divider);
+        if (at === -1) continue;
+        const before: [number, number] = [0, at];
+        const after: [number, number] = [at + divider.length, linkText.length];
+        // [[target<-display]] puts the target first
+        const [target, display] =
+            divider === "<-" ? [before, after] : [after, before];
+        return {
+            target,
+            displaySection: { divider: Token.create(divider, at), display },
+        };
+    }
+    // [[target]] format
+    return { target: [0, linkText.length] };
+}
+
+/**
  * Parse the internal text of a Twine link.
  *
  * @param linkText Text containing the link's internals without the [[ ]]
  * @param linkIndex Index in the document where the link text begins (zero-based).
  */
 function parseLink(linkText: string, linkIndex: number): TwineLink {
-    let display = linkText; // The section that will be displayed
-    let displayIndex = 0; // Relative to the start of linkText
-    let target = display;
-    let targetIndex = displayIndex;
-    let dividerIndex: number;
-    let divider = "";
-
-    // [[display|target]] format
-    dividerIndex = display.indexOf("|");
-    if (dividerIndex !== -1) {
-        display = target.substring(0, dividerIndex);
-        targetIndex = dividerIndex + 1;
-        target = target.substring(targetIndex);
-        divider = "|";
-    } else {
-        // [[display->target]] format
-        dividerIndex = display.indexOf("->");
-
-        if (dividerIndex !== -1) {
-            display = target.substring(0, dividerIndex);
-            targetIndex = dividerIndex + 2;
-            target = target.substring(targetIndex);
-            divider = "->";
-        } else {
-            // [[target<-display]] format
-            dividerIndex = display.indexOf("<-");
-
-            if (dividerIndex !== -1) {
-                target = display.substring(0, dividerIndex);
-                displayIndex = dividerIndex + 2;
-                display = display.substring(displayIndex);
-                divider = "<-";
-            }
-            // Otherwise [[target]] format
-        }
-    }
-
-    let indexDelta;
-    [target, targetIndex] = skipSpaces(target, targetIndex);
+    const sections = splitLink(linkText);
+    const [target, targetIndex] = skipSpaces(
+        linkText.slice(...sections.target),
+        sections.target[0],
+    );
     const ret: TwineLink = {
         target: Token.create(target, linkIndex + targetIndex),
     };
-    if (dividerIndex !== -1) {
-        [display, indexDelta] = removeAndCountPadding(display);
-        displayIndex += indexDelta;
+    if (sections.displaySection !== undefined) {
+        const { divider, display } = sections.displaySection;
+        const [displayText, displayIndex] = skipSpaces(
+            linkText.slice(...display),
+            display[0],
+        );
         ret.displaySection = {
-            divider: Token.create(divider, linkIndex + dividerIndex),
-            display: Token.create(display, linkIndex + displayIndex),
+            divider: Token.create(divider.text, linkIndex + divider.at),
+            display: Token.create(displayText, linkIndex + displayIndex),
         };
     }
 
     return ret;
+}
+
+// A Twine link, which ends on its line
+const twineLinkRegex = /\[\[(.*?)\]\]/g;
+// The rest of a Twine link's text after a position in it
+const twineLinkRestRegex = /^.*?(?=\]\]|$)/m;
+
+/**
+ * Find the target of the Twine link a position is in.
+ *
+ * @param text Document text.
+ * @param offset Offset of the position in the document.
+ * @returns Start and end offsets of the link's target, spaces and all, or
+ * undefined if the position isn't in a link's target.
+ */
+export function twineLinkTargetAt(
+    text: string,
+    offset: number,
+): { start: number; end: number } | undefined {
+    // The link up to the position is parsed as if it closed there, so a link
+    // that closes before the position doesn't hold it. The link's text then
+    // runs to its `]]` or the end of the line.
+    const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
+    const before = text.slice(lineStart, offset);
+    const open = [...(before + "]]").matchAll(twineLinkRegex)].find(
+        (m) => m.index + m[0].length === before.length + 2,
+    );
+    if (open === undefined) return undefined;
+
+    const linkStart = lineStart + open.index + 2;
+    const at = offset - linkStart;
+    const linkText =
+        text.slice(linkStart, offset) +
+        (twineLinkRestRegex.exec(text.slice(offset))?.[0] ?? "");
+    const [start, end] = splitLink(linkText).target;
+    if (at < start || at > end) return undefined;
+    return { start: linkStart + start, end: linkStart + end };
 }
 
 /**
@@ -350,7 +373,7 @@ export function findAndParseLinks(
     state: ParsingState,
     storyFormatParsingState: StoryFormatParsingState,
 ): string {
-    for (const m of subsection.matchAll(/\[\[(.*?)\]\]/g)) {
+    for (const m of subsection.matchAll(twineLinkRegex)) {
         // Get rid of the link from the subsection text so it doesn't get re-parsed when we look for other content
         subsection =
             subsection.slice(0, m.index) +
@@ -463,11 +486,10 @@ function parseHeaderMetadata(
             contents: rawMetadata,
             location: Location.create(
                 state.textDocument.uri,
-                Range.create(
-                    state.textDocument.positionAt(metadataIndex),
-                    state.textDocument.positionAt(
-                        metadataIndex + rawMetadata.length,
-                    ),
+                rangeOf(
+                    metadataIndex,
+                    metadataIndex + rawMetadata.length,
+                    state.textDocument,
                 ),
             ),
         },
@@ -531,8 +553,9 @@ function parsePassageHeader(
 
         // Handle tags (which should come before any metadata)
         if (m[0] === "[") {
-            const tagMatch = tagRegex.exec(unparsedHeader);
-            if (tagMatch === null) {
+            // unparsedHeader starts with the tag list's `[`
+            const tagList = findHeaderTagList(unparsedHeader);
+            if (tagList?.end === undefined) {
                 logDiagnosticFor(
                     DiagnosticCodes.IncorrectPassageTagFormat,
                     unparsedHeader,
@@ -541,32 +564,34 @@ function parsePassageHeader(
                 );
                 unparsedHeader = "";
             } else {
-                const rawTags = new Set(tagMatch[1].split(/\s+/));
-                tags = [...rawTags].map((tag): Label => {
-                    const tagIndex = parsingIndex + tagMatch[0].indexOf(tag);
-                    return {
-                        contents: tag.replace(/\\(.)/g, "$1"),
+                // A repeated tag is one tag, at its first use, with a
+                // reference at each use
+                const tagsByContents = new Map<string, Label>();
+                for (const rawTag of tagList.tags) {
+                    const tagIndex = parsingIndex + rawTag.at;
+                    const label: Label = {
+                        contents: unescapeHeaderText(rawTag.text),
                         location: Location.create(
                             state.textDocument.uri,
-                            Range.create(
-                                state.textDocument.positionAt(tagIndex),
-                                state.textDocument.positionAt(
-                                    tagIndex + tag.length,
-                                ),
+                            rangeOf(
+                                tagIndex,
+                                tagIndex + rawTag.text.length,
+                                state.textDocument,
                             ),
                         ),
                     };
-                });
-                // Capture the tags as symbol references
-                for (const t of tags) {
+                    if (!tagsByContents.has(label.contents))
+                        tagsByContents.set(label.contents, label);
+                    // Capture the tag as a symbol reference
                     state.callbacks.onSymbolReference({
-                        contents: t.contents,
-                        location: t.location,
+                        ...label,
                         kind: TwineSymbolKind.Tag,
                     });
                 }
-                unparsedHeader = unparsedHeader.substring(tagMatch[0].length);
-                parsingIndex += tagMatch[0].length;
+                tags = [...tagsByContents.values()];
+                // Skip the list and any whitespace after it
+                unparsedHeader = unparsedHeader.substring(tagList.end);
+                parsingIndex += tagList.end;
                 m = openMetaCharRegex.exec(unparsedHeader); // Re-run to see if we have any trailing metadata
             }
         }
@@ -633,14 +658,11 @@ function parsePassageHeader(
     const nameIndex = headerStartIndex + header.indexOf(name);
     const location = Location.create(
         state.textDocument.uri,
-        Range.create(
-            state.textDocument.positionAt(nameIndex),
-            state.textDocument.positionAt(nameIndex + name.length),
-        ),
+        rangeOf(nameIndex, nameIndex + name.length, state.textDocument),
     );
     return {
         name: {
-            contents: name.replace(/\\(.)/g, "$1").trim(), // Remove escape characters
+            contents: unescapeHeaderText(name).trim(),
             location: location,
         },
         scope: Range.create(location.range.start, location.range.end),
@@ -665,11 +687,10 @@ function parseStoryTitlePassage(
     const trimmedPassageText = passageText.trimEnd();
     state.callbacks.onStoryTitle(
         trimmedPassageText,
-        Range.create(
-            state.textDocument.positionAt(textIndex),
-            state.textDocument.positionAt(
-                textIndex + trimmedPassageText.length,
-            ),
+        rangeOf(
+            textIndex,
+            textIndex + trimmedPassageText.length,
+            state.textDocument,
         ),
     );
 }
@@ -743,11 +764,10 @@ function parseStoryDataPassage(
     const trimmedPassageText = passageText.trimEnd();
     state.callbacks.onStoryData(
         storyData,
-        Range.create(
-            state.textDocument.positionAt(textIndex),
-            state.textDocument.positionAt(
-                textIndex + trimmedPassageText.length,
-            ),
+        rangeOf(
+            textIndex,
+            textIndex + trimmedPassageText.length,
+            state.textDocument,
         ),
     );
     state.callbacks.onEmbeddedDocument(subDocument);
@@ -797,7 +817,15 @@ function parsePassageText(
     } else if (passage.name.contents === "StoryData") {
         // Do nothing -- we parsed it before parsing any other passages
     } else if (passage.isStylesheet) {
-        parseStylesheetPassage(passageText, textIndex, state);
+        if (state.storyFormatParser?.parseStylesheetPassage !== undefined) {
+            state.storyFormatParser.parseStylesheetPassage(
+                passageText,
+                textIndex,
+                state,
+            );
+        } else {
+            parseStylesheetPassage(passageText, textIndex, state);
+        }
     } else {
         state.storyFormatParser?.parsePassageText(
             passageText,
@@ -893,7 +921,7 @@ function parseTwee3(state: ParsingState): void {
     const text = state.textDocument.getText();
 
     // Generate all passages
-    const passages = [...text.matchAll(/^::([^:].*?|)$/gm)].map((m) =>
+    const passages = [...text.matchAll(passageHeaderRegex)].map((m) =>
         parsePassageHeader(m[1], m.index, state),
     );
 

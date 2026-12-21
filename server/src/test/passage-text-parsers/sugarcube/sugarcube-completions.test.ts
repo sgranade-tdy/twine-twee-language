@@ -1,858 +1,1412 @@
 import "mocha";
 import { expect } from "chai";
-import { Location, Position, Range, TextEdit } from "vscode-languageserver";
+import {
+    CompletionItemKind,
+    CompletionList,
+    Location,
+    Range,
+    TextEdit,
+} from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
+import { updateProjectIndex } from "../../../indexer";
+import { ParseLevel } from "../../../parser-types";
 import { Index } from "../../../project-index";
-import { OSugarCubeSymbolKind } from "../../../passage-text-parsers/sugarcube/types";
-import { buildMacroInfo } from "./macros/macro-builders";
+import { MacroInfo } from "../../../passage-text-parsers/sugarcube/macros";
+import {
+    OSugarCubeSymbolKind,
+    SugarCubeSymbolKind,
+} from "../../../passage-text-parsers/sugarcube/types";
+import { buildPassage } from "../../builders";
+import {
+    buildMacroInfo,
+    buildMacroInfoWithArgs,
+} from "./macros/macro-builders";
 
 import * as uut from "../../../passage-text-parsers/sugarcube";
 
+/**
+ * What the project around the completion holds.
+ */
+interface ProjectOptions {
+    /**
+     * `"fixture"`, the default, adds a story file that sets `$x`, `$gold`,
+     * `$player.name`, `_tmpOther`, and `setup.difficulty`, and adds the
+     * passages `StoryData`, `StoryInit`, `Other`, `Audio` and `Templates`,
+     * the templates `yolo` and `yodel`, the audio track `bgm`, the audio
+     * group `:ui` and the playlist `pl`. `"empty"` adds only the story data.
+     */
+    project?: "fixture" | "empty";
+    /**
+     * Known macros, in place of SugarCube's own.
+     */
+    macros?: readonly MacroInfo[];
+    /**
+     * Names of widgets another file defines.
+     */
+    widgets?: readonly string[];
+    /**
+     * Names of passages in another file.
+     */
+    passages?: readonly string[];
+    /**
+     * References in another file as `[contents, kind]`.
+     */
+    references?: readonly (readonly [string, SugarCubeSymbolKind])[];
+}
+
+/**
+ * Completions at the `|` in a passage w/SugarCube's macros.
+ *
+ * @param textWithCursor Document text with `|` at the cursor. A `:: Passage`
+ * header goes before it unless it starts with `::`.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The passage's document and the list, if there is one.
+ */
+function completionListAt(
+    textWithCursor: string,
+    formatVersion: string | undefined,
+    {
+        project = "fixture",
+        macros,
+        widgets = [],
+        passages = [],
+        references = [],
+    }: ProjectOptions = {},
+): { doc: TextDocument; list: CompletionList | null | undefined } {
+    const fullText = textWithCursor.startsWith("::")
+        ? textWithCursor
+        : `:: Passage\n${textWithCursor}`;
+    const offset = fullText.indexOf("|");
+    const doc = TextDocument.create(
+        "file:///passage.tw",
+        "twee3",
+        0,
+        fullText.slice(0, offset) + fullText.slice(offset + 1),
+    );
+    const index = new Index();
+    if (project === "fixture") {
+        const storyData = JSON.stringify({
+            ifid: "ifid",
+            format: "SugarCube",
+            "format-version": formatVersion,
+        });
+        const story = TextDocument.create(
+            "file:///story.tw",
+            "twee3",
+            0,
+            `:: StoryData\n${storyData}\n\n` +
+                ":: StoryInit\n<<set $x to 1>><<set $gold to 0>>" +
+                '<<set $player to {}>><<set $player.name to "Pat">>\n\n' +
+                ":: Other\n<<set _tmpOther to 1>><<set setup.difficulty to 1>>\n\n" +
+                ':: Audio\n<<cacheaudio "bgm" "a.mp3">>' +
+                '<<createaudiogroup ":ui">><<track "bgm">><</createaudiogroup>>' +
+                '<<createplaylist "pl">><<track "bgm">><</createplaylist>>\n\n' +
+                ':: Templates [script]\nTemplate.add(["yolo", "yodel"], "YO");\n',
+        );
+        updateProjectIndex(story, ParseLevel.Full, index);
+    } else {
+        index.setStoryData(
+            {
+                ifid: "ifid",
+                storyFormat: { format: "SugarCube", formatVersion },
+            },
+            "file:///story.tw",
+        );
+    }
+    const otherUri = "file:///other.tw";
+    const location = Location.create(otherUri, Range.create(0, 0, 0, 0));
+    index.setPassages(
+        otherUri,
+        passages.map((label) => buildPassage({ label })),
+    );
+    index.setDefinitions(
+        otherUri,
+        widgets.map((name) => ({
+            contents: name,
+            location,
+            kind: OSugarCubeSymbolKind.KnownMacro,
+        })),
+    );
+    index.setReferences(
+        otherUri,
+        references.map(([contents, kind]) => ({
+            contents,
+            locations: [location],
+            kind,
+        })),
+    );
+    updateProjectIndex(doc, ParseLevel.Full, index);
+    const list = uut
+        .getSugarCubeParser(
+            formatVersion,
+            macros === undefined
+                ? undefined
+                : {
+                      allMacros: () =>
+                          Object.fromEntries(
+                              macros.map((info) => [info.name, info]),
+                          ),
+                      allMacroEnums: () => ({}),
+                  },
+        )
+        ?.generateCompletions(doc, doc.positionAt(offset), [], index);
+    return { doc, list };
+}
+
+/**
+ * Completions at the `|` in a passage.
+ *
+ * @param textWithCursor Document text with `|` at the cursor.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The completions, or undefined if there are none.
+ */
+function completionsAt(
+    textWithCursor: string,
+    formatVersion: string | undefined,
+    options?: ProjectOptions,
+): [string, CompletionItemKind | undefined][] | undefined {
+    return completionListAt(
+        textWithCursor,
+        formatVersion,
+        options,
+    ).list?.items.map((item) => [item.label, item.kind]);
+}
+
+/**
+ * Labels of the completions at the `|` in a passage.
+ *
+ * @param textWithCursor Document text with `|` at the cursor.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The labels, or undefined if there are no completions.
+ */
+function completionLabelsAt(
+    textWithCursor: string,
+    formatVersion: string | undefined,
+    options?: ProjectOptions,
+): string[] | undefined {
+    return completionsAt(textWithCursor, formatVersion, options)?.map(
+        ([label]) => label,
+    );
+}
+
+/**
+ * The completion list's default edit range at the `|` in a passage.
+ *
+ * Lines count from the `:: Passage` header `completionListAt` adds, so the
+ * passage's first line is line 1.
+ *
+ * @param textWithCursor Document text with `|` at the cursor.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The edit range, or undefined if there isn't one.
+ */
+function editRangeAt(
+    textWithCursor: string,
+    formatVersion: string | undefined,
+    options?: ProjectOptions,
+): Range | undefined {
+    const range = completionListAt(textWithCursor, formatVersion, options).list
+        ?.itemDefaults?.editRange;
+    return Range.is(range) ? range : undefined;
+}
+
+/**
+ * Document text after accepting a completion at the `|`.
+ *
+ * The completion's own edit applies if it has one, and otherwise its text
+ * replaces the list's default edit range.
+ *
+ * @param textWithCursor Document text with `|` at the cursor.
+ * @param label Label of the completion to accept.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The document text, without any header `completionListAt` added,
+ * or undefined if there's no completion with that label.
+ */
+function textAfterCompleting(
+    textWithCursor: string,
+    label: string,
+    formatVersion: string | undefined,
+    options?: ProjectOptions,
+): string | undefined {
+    const { doc, list } = completionListAt(
+        textWithCursor,
+        formatVersion,
+        options,
+    );
+    const item = list?.items.find((i) => i.label === label);
+    if (item === undefined) return undefined;
+    const range = list?.itemDefaults?.editRange;
+    let edit: TextEdit;
+    if (TextEdit.is(item.textEdit)) edit = item.textEdit;
+    else if (Range.is(range))
+        edit = TextEdit.replace(range, item.textEditText ?? item.label);
+    else return undefined;
+    const completed = TextDocument.applyEdits(doc, [edit]);
+    // Leave out the header `completionListAt` added
+    return textWithCursor.startsWith("::")
+        ? completed
+        : completed.slice(completed.indexOf("\n") + 1);
+}
+
+// A project with only the story data
+const emptyProject = { project: "empty" } as const;
+
+// A MacroContext's members as of SugarCube 2.37.0 w/o the deprecated
+// `contextHas`, `contextSelect`, `contextSelectAll` and `createShadowWrapper`
+const macroContextMembers = [
+    "args",
+    "name",
+    "output",
+    "parent",
+    "parser",
+    "payload",
+    "self",
+    "error",
+    "contextFilter",
+    "contextFind",
+    "contextSome",
+    "shadowHandler",
+];
+
+// What an audio selector offers in the test project
+const audioSelectorLabels = [
+    "bgm",
+    ":ui",
+    ":all",
+    ":looped",
+    ":muted",
+    ":paused",
+    ":playing",
+    ":stopped",
+    ":not(",
+];
+
 describe("SugarCube Completions", () => {
+    // If a row's [text, labels] then it's at SugarCube v2.37.3.
+    // If it's [text, labels, version], then it's at that version, or unknown
+    // if version is `undefined`. Labels can be in any order. An empty list
+    // means no list or an empty one.
+    for (const [group, rows] of Object.entries({
+        "Variables, templates and audio IDs": [
+            // Not the reference being typed
+            ["$go|", ["$gold"]],
+            ["<<= _t|", ["_tmpOther"]],
+            ["$player.na|", ["name"]],
+            ["$xy|z", []],
+            ["<<= $player.na|", ["name"]],
+            // A name referenced elsewhere stays
+            ["<<= $go>> <<= $go|", ["$gold", "$go"]],
+            ["<<= $go| $go", ["$gold", "$go"]],
+            ["$player.na <<= $player.na|", ["name", "na"]],
+            // Through a state root, without the sigil
+            ["<<= State.variables.|", ["x", "gold", "player"]],
+            ["<<= State.variables.go|", ["gold"]],
+            ["<<= State.variables.player.|", ["name"]],
+            ["<<= State.temporary.|", ["tmpOther"]],
+            ["<<= variables().go|", ["gold"]],
+            ["<<= temporary().|", ["tmpOther"]],
+            ["<<= SugarCube.State.variables.go|", ["gold"]],
+            ["<<= window.SugarCube.State.variables.go|", ["gold"]],
+            ["<<= SugarCube.setup.d|", ["difficulty"]],
+            ["<<= setup.d|", ["difficulty"]],
+            // Not a state root
+            ["<<= State.v|", ["State.variables"]],
+            // Widget special variables, only inside a widget
+            ['<<widget "w">><<= _ar|', ["_args"]],
+            ['<<widget "w" container>><<= _co|', ["_contents"]],
+            ['<<widget "w">><<= _co|', []],
+            ["<<= _ar|", []],
+            ['<<widget "w">><</widget>><<= _ar|', []],
+            ['<<widget "w">>_ar|', ["_args"]],
+            ['<<widget "w">>\nText\n<<= _ar|', ["_args"]],
+            ['<<widget "w">><<= State.temporary.ar|', ["args"]],
+            [
+                '<<widget "w" container>><<= temporary().|',
+                ["args", "contents", "tmpOther"],
+            ],
+            // `_args` and `_contents` arrived, and `$args` was deprecated, in
+            // 2.36.0
+            ['<<widget "w">><<= $ar|', []],
+            ['<<widget "w">><<= $ar|', ["$args"], "2.35.0"],
+            ['<<widget "w">><<= _ar|', [], "2.35.0"],
+            ['<<widget "w">><<= _ar|', ["_args"], "2.36.0"],
+            ['<<widget "w">><<= State.variables.ar|', ["args"], "2.35.0"],
+            ['<<widget "w">><<= $ar|', ["$args"], undefined],
+            ['<<widget "w">><<= _ar|', ["_args"], undefined],
+            // Templates, from 2.29.0
+            ["?yo|", ["yolo", "yodel"]],
+            // The client filters them
+            ["?yol|", ["yolo", "yodel"]],
+            ["Really?|", ["yolo", "yodel"]],
+            ["?yo|", [], "2.28.0"],
+            ["?yo|", ["yolo", "yodel"], undefined],
+            ["[[?yo|->P]]", []],
+            ["/* ?yo| */", []],
+            // Audio IDs. A selector also offers the reserved groups and
+            // `:not(`, and the client filters them.
+            ['<<audio "b|', audioSelectorLabels],
+            ['<<audio "|', audioSelectorLabels],
+            ['<<audio ":ui:not(b|', audioSelectorLabels],
+            ['<<audio "bgm :u|i" play>>', audioSelectorLabels],
+            ['<<createplaylist "x">><<track "|', ["bgm"]],
+            ['<<playlist "|', ["pl"]],
+            ["<<removeplaylist '|", ["pl"]],
+            ['<<removeaudiogroup "|', [":ui"]],
+            // SugarCube reads a bareword ID as a string, not TwineScript, so
+            // it gets only the IDs just like a bareword passage name does
+            ["<<audio B|", audioSelectorLabels],
+            ["<<audio |", audioSelectorLabels],
+            ["<<playlist p|", ["pl"]],
+            // A sigil starts a variable, which SugarCube evaluates
+            ["<<audio $x|", ["$x"]],
+            ["<<playlist $x|", ["$x"]],
+            // Not where an ID is defined, or in an action
+            ['<<cacheaudio "|', []],
+            ['<<audio "bgm" "|', []],
+        ],
+        "Macros and blocks": [
+            ["<<if $x>>|", ["<</if>>"]],
+            ['<<link "go">>|', ["<</link>>"]],
+            // Only after an opening container macro
+            ["<<set $x to 1>>|", []],
+            ["<<if $x>><</if>>|", []],
+            ["<<if $x>><<endif>>|", []],
+            // Child macros only inside an open parent
+            ["<<els|", []],
+            ["<<if true>><<els|", ["elseif", "else"]],
+            ["<<cas|", []],
+            ["<<switch $x>><<cas|", ["case"]],
+            ["<<if true>><</if>><<els|", []],
+            ["<<if true>><<endif>><<els|", []],
+            ["<<for _i to 0; _i lt 3; _i++>><<bre|", ["break"]],
+            ["<<createplaylist 'p'>><<tra|", ["track"]],
+            ["<<if true>>\ntext\n<<els|", ["elseif", "else"]],
+            ['<<if true>><<link "go">><<els|', ["elseif", "else"]],
+            // Open containers' names after `<</` (the sort test below pins their
+            // order)
+            ["<<if true>>x<</|", ["if"]],
+            ["<<if true>><<for _i range 3>>x<</|", ["for", "if"]],
+            ["<<if true>>x<</i|", ["if"]],
+            ["<</|", []],
+            ['<<widget "w">>x<</|', ["widget"]],
+            ["<<if true>>\nx\n<</|", ["if"]],
+            ["<<if true>><<if false>>x<</|", ["if"]],
+            ["<<if true>><</if>>x<</|", []],
+            // Only `<</script>>` closes anything in a `<<script>>` body
+            ["<<script>>x<</|", ["script"]],
+            ["<<if true>><<script>>x<</|", ["script"]],
+            ["<<if true>><<script>>x<</|script>>", ["script"]],
+            ["<<script>>x<</i|", []],
+            ['<<script>>"<</|"', ["script"]],
+            // A closing tag being typed ends the body, so a comment it's in
+            // is plain text
+            ["<<script>>/* <</| */", ["script"]],
+            ["<<if true>>/* <</| */", ["if"]],
+            ["/* <</| */", []],
+            // Closing name comes before script completions
+            ["<<script>>x<</s|", ["script"]],
+            // A script passage has no macros to close
+            [":: P [script]\n<</setu|", ["setup"]],
+            // SugarCube wikifies a link's text, so a string still gets
+            // variables, but a `<<` in it doesn't open a macro
+            ['<<link "$x|', ["$x"]],
+            // A variable can name the passage
+            ["<<goto $x|", ["$x"]],
+            ['<<= "<<se|', []],
+            // A `<<` in a comment or a block SugarCube doesn't parse
+            ["/% <<se| %/", []],
+            ["<!-- <<se| -->", []],
+            ["{{{ <<se| }}}", []],
+            ['""" <<se| """', []],
+            ["<nowiki><<se|</nowiki>", []],
+            ["<html><<se|</html>", []],
+            ["<script><<se|</script>", []],
+            ["<style><<se|</style>", []],
+            // An opener inside a macro tag, complete or being typed, is
+            // part of the tag
+            ['<<set $z to "/*">> <<pr| */', ["print", "prepend"]],
+            ['<<set $z to "/*" + $go|>> */', ["$gold"]],
+            ['<<set $z to "/*" + $go| */', ["$gold"]],
+            // A quoted string in a macro tag can span newlines
+            ['<<set $x to "a\n>> <<pr|">>', []],
+            [
+                '<<link "/*" "Oth|">> */',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
+            ],
+            [
+                '<<link "/*" "Oth| */',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
+            ],
+            ["/* <<pr| */", []],
+            // Complete markup that starts first takes openers and macro
+            // tags; a link being typed doesn't
+            ["[[a/*b->P]] <<pr| */", ["print", "prepend"]],
+            ['<a title="<<pr|">', []],
+            ["[[<<pr|", ["print", "prepend"]],
+            // An SVG block hides everything but the <a> and <image> tags
+            ["<svg><<pr|</svg>", []],
+            [
+                '<svg><a data-passage="|"></a></svg>',
+                [
+                    "Audio",
+                    "Other",
+                    "Passage",
+                    "StoryData",
+                    "StoryInit",
+                    "Templates",
+                ],
+            ],
+            ['<svg><a data-passage="P" @title="$go|"></a></svg>', ["$gold"]],
+            ['<svg><rect @title="$go|"/></svg>', []],
+            ['<svg><rect data-passage="|"/></svg>', []],
+            // A malformed attribute before `data-passage` breaks the tag
+            ['<a "x" data-passage="Sa|', []],
+            // Script code gets APIs
+            [":: S [script]\nSa|", ["Save"]],
+            [":: S [script]\nSave.b|", ["Save.base64", "Save.browser"]],
+            ["<<script>>\nSa|\n<</script>>", ["Save"]],
+            [':: S [script]\nconst a = "<<";\nSa|', ["Save"]],
+            [":: S [script]\nSave.sl|", []], // Deprecated in 2.37.0
+            [":: S [script]\nSave.sl|", ["Save.slots"], "2.36.0"],
+            [":: S [script]\ntrig|", [], "2.36.0"],
+            // Story variables through a state root and story data objects'
+            // properties (but sigils aren't variables in JavaScript)
+            [":: S [script]\nState.variables.go|", ["gold"]],
+            [":: S [script]\nsetup.d|", ["difficulty"]],
+            [":: S [script]\n$go|", []],
+            ["<<script>>$go|", []],
+            // A TwineScript body has sigiled variables
+            ["<<script TwineScript>>$go|", ["$gold"]],
+            ["<<script TwineScript>>$player.na|", ["name"]],
+            ["<<script TwineScript>>Sa|", ["Save"]],
+            // Task objects and SugarCube's members of host objects only in
+            // script code
+            [":: S [script]\nprer|", ["prerender"], "2.30.0"],
+            [":: S [script]\nprer|", [], "2.31.0"],
+            ["<<script>>prer|", ["prerender"], "2.30.0"],
+            ["<<= prer|", [], "2.30.0"],
+            [":: S [script]\nJSON.re|", ["JSON.reviveWrapper"], "2.36.0"],
+            [":: S [script]\nJSON.re|", [], "2.37.0"],
+            [":: S [script]\nJSON.p|", [], "2.36.0"],
+            [":: S [script]\nJS|", [], "2.36.0"],
+            ["<<= JSON.re|", [], "2.36.0"],
+            // A passage header
+            [":: P $x|", []],
+            // A string or comment in a macro's arguments
+            ["<<print 'Sa|", []],
+            ["<<= /* Sa|", []],
+            ["<<= $x\n// Sa|\n>>", []],
+        ],
+        API: [
+            ["<<= clon|", ["clone"], "2.35.0"],
+            ["<<= Sa|", ["Save"], "2.37.0"],
+            ["<<= Sug|", ["SugarCube"]],
+            ["<<= Config.ui.u|", ["Config.ui.updateStoryElements"], "2.0.0"],
+            // `Save.ok` until 2.37.0, `Save.onLoad` and `Save.onSave` from then on
+            ["<<= Save.o|", ["Save.ok"], "2.35.0"],
+            ["<<= Save.o|", ["Save.onLoad", "Save.onSave"], "2.37.0"],
+            ["<<= Save.b|", ["Save.base64", "Save.browser"], "2.37.0"],
+            // Without a format version, completions don't gate by version or
+            // drop deprecated APIs
+            [
+                "<<= Save.o|",
+                ["Save.ok", "Save.onLoad", "Save.onSave"],
+                undefined,
+            ],
+            ["<<= Save.b|", ["Save.base64", "Save.browser"], undefined],
+            [
+                "<<= Config.saves.a|",
+                ["Config.saves.autoload", "Config.saves.autosave"],
+                undefined,
+            ],
+            ["<<= Story.t|", ["Story.title"], undefined],
+            ["<<= trig|", ["triggerEvent"], undefined],
+            // After the `SugarCube.` prefix, only what SugarCube exports
+            [
+                "<<= SugarCube.Save.b|",
+                ["SugarCube.Save.base64", "SugarCube.Save.browser"],
+            ],
+            ["<<= SugarCube.Save.ok|", []], // Deprecated in 2.37.0
+            ["<<= SugarCube.Lo|", []], // `LoadScreen` isn't exported
+            ["<<= SugarCube.Templ|", []], // Nor is `Template`
+            ["<<= SugarCube.l10n|", []], // Nor is `l10nStrings`
+            ["<<= SugarCube.cl|", []], // Nor are global functions
+            ["<<= SugarCube.prer|", []], // Nor are task objects
+            ["<<= SugarCube.Sug|", []],
+            // A `>>` inside a string doesn't end the macro and a `<<` in a
+            // string doesn't open one
+            ['<<= ">>" + Sa|', ["Save"]],
+            ['<<= "<<" + Sa|', ["Save"]],
+            // After a closed string, and in a template substitution, which
+            // is an expression
+            ['<<= "a" + Sa|', ["Save"]],
+            ["<<= `${Sa|", ["Save"]],
+            // A macro handler's MacroContext in script code
+            [
+                ':: S [script]\nMacro.add("m", { handler() { this.| } });',
+                macroContextMembers,
+                "2.37.0",
+            ],
+            [
+                "<<script>>Macro.add('m', { handler: function () { this.| } });<</script>>",
+                [
+                    "args",
+                    "name",
+                    "output",
+                    "parent",
+                    "parser",
+                    "payload",
+                    "self",
+                    "error",
+                    "contextHas",
+                    "contextSelect",
+                    "contextSelectAll",
+                    "createShadowWrapper",
+                ],
+                "2.36.0",
+            ],
+            [
+                ':: S [script]\nMacro.add("m", { handler() { [1].forEach(() => this.|); } });',
+                macroContextMembers,
+                "2.37.0",
+            ],
+            [
+                ':: S [script]\nMacro.add("m", { handler() { function f() { this.| } } });',
+                [],
+            ],
+            [":: S [script]\nthis.|", []],
+            [
+                ':: S [script]\nMacro.add("m", { handler() { this.args.| } });',
+                ["full", "raw"],
+            ],
+            [
+                ':: S [script]\nMacro.add("m", { handler() { const self = this; self.con| } });',
+                ["contextFilter", "contextFind", "contextSome"],
+            ],
+            // While the rest of the script is broken
+            [
+                ':: S [script]\nMacro.add("m", { handler() { this.| } });\nconst = ;',
+                macroContextMembers,
+                "2.37.0",
+            ],
+            // A Passage object
+            [
+                ':: S [script]\nconst p = Story.get("A"); p.|',
+                ["id", "name", "tags", "text", "processText"],
+                "2.37.0",
+            ],
+            [
+                ":: S [script]\nStory.find(p => p.tags.length).|",
+                [
+                    "domId",
+                    "title",
+                    "tags",
+                    "text",
+                    "description",
+                    "processText",
+                ],
+                "2.36.0",
+            ],
+            [':: S [script]\nStory.get("A")?.ta|', ["tags"]],
+            // Not at TwineScript sites
+            ['<<script TwineScript>>Story.get("A").|', []],
+            ['<<= Story.get("A").|', []],
+        ],
+    } as const)) {
+        describe(group, () => {
+            for (const row of rows) {
+                const [text, labels] = row;
+                const version = row.length === 3 ? row[2] : "2.37.3";
+                it(`should suggest ${labels.join(", ") || "nothing"} at ${JSON.stringify(text)} in ${version ?? "an unknown version"}`, () => {
+                    expect(
+                        completionLabelsAt(text, version) ?? [],
+                    ).to.have.members(labels);
+                });
+            }
+        });
+    }
+
+    // Each row is [text, label, kind, completed text], at SugarCube 2.37.3,
+    // or with a version after them
+    for (const [group, rows] of Object.entries({
+        "Variables, templates and audio IDs": [
+            ["$go|", "$gold", "Variable", "$gold"],
+            ["$player.na|", "name", "Property", "$player.name"],
+            ["Say ?yo|l there", "yolo", "Constant", "Say ?yolo there"],
+            ["?yo|-ho", "yolo", "Constant", "?yolo"],
+            [
+                '<<audio "b|gm" play>>',
+                "bgm",
+                "Constant",
+                '<<audio "bgm" play>>',
+            ],
+            ['<<audio ":ui:not(b|', "bgm", "Constant", '<<audio ":ui:not(bgm'],
+            // An unclosed string's value ends at the position
+            ['<<audio "b|gm', "bgm", "Constant", '<<audio "bgmgm'],
+            [
+                '<<audio "bgm :u|i:all">>',
+                ":ui",
+                "Constant",
+                '<<audio "bgm :ui:all">>',
+            ],
+            ['<<audio ":ui:|', ":not(", "Keyword", '<<audio ":ui:not('],
+            ["<<audio b|", "bgm", "Constant", "<<audio bgm"],
+            ["<<playlist p|l play>>", "pl", "Constant", "<<playlist pl play>>"],
+            [
+                "<<= State.variables.go|",
+                "gold",
+                "Variable",
+                "<<= State.variables.gold",
+            ],
+            [
+                "<<= variables().player.|",
+                "name",
+                "Property",
+                "<<= variables().player.name",
+            ],
+            [
+                "<<= SugarCube.setup.d|",
+                "difficulty",
+                "Property",
+                "<<= SugarCube.setup.difficulty",
+            ],
+            [
+                '<<widget "w">><<= _ar|',
+                "_args",
+                "Variable",
+                '<<widget "w">><<= _args',
+            ],
+            // The whole identifier at the cursor is replaced
+            ["<<= Sa|ve.browser>>", "Save", "Module", "<<= Save.browser>>"],
+            [
+                "<<= Save.b|rowser>>",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser>>",
+            ],
+            ["<<= Sa|", "Save", "Module", "<<= Save"],
+            [
+                "<<= Save.|browser>>",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser>>",
+            ],
+            ["$go|ld", "$gold", "Variable", "$gold"],
+            ["<<= $go|ld>>", "$gold", "Variable", "<<= $gold>>"],
+            ["$player.na|me.", "name", "Property", "$player.name."],
+            [
+                "<<= State.variables.go|ld>>",
+                "gold",
+                "Variable",
+                "<<= State.variables.gold>>",
+            ],
+            // In script code
+            [
+                ":: S [script]\nState.variables.go|",
+                "gold",
+                "Variable",
+                ":: S [script]\nState.variables.gold",
+            ],
+            [
+                ":: S [script]\nprer|",
+                "prerender",
+                "Variable",
+                ":: S [script]\nprerender",
+                "2.30.0",
+            ],
+            [
+                ":: S [script]\nJSON.re|",
+                "JSON.reviveWrapper",
+                "Method",
+                ":: S [script]\nJSON.reviveWrapper",
+                "2.36.0",
+            ],
+            // A MacroContext or Passage object's member replaces only the
+            // name after the dot
+            [
+                ':: S [script]\nMacro.add("m", { handler() { this.con|t } });',
+                "contextSome",
+                "Method",
+                ':: S [script]\nMacro.add("m", { handler() { this.contextSome } });',
+                "2.37.0",
+            ],
+            [
+                ':: S [script]\nStory.get("A").ta|',
+                "tags",
+                "Property",
+                ':: S [script]\nStory.get("A").tags',
+                "2.37.0",
+            ],
+        ],
+        API: [
+            [
+                "<<= Save.br|",
+                "Save.browser",
+                "Module",
+                "<<= Save.browser",
+                "2.37.0",
+            ],
+            ["<<= Config.u|", "Config.ui", "Module", "<<= Config.ui", "2.0.0"],
+            [
+                "<<= Save.browser.sl|",
+                "Save.browser.slot",
+                "Module",
+                "<<= Save.browser.slot",
+                "2.37.0",
+            ],
+            [
+                "<<= Save.browser.cl|",
+                "Save.browser.clear",
+                "Method",
+                "<<= Save.browser.clear",
+                "2.37.0",
+            ],
+            [
+                "<<= Save.browser.si|",
+                "Save.browser.size",
+                "Property",
+                "<<= Save.browser.size",
+                "2.37.0",
+            ],
+            [
+                "<<= Config.ui.u|",
+                "Config.ui.updateStoryElements",
+                "Property",
+                "<<= Config.ui.updateStoryElements",
+                "2.0.0",
+            ],
+            // API objects without members
+            ["<<= Browse|", "Browser", "Module", "<<= Browser", "2.37.0"],
+            ["<<= DebugBa|", "DebugBar", "Module", "<<= DebugBar", "2.37.0"],
+            ["<<= Ha|", "Has", "Module", "<<= Has", "2.37.0"],
+            ["<<= L10|", "L10n", "Module", "<<= L10n", "2.37.0"],
+            ["<<= Passag|", "Passage", "Module", "<<= Passage", "2.37.0"],
+            ["<<= Scriptin|", "Scripting", "Module", "<<= Scripting", "2.37.0"],
+            ["<<= Uti|", "Util", "Module", "<<= Util", "2.37.0"],
+            [
+                "<<= Visibilit|",
+                "Visibility",
+                "Module",
+                "<<= Visibility",
+                "2.37.0",
+            ],
+            ["<<= Wikifie|", "Wikifier", "Module", "<<= Wikifier", "2.37.0"],
+            [
+                "<<= l10nString|",
+                "l10nStrings",
+                "Module",
+                "<<= l10nStrings",
+                "2.37.0",
+            ],
+            ["<<= sessio|", "session", "Module", "<<= session", "2.37.0"],
+            ["<<= storag|", "storage", "Module", "<<= storage", "2.37.0"],
+            ["<<= versio|", "version", "Module", "<<= version", "2.37.0"],
+            ["<<= clon|", "clone", "Function", "<<= clone", "2.0.0"],
+            ["<<= clon|", "clone", "Function", "<<= clone", "2.37.0"],
+            ["<<= setu|", "setup", "Variable", "<<= setup", "2.37.0"],
+            ["<<= settin|", "settings", "Variable", "<<= settings", "2.37.0"],
+            // SugarCube's exports on the `SugarCube` global
+            ["<<= Sug|", "SugarCube", "Module", "<<= SugarCube"],
+            [
+                "<<= SugarCube.Sa|",
+                "SugarCube.Save",
+                "Module",
+                "<<= SugarCube.Save",
+            ],
+            [
+                "<<= SugarCube.Save.br|",
+                "SugarCube.Save.browser",
+                "Module",
+                "<<= SugarCube.Save.browser",
+            ],
+            [
+                "<<= SugarCube.setu|",
+                "SugarCube.setup",
+                "Variable",
+                "<<= SugarCube.setup",
+            ],
+            [
+                "<<= SugarCube.Uti|",
+                "SugarCube.Util",
+                "Module",
+                "<<= SugarCube.Util",
+            ],
+            [
+                "<<= window.SugarCube.Sa|",
+                "window.SugarCube.Save",
+                "Module",
+                "<<= window.SugarCube.Save",
+            ],
+        ],
+    } as const)) {
+        describe(group, () => {
+            for (const row of rows) {
+                const [text, label, kindName, completed] = row;
+                const version = row.length === 5 ? row[4] : "2.37.3";
+                it(`should complete ${JSON.stringify(text)} to ${JSON.stringify(completed)} with a ${kindName} in ${version}`, () => {
+                    expect(completionsAt(text, version)).to.deep.include([
+                        label,
+                        CompletionItemKind[kindName],
+                    ]);
+                    expect(textAfterCompleting(text, label, version)).to.equal(
+                        completed,
+                    );
+                });
+            }
+        });
+    }
+
     describe("Variables", () => {
         it("should suggest variables after a $", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nIt's a $_v\n",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setReferences("fake-uri", [
-                {
-                    contents: "$_var1",
-                    locations: [
-                        Location.create("fake-uri", Range.create(1, 2, 3, 4)),
-                    ],
-                    kind: OSugarCubeSymbolKind.VariableSet,
-                },
-                {
-                    contents: "_var2",
-                    locations: [
-                        Location.create("fake-uri", Range.create(5, 6, 7, 8)),
-                    ],
-                    kind: OSugarCubeSymbolKind.Variable,
-                },
-                {
-                    contents: "$_var_3",
-                    locations: [
-                        Location.create(
-                            "fake-uri",
-                            Range.create(9, 10, 11, 12),
-                        ),
-                    ],
-                    kind: OSugarCubeSymbolKind.Variable,
-                },
+            const text = "It's a $_v|\n";
+            const options: ProjectOptions = {
+                ...emptyProject,
+                references: [
+                    ["$_var1", OSugarCubeSymbolKind.VariableSet],
+                    ["_var2", OSugarCubeSymbolKind.Variable],
+                    ["$_var_3", OSugarCubeSymbolKind.Variable],
+                ],
+            };
+
+            expect(completionLabelsAt(text, undefined, options)).to.eql([
+                "$_var1",
+                "$_var_3",
             ]);
-            const parser = uut.getSugarCubeParser(undefined);
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.length).to.equal(2);
-            expect(results?.items[0]?.label).to.eql("$_var1");
-            expect(results?.items[1]?.label).to.eql("$_var_3");
-            expect(results?.itemDefaults?.editRange).to.eql(
+            expect(editRangeAt(text, undefined, options)).to.eql(
                 Range.create(1, 7, 1, 10),
             );
         });
 
-        it("should suggest variables after a _", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nIt's a _$v\n",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setReferences("fake-uri", [
-                {
-                    contents: "$var1",
-                    locations: [
-                        Location.create("fake-uri", Range.create(1, 2, 3, 4)),
-                    ],
-                    kind: OSugarCubeSymbolKind.Variable,
-                },
-                {
-                    contents: "_$var2",
-                    locations: [
-                        Location.create("fake-uri", Range.create(5, 6, 7, 8)),
-                    ],
-                    kind: OSugarCubeSymbolKind.VariableSet,
-                },
-                {
-                    contents: "_$var3",
-                    locations: [
-                        Location.create(
-                            "fake-uri",
-                            Range.create(9, 10, 11, 12),
-                        ),
-                    ],
-                    kind: OSugarCubeSymbolKind.Variable,
-                },
+        it("should suggest variables after a $$ in TwineScript", () => {
+            const text = "<<set $$|";
+            const options: ProjectOptions = {
+                ...emptyProject,
+                references: [
+                    ["$$var1", OSugarCubeSymbolKind.VariableSet],
+                    ["$var2", OSugarCubeSymbolKind.Variable],
+                ],
+            };
+
+            expect(completionLabelsAt(text, undefined, options)).to.eql([
+                "$$var1",
             ]);
-            const parser = uut.getSugarCubeParser(undefined);
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
+            expect(editRangeAt(text, undefined, options)).to.eql(
+                Range.create(1, 6, 1, 8),
             );
+        });
 
-            expect(results?.items.length).to.equal(2);
-            expect(results?.items[0]?.label).to.eql("_$var2");
-            expect(results?.items[1]?.label).to.eql("_$var3");
+        it("should suggest variables after a _", () => {
+            expect(
+                completionLabelsAt("It's a _$v|\n", undefined, {
+                    ...emptyProject,
+                    references: [
+                        ["$var1", OSugarCubeSymbolKind.Variable],
+                        ["_$var2", OSugarCubeSymbolKind.VariableSet],
+                        ["_$var3", OSugarCubeSymbolKind.Variable],
+                    ],
+                }),
+            ).to.eql(["_$var2", "_$var3"]);
         });
 
         it("should suggest SugarCube built-in objects in a macro even with an empty index", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nIt's a << set\n",
-            );
-            const position = Position.create(1, 13);
-            const index = new Index();
-            const parser = uut.getSugarCubeParser(undefined);
+            const text = "It's a << set|\n";
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items?.map((item) => item.label)).to.eql([
+            expect(completionLabelsAt(text, undefined, emptyProject)).to.eql([
                 "setPageElement", // We get the API function as well
                 "setup",
                 "settings",
             ]);
-            expect(results?.itemDefaults?.editRange).to.eql(
+            expect(editRangeAt(text, undefined, emptyProject)).to.eql(
                 Range.create(1, 10, 1, 13),
             );
         });
 
         it("should suggest properties that follow a sigiled variable", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n$var_1.",
-            );
-            const position = Position.create(1, 7);
-            const index = new Index();
-            index.setReferences("fake-uri", [
-                {
-                    contents: "$var_1",
-                    locations: [
-                        Location.create("fake-uri", Range.create(1, 2, 3, 4)),
+            expect(
+                completionLabelsAt("$var_1.|", undefined, {
+                    ...emptyProject,
+                    references: [
+                        ["$var_1", OSugarCubeSymbolKind.Variable],
+                        ["_nope.prop", OSugarCubeSymbolKind.Property],
+                        ["$var_1.otherprop", OSugarCubeSymbolKind.Property],
+                        [
+                            "$var_1.anotherprop",
+                            OSugarCubeSymbolKind.PropertySet,
+                        ],
                     ],
-                    kind: OSugarCubeSymbolKind.Variable,
-                },
-                {
-                    contents: "_nope.prop",
-                    locations: [
-                        Location.create("fake-uri", Range.create(5, 6, 7, 8)),
-                    ],
-                    kind: OSugarCubeSymbolKind.Property,
-                },
-                {
-                    contents: "$var_1.otherprop",
-                    locations: [
-                        Location.create(
-                            "fake-uri",
-                            Range.create(9, 10, 11, 12),
-                        ),
-                    ],
-                    kind: OSugarCubeSymbolKind.Property,
-                },
-                {
-                    contents: "$var_1.anotherprop",
-                    locations: [
-                        Location.create(
-                            "fake-uri",
-                            Range.create(13, 14, 15, 16),
-                        ),
-                    ],
-                    kind: OSugarCubeSymbolKind.PropertySet,
-                },
-            ]);
-            const parser = uut.getSugarCubeParser(undefined);
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.length).to.equal(2);
-            expect(results?.items[0]?.label).to.eql("anotherprop");
-            expect(results?.items[1]?.label).to.eql("otherprop");
+                }),
+            ).to.eql(["anotherprop", "otherprop"]);
         });
 
         it("should suggest properties that follow a built-in SugarCube object", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<< setup.d",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setReferences("fake-uri", [
-                {
-                    contents: "setup.abc",
-                    locations: [
-                        Location.create("fake-uri", Range.create(1, 2, 3, 4)),
+            expect(
+                completionLabelsAt("<< setup.d|", undefined, {
+                    ...emptyProject,
+                    references: [
+                        ["setup.abc", OSugarCubeSymbolKind.Property],
+                        ["setup.def", OSugarCubeSymbolKind.Property],
+                        ["setup.def.dark", OSugarCubeSymbolKind.PropertySet],
                     ],
-                    kind: OSugarCubeSymbolKind.Property,
-                },
-                {
-                    contents: "setup.def",
-                    locations: [
-                        Location.create("fake-uri", Range.create(5, 6, 7, 8)),
-                    ],
-                    kind: OSugarCubeSymbolKind.Property,
-                },
-                {
-                    contents: "setup.def.dark",
-                    locations: [
-                        Location.create("fake-uri", Range.create(5, 6, 9, 10)),
-                    ],
-                    kind: OSugarCubeSymbolKind.PropertySet,
-                },
-            ]);
-            const parser = uut.getSugarCubeParser(undefined);
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.map((item) => item.label)).to.eql(["def"]);
+                }),
+            ).to.eql(["def"]);
         });
     });
 
     describe("Macros", () => {
-        it("should suggest macro names after a <<", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 12);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy" });
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
-            });
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
+        const testy = buildMacroInfo({ name: "testy" });
+        // A container macro with the given arguments
+        const testyContainer = (args: MacroInfo["arguments"]): MacroInfo => ({
+            ...buildMacroInfo({ name: "testy", container: true }),
+            arguments: args,
         });
 
-        it("should suggest defined macros (widgets) after a <<", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 12);
-            const index = new Index();
-            index.setDefinitions("other-uri", [
-                {
-                    contents: "testy",
-                    location: Location.create(
-                        "other-uri",
-                        Range.create(5, 6, 7, 8),
-                    ),
-                    kind: OSugarCubeSymbolKind.KnownMacro,
-                },
-            ]);
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return {};
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+        // Each row is [description, text, options]
+        for (const [description, text, extraOptions] of [
+            ["after a <<", "Let's try <<|te", { macros: [testy] }],
+            [
+                "for defined macros (widgets) after a <<",
+                "Let's try <<|te",
+                { macros: [], widgets: ["testy"] },
+            ],
+            [
+                "up to any space or non-word character after a <<",
+                "Let's try <<|te>>",
+                { macros: [testy] },
+            ],
+        ] as const) {
+            it(`should suggest macro names ${description}`, () => {
+                const options = { ...emptyProject, ...extraOptions };
+
+                expect(
+                    completionLabelsAt(text, undefined, options)?.[0],
+                ).to.eql("testy");
+                expect(editRangeAt(text, undefined, options)).to.eql(
+                    Range.create(1, 12, 1, 14),
+                );
             });
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
-        });
+        }
 
         it("should suggest macro names after a << with no duplication between known macros and widgets", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 12);
-            const index = new Index();
-            index.setDefinitions("other-uri", [
-                {
-                    contents: "testy",
-                    location: Location.create(
-                        "other-uri",
-                        Range.create(5, 6, 7, 8),
-                    ),
-                    kind: OSugarCubeSymbolKind.KnownMacro,
-                },
+            const text = "Let's try <<|te";
+            const options = {
+                ...emptyProject,
+                macros: [testy],
+                widgets: ["testy"],
+            };
+
+            expect(completionLabelsAt(text, undefined, options)).to.eql([
+                "testy",
             ]);
-            const macro = buildMacroInfo({ name: "testy" });
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
-            });
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.length).to.equal(1);
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.itemDefaults?.editRange).to.eql(
+            expect(editRangeAt(text, undefined, options)).to.eql(
                 Range.create(1, 12, 1, 14),
             );
         });
 
-        it("should only replace macro names after a << up to any space or non-word character", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te>>",
-            );
-            const position = Position.create(1, 12);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy" });
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
-            });
+        // A container macro's snippet. Each row is [text, the macro's
+        // arguments, inserted text, end column of the text the snippet
+        // replaces], or no inserted text or end column for no snippet. The
+        // replaced text starts after the `<<`, at column 12; the list's
+        // default edit range covers only the name.
+        for (const [text, args, newText, end] of [
+            // No other text
+            ["Let's try <<te|", undefined, "testy>>${0}<</testy>>", 14],
+            ["Let's try <<te|", true, "testy ${0}>><</testy>>", 14],
+            // Up to a following >>
+            ["Let's try <<te|  >>", false, "testy>>${0}<</testy>>", 18],
+            // Following text but no >>
+            [
+                "Let's try <<te| other stuff",
+                undefined,
+                "testy>>${0}<</testy>>",
+                14,
+            ],
+            // A >> in a string isn't the tag's end
+            ['Let\'s try <<te| "a>>b"', undefined, "testy>>${0}<</testy>>", 14],
+            // Following text and a >>
+            [
+                "Let's try <<te| other arguments>> stuff",
+                false,
+                undefined,
+                undefined,
+            ],
+        ] as const) {
+            it(`should insert ${JSON.stringify(newText) ?? "no snippet"} for a container macro with arguments ${JSON.stringify(args)} at ${JSON.stringify(text)}`, () => {
+                const list = completionListAt(text, undefined, {
+                    ...emptyProject,
+                    macros: [testyContainer(args)],
+                }).list;
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
-        });
-
-        it("should include a tab stop and closing container macro after a << with no other text and no arguments", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = undefined;
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
-            });
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.items[0].textEdit).to.eql(
-                TextEdit.replace(
+                expect(list?.items[0].label).to.eql("testy");
+                expect(list?.items[0].textEdit).to.eql(
+                    newText === undefined
+                        ? undefined
+                        : TextEdit.replace(
+                              Range.create(1, 12, 1, end),
+                              newText,
+                          ),
+                );
+                expect(list?.itemDefaults?.editRange).to.eql(
                     Range.create(1, 12, 1, 14),
-                    "testy>>${0}<</testy>>",
-                ),
-            );
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
-        });
-
-        it("should include a tab stop inside the opening macro and a closing container macro after a << with no other text for macros with boolean true arguments", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = true;
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+                );
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
+        it("should sort the closing names after <</ innermost first", () => {
+            const items = completionListAt(
+                // n.b. innermost first isn't the label order here
+                "<<for _i range 3>><<if true>>x<</|",
+                "2.37.3",
+            ).list?.items;
 
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.items[0].textEdit).to.eql(
-                TextEdit.replace(
-                    Range.create(1, 12, 1, 14),
-                    "testy ${0}>><</testy>>",
-                ),
-            );
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
+            const sorted = items
+                ?.toSorted((a, b) =>
+                    (a.sortText ?? a.label).localeCompare(
+                        b.sortText ?? b.label,
+                    ),
+                )
+                .map((item) => item.label);
+            expect(sorted).to.eql(["if", "for"]);
         });
 
-        it("should include a tab stop inside the opening macro and a closing container macro after a << with no other text for macros with string array arguments", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = ["text"];
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+        // The closing name's replaced columns on the passage's line
+        for (const [text, newText, start, end] of [
+            ["<<if true>>x<</|", "if>>", 15, 15],
+            ["<<if true>>x<</|>>", "if", 15, 15],
+            ["<<if true>>x<</i|f>>", "if", 15, 17],
+            ["<<if true>>x<</|  >>", "if", 15, 15],
+        ] as const) {
+            it(`should insert ${JSON.stringify(newText)} for the closing name at ${JSON.stringify(text)}`, () => {
+                const item = completionListAt(text, "2.37.3").list?.items[0];
+
+                expect(item?.textEdit).to.eql(
+                    TextEdit.replace(Range.create(1, start, 1, end), newText),
+                );
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.items[0].textEdit).to.eql(
-                TextEdit.replace(
-                    Range.create(1, 12, 1, 14),
-                    "testy ${0}>><</testy>>",
-                ),
-            );
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
-        });
-
-        it("should include closing container macro names and a tab stop after a << with no other text before a >>", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te  >>",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = false;
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+        for (const [text, version, labels, widgets] of [
+            ["do", "2.36.0", ["done"]],
+            ["do", "2.37.3", ["do", "done"]],
+            ["act", "2.37.3", undefined],
+            ["act", "2.36.0", ["actions"]],
+            ["do", undefined, ["do", "done"]],
+            ["act", undefined, ["actions"]],
+            // Hyphenated names complete as macro names
+            ["my-wi", "2.37.3", ["my-widget"], ["my-widget", "widget"]],
+            // Widgets don't depend on the version
+            ["myW", "2.0.0", ["myWidget"], ["myWidget"]],
+        ] as [string, string | undefined, string[] | undefined, string[]?][]) {
+            it(`should suggest ${labels?.join(", ") ?? "no macros"} for <<${text} at ${version ?? "no format version"}`, () => {
+                const results = completionLabelsAt(`<<${text}|`, version, {
+                    ...emptyProject,
+                    widgets,
+                });
+                if (labels === undefined) expect(results).to.be.undefined;
+                else expect(results).to.have.members(labels);
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
+        // T3LT custom macros. `deprecated: true` is deprecated in every version
+        const customMacros: MacroInfo[] = [
+            buildMacroInfo({ name: "customPlain" }),
+            { ...buildMacroInfo({ name: "customSince" }), since: "2.37.0" },
+            { ...buildMacroInfo({ name: "customRemoved" }), removed: "2.37.0" },
+            {
+                ...buildMacroInfo({ name: "customDeprecated" }),
+                deprecated: true,
+            },
+        ];
 
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.items[0].textEdit).to.eql(
-                TextEdit.replace(
-                    Range.create(1, 12, 1, 18),
-                    "testy>>${0}<</testy>>",
-                ),
-            );
-        });
-
-        it("should include closing container macro names and a tab stop after a << with following text but no >>", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te other stuff",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = undefined;
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+        for (const [version, labels] of [
+            ["2.36.0", ["customPlain", "customRemoved"]],
+            ["2.37.0", ["customPlain", "customSince"]],
+            [undefined, ["customPlain", "customSince", "customRemoved"]],
+        ] as const) {
+            it(`should suggest the custom macros ${labels.join(", ")} at ${version ?? "no format version"}`, () => {
+                expect(
+                    completionLabelsAt("<<custom|", version, {
+                        ...emptyProject,
+                        macros: customMacros,
+                    }),
+                ).to.have.members(labels);
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.items[0].textEdit).to.eql(
-                TextEdit.replace(
-                    Range.create(1, 12, 1, 14),
-                    "testy>>${0}<</testy>>",
-                ),
-            );
-        });
-
-        it("should include no closing container macro after a << with following text and a >>", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<te other arguments>> stuff",
-            );
-            const position = Position.create(1, 14);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            macro.arguments = false;
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+        // Each row is [text, passage name, completed text, macros] in a
+        // project w/that passage, with SugarCube's macros or else `macros`
+        for (const [text, name, completed, macros] of [
+            // A string escapes its quote and backslashes
+            ['<<goto "Sa|', 'Say "hi"', '<<goto "Say \\"hi\\"', undefined],
+            ["<<goto 'Sa|", 'Say "hi"', '<<goto \'Say "hi"', undefined],
+            ["<<goto 'It|", "It's", "<<goto 'It\\'s", undefined],
+            ['<<goto "a|', "a\\b", '<<goto "a\\\\b', undefined],
+            // A bareword that isn't a plain word becomes a string
+            ["<<goto Ne|", "Next Room", '<<goto "Next Room"', undefined],
+            ["<<goto Sa|", 'Say "hi"', '<<goto "Say \\"hi\\""', undefined],
+            ["<<goto tr|", "true", '<<goto "true"', undefined],
+            // It replaces the whole bareword
+            ["<<goto Fo|o>>", "Foo Bar", '<<goto "Foo Bar">>', undefined],
+            // An HTML attribute escapes its quote as an entity
+            [
+                '<a data-passage="Sa|',
+                'Say "hi"',
+                '<a data-passage="Say &quot;hi&quot;',
+                undefined,
+            ],
+            [
+                "<a data-passage='It|",
+                "It's",
+                "<a data-passage='It&#39;s",
+                undefined,
+            ],
+            // A `<` operator in an earlier value doesn't start a tag
+            [
+                '<a title="1 < 2" data-passage="Sa|',
+                "Say",
+                '<a title="1 < 2" data-passage="Say',
+                undefined,
+            ],
+            // An image's link takes the name as it is, through the link's end
+            [
+                "[img[a.png][Ne|xt]]",
+                "Next Room",
+                "[img[a.png][Next Room]]",
+                undefined,
+            ],
+            // A source can hold nested brackets
+            [
+                "[img[a[1].png][Ne|xt]]",
+                "Next Room",
+                "[img[a[1].png][Next Room]]",
+                undefined,
+            ],
+            // Markup that doesn't parse ends the link at the position
+            [
+                "[img[a.png][Ne|xt]",
+                "Next Room",
+                "[img[a.png][Next Roomxt]",
+                undefined,
+            ],
+            [
+                "[img[a.png][Ne|xt] more]]",
+                "Next Room",
+                "[img[a.png][Next Roomxt] more]]",
+                undefined,
+            ],
+            [
+                "<<link [img[a.png][Ne|",
+                "Next Room",
+                "<<link [img[a.png][Next Room",
+                undefined,
+            ],
+            // A T3LT custom macro's `passage` parameter
+            [
+                '<<mygo "go" "Ne|',
+                "Next",
+                '<<mygo "go" "Next',
+                [
+                    buildMacroInfoWithArgs({
+                        name: "mygo",
+                        args: ["text &+ passage"],
+                    }),
+                ],
+            ],
+        ] as const) {
+            it(`should complete ${JSON.stringify(text)} to ${JSON.stringify(completed)} for passage ${JSON.stringify(name)}`, () => {
+                expect(
+                    textAfterCompleting(text, name, "2.37.3", {
+                        ...emptyProject,
+                        passages: [name],
+                        macros: macros && [...macros],
+                    }),
+                ).to.equal(completed);
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
+        // A T3LT custom macro's literal parameters at the `|`
+        for (const [text, keywords] of [
+            ["<<pace x |", ["fast", "slow"]],
+            ["<<pace x f|", ["fast"]],
+            // The first argument is text
+            ["<<pace |", []],
+        ] as const) {
+            it(`should suggest a custom macro's keywords ${JSON.stringify(keywords)} at ${JSON.stringify(text)}`, () => {
+                const pace = buildMacroInfoWithArgs({
+                    name: "pace",
+                    args: ["text |+ 'fast'|'slow'"],
+                });
 
-            expect(results?.items[0].label).to.eql("testy");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 12, 1, 14),
-            );
-        });
-
-        it("should include closing macros for container macros after a >>", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\nLet's try <<other>> <<testy fooble nope>>",
-            );
-            const position = Position.create(1, 41);
-            const index = new Index();
-            const macro = buildMacroInfo({ name: "testy", container: true });
-            const parser = uut.getSugarCubeParser(undefined, {
-                allMacros: () => {
-                    return { testy: macro };
-                },
-                allMacroEnums: () => {
-                    return {};
-                },
+                expect(
+                    completionsAt(text, "2.37.3", {
+                        ...emptyProject,
+                        macros: [pace],
+                    })
+                        ?.filter(
+                            ([, kind]) => kind === CompletionItemKind.Keyword,
+                        )
+                        .map(([label]) => label) ?? [],
+                ).to.have.members(keywords);
             });
+        }
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items[0].label).to.eql("<</testy>>");
-        });
+        for (const [text, range] of [
+            // Up to the closing quote
+            ['<<goto "N|ex">>', Range.create(1, 8, 1, 11)],
+            // The whole bareword
+            ["<<goto N|ex>>", Range.create(1, 7, 1, 10)],
+            // No argument yet
+            ["<<goto |>>", Range.create(1, 7, 1, 7)],
+        ] as const) {
+            it(`should replace a passage argument's value at ${JSON.stringify(text)}`, () => {
+                expect(
+                    editRangeAt(text, "2.37.3", {
+                        ...emptyProject,
+                        passages: ["Next"],
+                    }),
+                ).to.eql(range);
+            });
+        }
     });
 
     describe("API", () => {
-        it("should suggest built-in functions", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<= clon\n",
-            );
-            const position = Position.create(1, 8);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.35.0",
-                    },
-                },
-                "file:///story.tw",
-            );
-
-            // This version should return `Save.ok` but not `Save.onLoad` or `Save.onSave`
-            const parser = uut.getSugarCubeParser("2.35.0");
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.length).to.equal(1);
-            expect(results?.items[0]?.label).to.eql("clone");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 4, 1, 8),
-            );
-        });
-
         it("should suggest built-in functions in a multi-line macro", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<=\n\nclon\n",
-            );
-            const position = Position.create(3, 4);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.35.0",
-                    },
-                },
-                "file:///story.tw",
-            );
+            const text = "<<=\n\nclon|\n";
 
-            // This version should return `Save.ok` but not `Save.onLoad` or `Save.onSave`
-            const parser = uut.getSugarCubeParser("2.35.0");
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.map((item) => item.label)).to.eql(["clone"]);
-            expect(results?.itemDefaults?.editRange).to.eql(
+            expect(completionLabelsAt(text, "2.35.0", emptyProject)).to.eql([
+                "clone",
+            ]);
+            expect(editRangeAt(text, "2.35.0", emptyProject)).to.eql(
                 Range.create(3, 0, 3, 4),
             );
         });
 
         it("should not suggest anything outside a closed macro", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<= >>clon",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.35.0",
-                    },
-                },
-                "file:///story.tw",
-            );
-            const parser = uut.getSugarCubeParser("2.35.0");
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results).to.be.null;
+            expect(completionListAt("<<= >>clon|", "2.35.0", emptyProject).list)
+                .to.be.null;
         });
 
         it("should not suggest anything if the open macro is in a previous passage", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<=\n\n:: Next Passage\nclon",
-            );
-            const position = Position.create(4, 4);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.35.0",
-                    },
-                },
-                "file:///story.tw",
-            );
-            const parser = uut.getSugarCubeParser("2.35.0");
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results).to.be.null;
+            expect(
+                completionListAt(
+                    "<<=\n\n:: Next Passage\nclon|",
+                    "2.35.0",
+                    emptyProject,
+                ).list,
+            ).to.be.null;
         });
 
-        it("should suggest APIs that are available for a given version", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<= Save.o\n",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.35.0",
-                    },
-                },
-                "file:///story.tw",
-            );
-
-            // This version should return `Save.ok` but not `Save.onLoad` or `Save.onSave`
-            const parser = uut.getSugarCubeParser("2.35.0");
-
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
-            );
-
-            expect(results?.items.length).to.equal(1);
-            expect(results?.items[0]?.label).to.eql("Save.ok");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 4, 1, 10),
-            );
+        it("should suggest an API object's available members after its name and a trailing dot", () => {
+            expect(
+                completionLabelsAt("<<= Save.|", "2.36.0", emptyProject),
+            ).to.have.members([
+                "Save.Type",
+                "Save.clear",
+                "Save.deserialize",
+                "Save.export",
+                "Save.get",
+                "Save.import",
+                "Save.ok",
+                "Save.serialize",
+                "Save.autosave",
+                "Save.onLoad",
+                "Save.onSave",
+                "Save.slots",
+            ]);
         });
 
-        it("should suggest not suggest APIs that are deprecated for a given version", () => {
-            const doc = TextDocument.create(
-                "fake-uri",
-                "",
-                0,
-                ":: Passage\n<<= Save.o\n",
-            );
-            const position = Position.create(1, 10);
-            const index = new Index();
-            index.setStoryData(
-                {
-                    ifid: "ifid",
-                    storyFormat: {
-                        format: "SugarCube",
-                        formatVersion: "2.37.0",
-                    },
-                },
-                "file:///story.tw",
-            );
-            // This version should return `Save.onLoad` and `Save.onSave` but not `Save.ok` or the sub-properties of `onLoad` or `onSave`
-            const parser = uut.getSugarCubeParser("2.37.0");
+        it("should suggest a namespace's members after its path and a trailing dot", () => {
+            expect(
+                completionLabelsAt(
+                    "<<= Save.browser.|",
+                    "2.37.0",
+                    emptyProject,
+                ),
+            ).to.have.members([
+                "Save.browser.size",
+                "Save.browser.clear",
+                "Save.browser.continue",
+                "Save.browser.isEnabled",
+                "Save.browser.auto",
+                "Save.browser.slot",
+            ]);
+        });
 
-            const results = parser?.generateCompletions(
-                doc,
-                position,
-                [],
-                index,
+        // The deprecated `clear`, `deserialize`, `export`, `get`, `import`,
+        // `ok` and `serialize` drop out, as do `autosave` and `slots`, whose
+        // members are all deprecated
+        it("should give each member after a trailing dot its own kind", () => {
+            expect(
+                completionsAt("<<= Save.|", "2.37.0", emptyProject),
+            ).to.have.deep.members([
+                ["Save.Type", CompletionItemKind.Property],
+                ["Save.base64", CompletionItemKind.Module],
+                ["Save.browser", CompletionItemKind.Module],
+                ["Save.disk", CompletionItemKind.Module],
+                ["Save.onLoad", CompletionItemKind.Module],
+                ["Save.onSave", CompletionItemKind.Module],
+            ]);
+        });
+
+        for (const [text, label, before, since] of [
+            ["Config.d", "Config.debug", "2.1.0", "2.2.0"],
+            ["Engine.st", "Engine.state", "2.6.0", "2.7.0"],
+            ["Engine.S", "Engine.State", "2.36.0", "2.37.0"],
+            ["Config.saves.me", "Config.saves.metadata", "2.36.0", "2.37.0"],
+            // Only `Config.navigation.override`, from 2.13.0, makes it available
+            ["Config.n", "Config.navigation", "2.12.0", "2.13.0"],
+            ["trig", "triggerEvent", "2.36.0", "2.37.0"],
+            ["forg", "forget", "2.28.0", "2.29.0"],
+            // An API object without members
+            ["l10n", "l10nStrings", "2.9.0", "2.10.0"],
+            // On the `SugarCube` object
+            ["SugarCube.Save.br", "SugarCube.Save.browser", "2.36.0", "2.37.0"],
+        ]) {
+            it(`should suggest ${label} as of ${since} but not at ${before}`, () => {
+                expect(completionLabelsAt(`<<= ${text}|`, before, emptyProject))
+                    .to.be.undefined;
+                expect(
+                    completionLabelsAt(`<<= ${text}|`, since, emptyProject),
+                ).to.eql([label]);
+            });
+        }
+
+        it("should suggest each exported top-level name after SugarCube.", () => {
+            const results = completionLabelsAt(
+                "<<= SugarCube.|",
+                "2.37.3",
+                emptyProject,
             );
 
-            expect(results?.items.length).to.equal(2);
-            expect(results?.items[0]?.label).to.eql("Save.onLoad");
-            expect(results?.items[1]?.label).to.eql("Save.onSave");
-            expect(results?.itemDefaults?.editRange).to.eql(
-                Range.create(1, 4, 1, 10),
-            );
+            expect(results).to.include.members([
+                "SugarCube.Config",
+                "SugarCube.Save",
+                "SugarCube.Util",
+                "SugarCube.setup",
+                "SugarCube.settings",
+            ]);
+            expect(results).not.to.include.members(["SugarCube.LoadScreen"]);
+            expect(results).not.to.include.members(["SugarCube.clone"]);
+            expect(results).not.to.include.members(["SugarCube.SugarCube"]);
+            expect(results?.every((r) => r.split(".").length === 2)).to.be.true;
         });
     });
 });

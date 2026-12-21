@@ -1,7 +1,8 @@
 import { DiagnosticCodes } from "@tt3/shared";
 import { createDiagnosticFromRange } from "../../../diagnostics";
-import { createLocationFor, logRawDiagnostic } from "../../../parser";
+import { logRawDiagnostic } from "../../../parser";
 import { ETokenModifier, ETokenType } from "../../../semantic-tokens";
+import { createLocationFor } from "../../../utilities";
 import { capturePreSemanticTokenFor } from "../../types";
 import { OSugarCubeSymbolKind, SugarCubeSymbol } from "../types";
 import { MacroInfo } from "./types";
@@ -65,6 +66,21 @@ export const nextMacro: MacroInfo = {
     since: "2.0.0",
 };
 
+/**
+ * Split a `<<widget>>` macro's arguments into the widget's name and kind.
+ *
+ * @param args The macro's arguments.
+ * @returns The widget's name as written (quotes included), if any, and
+ * whether it's a container widget.
+ */
+export function splitWidgetArguments(args: string): {
+    name: string | undefined;
+    isContainer: boolean;
+} {
+    const [name, container] = args.split(/\s+/);
+    return { name: name || undefined, isContainer: container === "container" };
+}
+
 export const widgetMacro: MacroInfo = {
     name: "widget",
     container: true,
@@ -91,8 +107,9 @@ export const widgetMacro: MacroInfo = {
         }
 
         if (args) {
-            let [widgetName, container] = args.split(/\s+/);
-            const isContainer = container === "container";
+            const widget = splitWidgetArguments(args);
+            let widgetName = widget.name;
+            const isContainer = widget.isContainer;
             if (widgetName) {
                 capturePreSemanticTokenFor(
                     widgetName,

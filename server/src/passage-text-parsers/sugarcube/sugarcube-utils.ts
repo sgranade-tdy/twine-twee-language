@@ -10,11 +10,17 @@ import {
 } from "../../project-index";
 import { positionInRange } from "../../utilities";
 import { ParsingState } from "../types";
-import { builtinVars, builtInVarsAndProperties } from "./sugarcube-variables";
+import { builtinVars, builtInVarsAndProperties } from "./sugarcube-api";
+import { audioRoleSymbols } from "./sugarcube-audio";
+import {
+    findWidgetSpecialVariable,
+    isDeprecated,
+} from "./sugarcube-special-names";
 import {
     OSugarCubeSymbolKind,
     scriptLocalKinds,
     SugarCubeParsingState,
+    WidgetArgsReference,
 } from "./types";
 
 function isInScriptMacro(sugarcubeState: SugarCubeParsingState): boolean {
@@ -24,6 +30,22 @@ function isInScriptMacro(sugarcubeState: SugarCubeParsingState): boolean {
 // Symbol kinds for script-code names that aren't story variables
 const roleKinds: Partial<Record<ScriptOccurrenceRole, number>> =
     scriptLocalKinds;
+
+// The symbol each template or audio script occurrence role stands for and
+// whether the occurrence defines it
+const roleSymbols: Partial<
+    Record<ScriptOccurrenceRole, { kind: number; defines: boolean }>
+> = {
+    "template-definition": {
+        kind: OSugarCubeSymbolKind.Template,
+        defines: true,
+    },
+    "template-reference": {
+        kind: OSugarCubeSymbolKind.Template,
+        defines: false,
+    },
+    ...audioRoleSymbols,
+};
 
 /**
  * Create symbol references for tokenized variables and properties, and log
@@ -42,6 +64,17 @@ export function createVariableAndPropertyReferences(
     isSet = false,
 ): void {
     for (const v of jsTokens.variables) {
+        const named = v.role !== undefined ? roleSymbols[v.role] : undefined;
+        if (named !== undefined) {
+            const symbol = {
+                contents: v.contents,
+                location: v.location,
+                kind: named.kind,
+            };
+            if (named.defines) state.callbacks.onSymbolDefinition(symbol);
+            else state.callbacks.onSymbolReference(symbol);
+            continue;
+        }
         if (v.role !== undefined) {
             const kind = roleKinds[v.role];
             // `output` is a local in a <<script>> macro
@@ -57,24 +90,42 @@ export function createVariableAndPropertyReferences(
             }
             continue;
         }
-        // Special case the built-in variables `$args`, `_args`, and `_contents`, which only
-        // exist inside of a <<widget>> container macro. The vars can show up in child
-        // macros (in which case there will be an open widget macro in the state) or
-        // as bare variables (which are parsed later and thus require checking the
-        // stored ranges of widget macros)
-        if (
-            v.contents === "$args" ||
-            v.contents === "_args" ||
-            v.contents === "_contents"
-        ) {
-            if (
-                !sugarcubeState.unclosedMacros.find(
+        // Special case the widget special variables (`$args`, `_args`, and
+        // `_contents`), which only exist inside of a <<widget>> container
+        // macro.
+        // The vars can show up in child macros (in which case there will be
+        // an open widget macro in the state) or as naked variables (which
+        // are parsed later and thus require checking the stored ranges of
+        // widget macros)
+        const widgetVariable = findWidgetSpecialVariable(v.contents);
+        if (widgetVariable !== undefined) {
+            const isInWidget =
+                sugarcubeState.unclosedMacros.some(
                     (p) => p.name === "widget",
-                ) &&
-                !sugarcubeState.widgetMacroRanges.find((r) =>
+                ) ||
+                sugarcubeState.widgetMacroRanges.some((r) =>
                     positionInRange(v.location.range.start, r),
-                )
-            ) {
+                );
+            if (isInWidget) {
+                // `$args` is the one deprecated widget variable, and the
+                // report names it and its `_args` replacement
+                if (
+                    widgetVariable.name === "$args" &&
+                    isDeprecated(widgetVariable, sugarcubeState.formatVersion)
+                ) {
+                    sugarcubeState.widgetArgsReferences.push({
+                        range: v.location.range,
+                        replacesValue:
+                            isSet ||
+                            (v.assigned ?? false) ||
+                            (v.removed ?? false),
+                        fix: v.temporaryForm && {
+                            title: "Replace `$args` with `_args`",
+                            ...v.temporaryForm,
+                        },
+                    });
+                }
+            } else {
                 logRawDiagnostic(
                     createDiagnosticFromRange(
                         DiagnosticCodes.SugarCubeUnexpectedWidgetVariable,
@@ -146,7 +197,49 @@ export function createVariableAndPropertyReferences(
             diagnostic.end,
             state,
             diagnostic.message,
-            diagnostic.fix,
+            { preferredFix: diagnostic.preferredFix },
+        );
+    }
+}
+
+/**
+ * Report the references to the deprecated `$args` found inside <<widget>> bodies.
+ *
+ * Call once the whole passage is parsed.
+ *
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube parsing state.
+ */
+export function reportDeprecatedWidgetArgs(
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): void {
+    const since = findWidgetSpecialVariable("$args")?.deprecated;
+    // The widget containing a reference: an index into the widget ranges, or
+    // -1 if none contains it
+    const widgetOf = (reference: WidgetArgsReference) =>
+        sugarcubeState.widgetMacroRanges.findIndex((r) =>
+            positionInRange(reference.range.start, r),
+        );
+    // Widgets that assign `$args` a new value or remove it. A fix there could
+    // change what the widget's other `$args` references see.
+    const replacingWidgets = new Set(
+        sugarcubeState.widgetArgsReferences
+            .filter((r) => r.replacesValue)
+            .map(widgetOf),
+    );
+    for (const reference of sugarcubeState.widgetArgsReferences) {
+        const fix = replacingWidgets.has(widgetOf(reference))
+            ? undefined
+            : reference.fix;
+        logDiagnostic(
+            DiagnosticCodes.Deprecated,
+            state.textDocument.offsetAt(reference.range.start),
+            state.textDocument.offsetAt(reference.range.end),
+            state,
+            `\`$args\` is deprecated as of SugarCube version ${since}` +
+                (fix ? "; use `_args` instead" : ""),
+            { preferredFix: fix },
         );
     }
 }

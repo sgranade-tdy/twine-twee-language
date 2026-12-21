@@ -4,21 +4,26 @@ import * as eslintScope from "eslint-scope";
 
 import { DiagnosticCodes } from "@tt3/shared";
 import {
+    analyzeScopes,
     assignmentShape,
     extractSymbols,
     assignedValue,
+    isDeleteOperand,
     isWriteTarget,
     memberChainProperties,
     objectLiteralProperties,
     parentOf,
+    parseJS,
     roleOccurrences,
     ScriptDiagnosticOccurrence,
+    ScriptOccurrenceRole,
     ScriptPropertyOccurrence,
     ScriptSymbolExtractor,
     ScriptVariableOccurrence,
     StaticPathOf,
     storyPathOf,
     storyVarSetArgumentShape,
+    TextReplacement,
 } from "../../js-parser";
 import { shapeFlags, shorthandFlag, ValueShape } from "../../project-index";
 import {
@@ -30,80 +35,29 @@ import {
     StaticName,
 } from "../../script-analysis";
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
-import { DeprecatedApiKind, deprecatedApis } from "./sugarcube-deprecations";
-
-/**
- * SugarCube exports: the members of `window.SugarCube` that are story-format
- * built-ins, from `src/sugarcube.js` in SugarCube 2.38.0-alpha.10 (commit
- * ba17b12).
- */
-const sugarCubeExports: ReadonlySet<string> = new Set([
-    "Browser",
-    "Config",
-    "Dialog",
-    "Engine",
-    "Fullscreen",
-    "Has",
-    "L10n",
-    "Macro",
-    "Passage",
-    "Save",
-    "Scripting",
-    "Setting",
-    "SimpleAudio",
-    "State",
-    "Story",
-    "UI",
-    "UIBar",
-    "DebugBar",
-    "Visibility",
-    "Wikifier",
-    "session",
-    "settings",
-    "setup",
-    "storage",
-    "version",
-    "Util",
-]);
-
-/**
- * SugarCube's story-format built-in functions from SugarCube
- * 2.38.0-alpha.10's `docs/core/functions.md`. None are exported to the
- * `SugarCube` object.
- */
-export const sugarCubeBuiltInFunctions: ReadonlySet<string> = new Set([
-    "clone",
-    "either",
-    "forget",
-    "hasVisited",
-    "importScripts",
-    "importStyles",
-    "lastVisited",
-    "memorize",
-    "passage",
-    "previous",
-    "random",
-    "randomFloat",
-    "recall",
-    "setPageElement",
-    "tags",
-    "temporary",
-    "time",
-    "triggerEvent",
-    "turns",
-    "variables",
-    "visited",
-    "visitedTags",
-]);
-
-// Story-format built-ins that aren't SugarCube exports, so `SugarCube.<name>`
-// is always `undefined`
-const nonExportedBuiltIns: ReadonlySet<string> = new Set([
-    "LoadScreen",
-    "Serial",
-    "Template",
-    ...sugarCubeBuiltInFunctions,
-]);
+import {
+    apiIntroducedIn,
+    apiObjectIntroducedIn,
+    deprecatedApis,
+    deprecatedRootMembers,
+    nonExportedBuiltIns,
+    rootMemberApis,
+    RootType,
+    StoryDataObject,
+    storyDataObjects,
+    SugarCubeApiKind,
+    sugarCubeExports,
+    sugarCubeGlobal,
+} from "./sugarcube-api";
+import {
+    AudioIdKind,
+    audioIdDefinitionRoles,
+    audioSelectorIds,
+    audioSelectorRoles,
+    isAudioId,
+    trimAudioId,
+} from "./sugarcube-audio";
+import { isTemplateName } from "./sugarcube-templates";
 
 type Sigil = "$" | "_";
 
@@ -111,15 +65,18 @@ export function isSigil(text: string): text is Sigil {
     return text === "$" || text === "_";
 }
 
-function sigilForRootName(name: string | undefined): Sigil | undefined {
+/**
+ * Sigil of the variables that corresponds to a state root.
+ *
+ * @param name Name of the root: `variables` (as in `State.variables` or
+ * `variables()`) or `temporary`.
+ * @returns The sigil, or undefined if the name isn't a state root.
+ */
+export function sigilForRootName(name: string | undefined): Sigil | undefined {
     if (name === "variables") return "$";
     if (name === "temporary") return "_";
     return undefined;
 }
-
-// SugarCube globals whose properties are indexed in script code
-export const objectRoots = ["setup", "settings"] as const;
-type ObjectRoot = (typeof objectRoots)[number];
 
 // How a `Setting` method uses the setting its first argument names: `define`
 // creates it w/a known value, `set` writes its second argument, and `read`
@@ -134,370 +91,20 @@ const settingMethods: ReadonlyMap<string, SettingUse> = new Map([
     ["getValue", "read"],
 ]);
 
-// Generate each name under a SugarCube API path
-// (`members("Save.onLoad", "add")` gives `Save.onLoad.add`)
-function members(path: string, ...names: string[]): string[] {
-    return names.map((name) => `${path}.${name}`);
-}
+// How a `Template` method uses the template names its first argument gives
+type TemplateUse = "template-definition" | "template-reference";
+const templateMethods: ReadonlyMap<string, TemplateUse> = new Map([
+    ["add", "template-definition"],
+    ["delete", "template-reference"],
+    ["get", "template-reference"],
+    ["has", "template-reference"],
+]);
 
-// Methods of `SimpleAudio.tracks`, `.groups` and `.lists`, and of
-// `Save.browser.auto` and `.slot`
-const audioCollectionMethods = ["add", "clear", "delete", "get", "has"];
-const browserSaveMethods = [
-    "size",
-    "clear",
-    "delete",
-    "entries",
-    "get",
-    "has",
-    "isEnabled",
-    "load",
-    "save",
-];
-
-// SugarCube version each API-object method and global function was introduced
-// in, keyed by full path (`Save.browser.slot.save`, `triggerEvent`).
-// Pulled from the `#### History:` "Introduced" lines in SugarCube
-// 2.38.0-alpha.10's documentation (commit ba17b12) minus APIs introduced
-// in 2.38.0 since that's in pre-release (2026/11/27).
-// N.B. This and `apiObjectIntroducedIn` need to be kept synchronized
-export const apiIntroducedIn: ReadonlyMap<string, string> = new Map(
-    (
-        [
-            [
-                "2.0.0",
-                [
-                    ...members(
-                        "Config",
-                        "addVisitedLinkClass",
-                        "cleanupWikifierOutput",
-                        "debug",
-                        "loadDelay",
-                        "navigation",
-                        "passages",
-                        "saves",
-                        "ui",
-                    ),
-                    ...members("Config.history", "controls", "maxStates"),
-                    ...members(
-                        "Config.macros",
-                        "maxLoopIterations",
-                        "ifAssignmentError",
-                    ),
-                    ...members(
-                        "Config.passages",
-                        "displayTitles",
-                        "start",
-                        "transitionOut",
-                        "descriptions",
-                    ),
-                    ...members(
-                        "Config.saves",
-                        "id",
-                        "isAllowed",
-                        "version",
-                        "autoload",
-                        "autosave",
-                        "onLoad",
-                        "onSave",
-                        "slots",
-                    ),
-                    "Config.ui.updaetStoryElements",
-                    ...members(
-                        "Dialog",
-                        "body",
-                        "close",
-                        "isOpen",
-                        "open",
-                        "setup",
-                    ),
-                    ...members(
-                        "Engine",
-                        "lastPlay",
-                        "state",
-                        "backward",
-                        "forward",
-                        "go",
-                        "goTo",
-                        "play",
-                        "restart",
-                        "show",
-                    ),
-                    ...members("Macro", "add", "delete", "get", "has"),
-                    ...members("Macro.tags", "get", "has"),
-                    ...members(
-                        "Save",
-                        "clear",
-                        "get",
-                        "ok",
-                        "import",
-                        "export",
-                    ),
-                    ...members(
-                        "Save.autosave",
-                        "delete",
-                        "get",
-                        "has",
-                        "load",
-                        "ok",
-                        "save",
-                    ),
-                    ...members(
-                        "Save.slots",
-                        "length",
-                        "count",
-                        "delete",
-                        "get",
-                        "has",
-                        "isEmpty",
-                        "load",
-                        "ok",
-                        "save",
-                    ),
-                    ...members(
-                        "Setting",
-                        "addList",
-                        "addToggle",
-                        "load",
-                        "reset",
-                        "save",
-                    ),
-                    ...members(
-                        "State",
-                        "active",
-                        "bottom",
-                        "length",
-                        "passage",
-                        "size",
-                        "top",
-                        "turns",
-                        "variables",
-                        "has",
-                        "hasPlayed",
-                        "index",
-                        "isEmpty",
-                        "peek",
-                        "random",
-                    ),
-                    ...members(
-                        "Story",
-                        "get",
-                        "has",
-                        "domId",
-                        "title",
-                        "lookup",
-                    ),
-                    ...members(
-                        "UI",
-                        "alert",
-                        "restart",
-                        "saves",
-                        "settings",
-                        "jumpto",
-                        "share",
-                    ),
-                ],
-            ],
-            ["2.2.0", members("Config", "debug")],
-            ["2.5.0", ["Story.ifId"]],
-            ["2.7.0", ["hasVisited"]],
-            ["2.7.1", ["Setting.addHeader"]],
-            ["2.8.0", ["State.current"]],
-            ["2.9.0", members("Dialog", "append", "wiki")],
-            ["2.11.0", ["Config.ui.stowBarInitially", "Story.lookupWith"]],
-            ["2.13.0", ["Config.navigation.override", "State.temporary"]],
-            ["2.15.0", members("LoadScreen", "lock", "unlock")],
-            [
-                "2.16.0",
-                [
-                    ...members("Engine", "isIdle", "isPlaying", "isRendering"),
-                    "importScripts",
-                    "importStyles",
-                ],
-            ],
-            ["2.17.0", members("UIBar", "destroy", "stow", "unstow")],
-            ["2.19.0", ["Config.passages.nobr", "temporary"]],
-            ["2.21.0", members("Save", "serialize", "deserialize")],
-            ["2.22.0", members("State", "getVar", "setVar")],
-            ["2.26.0", ["Setting.addRange"]],
-            [
-                "2.28.0",
-                [
-                    ...members(
-                        "Config.audio",
-                        "pauseOnFadeToZero",
-                        "preloadMetadata",
-                    ),
-                    ...members(
-                        "SimpleAudio",
-                        "load",
-                        "loadWithScreen",
-                        "mute",
-                        "muteOnHidden",
-                        "select",
-                        "stop",
-                        "unload",
-                        "volume",
-                    ),
-                    ...["tracks", "groups", "lists"].flatMap((collection) =>
-                        members(
-                            `SimpleAudio.${collection}`,
-                            ...audioCollectionMethods,
-                        ),
-                    ),
-                ],
-            ],
-            [
-                "2.29.0",
-                [
-                    ...members(
-                        "State.metadata",
-                        "clear",
-                        "delete",
-                        "get",
-                        "has",
-                        "set",
-                    ),
-                    ...members(
-                        "State.prng",
-                        "init",
-                        "isEnabled",
-                        "pull",
-                        "seed",
-                    ),
-                    ...members("Template", "add", "delete", "get", "has"),
-                    ...members(
-                        "UIBar",
-                        "hide",
-                        "isHidden",
-                        "isStowed",
-                        "show",
-                        "update",
-                    ),
-                    ...members(
-                        "Template",
-                        "size",
-                        "add",
-                        "delete",
-                        "get",
-                        "has",
-                    ),
-                    ...members(
-                        "UIBar",
-                        "hide",
-                        "isHidden",
-                        "isStowed",
-                        "show",
-                        "update",
-                    ),
-                    "forget",
-                    "memorize",
-                    "recall",
-                ],
-            ],
-            ["2.30.0", ["Config.passages.onProcess", "State.metadata.size"]],
-            [
-                "2.31.0",
-                members(
-                    "Fullscreen",
-                    "element",
-                    "isEnabled",
-                    "isFullscreen",
-                    "request",
-                    "exit",
-                    "toggle",
-                    "onChange",
-                    "offChange",
-                    "onError",
-                    "offError",
-                ),
-            ],
-            ["2.33.0", ["Save.Type"]],
-            ["2.33.1", ["Config.macros.typeSkipKey"]],
-            ["2.32.0", ["Config.macros.typeVisitedPassages"]],
-            ["2.34.0", ["Config.saves.tryDiskOnMobile"]],
-            [
-                "2.36.0",
-                [
-                    ...members("Save.onLoad", "size", "add", "clear", "delete"),
-                    ...members("Save.onSave", "size", "add", "clear", "delete"),
-                    ...members("State.metadata", "entries", "keys"),
-                ],
-            ],
-            [
-                "2.37.0",
-                [
-                    ...members("Config", "enableOptionalDebugging"),
-                    ...members(
-                        "Config.saves",
-                        "descriptions",
-                        "maxAutoSaves",
-                        "maxSlotSaves",
-                    ),
-                    ...members("Dialog", "create", "empty", "wikiPassage"),
-                    ...members(
-                        "Save.browser",
-                        "size",
-                        "clear",
-                        "continue",
-                        "isEnabled",
-                    ),
-                    ...members("Save.browser.auto", ...browserSaveMethods),
-                    ...members("Save.browser.slot", ...browserSaveMethods),
-                    ...members("Save.disk", "export", "import", "load", "save"),
-                    ...members(
-                        "Save.base64",
-                        "export",
-                        "import",
-                        "load",
-                        "save",
-                    ),
-                    "Serial.createReviver",
-                    ...members("Setting", "addValue", "getValue", "setValue"),
-                    ...members(
-                        "Story",
-                        "id",
-                        "name",
-                        "add",
-                        "delete",
-                        "filter",
-                        "find",
-                    ),
-                    "UI.update",
-                    "triggerEvent",
-                ],
-            ],
-        ] as const
-    ).flatMap(([version, paths]) =>
-        paths.map((path): [string, string] => [path, version]),
-    ),
-);
-
-// SugarCube version each API object and namespace was introduced in, for
-// those introduced after 2.0.0, keyed by full path (`Save.browser.slot`).
-// I'm keeping this separate instead of auto-generated from `apiIntroducedIn`,
-// because that leaves out 2.0.0 members (since we don't have history info for
-// them). I'll have to keep this synchronized with `apiIntroducedIn`.
-const apiObjectIntroducedIn: ReadonlyMap<string, string> = new Map([
-    ["LoadScreen", "2.15.0"],
-    ["UIBar", "2.17.0"],
-    ["SimpleAudio", "2.28.0"],
-    ["SimpleAudio.tracks", "2.28.0"],
-    ["SimpleAudio.groups", "2.28.0"],
-    ["SimpleAudio.lists", "2.28.0"],
-    ["Template", "2.29.0"],
-    ["State.metadata", "2.29.0"],
-    ["State.prng", "2.29.0"],
-    ["Fullscreen", "2.31.0"],
-    ["Save.onLoad", "2.36.0"],
-    ["Save.onSave", "2.36.0"],
-    // `Serial.createReviver` is its only member
-    ["Serial", "2.37.0"],
-    ["Save.browser", "2.37.0"],
-    ["Save.browser.auto", "2.37.0"],
-    ["Save.browser.slot", "2.37.0"],
-    ["Save.disk", "2.37.0"],
-    ["Save.base64", "2.37.0"],
+// Kind of audio ID each `SimpleAudio` collection holds
+const audioCollections: ReadonlyMap<string, AudioIdKind> = new Map([
+    ["tracks", "track"],
+    ["groups", "group"],
+    ["lists", "playlist"],
 ]);
 
 type RootTracer = ReturnType<typeof createRootTracer>;
@@ -506,13 +113,15 @@ type RootTracer = ReturnType<typeof createRootTracer>;
  * Create scope-aware helpers that recognize SugarCube's roots in script code
  * and the story paths reached through them: state roots, which reach story
  * variables, `setup`, which reaches setup properties, and `settings`, which
- * reaches settings.
+ * reaches settings. They also recognize MacroContexts and Passage objects.
  *
+ * @param ast Parsed code.
  * @param text Text the AST was parsed from.
  * @param scopeManager Scope analysis of the AST.
  * @returns Root helpers.
  */
 function createRootTracer(
+    ast: acorn.Node,
     text: string,
     scopeManager: eslintScope.ScopeManager,
 ) {
@@ -552,10 +161,11 @@ function createRootTracer(
             : undefined;
     };
 
-    // The API path a member expression names (`Save.browser.slot.save`), if
-    // it's a static member path rooted at a SugarCube global.
-    const sugarCubeApiChain = (
+    // The names in a static member path whose root is named by `rootName`,
+    // root first, w/whether each member is read optionally
+    const memberChain = (
         node: acorn.MemberExpression,
+        rootName: (node: acorn.Node) => string | undefined,
     ):
         | { names: string[]; optional: boolean[]; bareRoot: boolean }
         | undefined => {
@@ -568,7 +178,7 @@ function createRootTracer(
             if (!name) return undefined;
             names.unshift(name.name);
             optional.unshift(member.optional);
-            const root = sugarCubeGlobalName(member.object);
+            const root = rootName(member.object);
             if (root) {
                 return {
                     names: [root, ...names],
@@ -580,6 +190,116 @@ function createRootTracer(
         }
         return undefined;
     };
+
+    // The API path named by a member expression (`Save.browser.slot.save`)
+    // as long as it's a static member path rooted at a SugarCube global.
+    const sugarCubeApiChain = (node: acorn.MemberExpression) =>
+        memberChain(node, sugarCubeGlobalName);
+
+    // Is a function the handler in a macro definition passed directly to
+    // `Macro.add` (`handler() {}` or `handler: function () {}`)? Its three
+    // nearest ancestors, outermost first, must be the call, the definition
+    // and the `handler` property. A computed key (`["handler"]() {}`) isn't
+    // traced.
+    const isMacroHandler = (
+        fn: acorn.Node,
+        [call, definition, property]: acorn.Node[],
+    ): boolean => {
+        if (
+            call?.type !== "CallExpression" ||
+            definition?.type !== "ObjectExpression" ||
+            property?.type !== "Property"
+        )
+            return false;
+        const { callee, arguments: args } = call as acorn.CallExpression;
+        const { key, value, kind, computed } = property as acorn.Property;
+        const keyName =
+            key.type === "Identifier"
+                ? key.name
+                : key.type === "Literal"
+                  ? key.value
+                  : undefined;
+        return (
+            value === fn &&
+            kind === "init" &&
+            !computed &&
+            keyName === "handler" &&
+            args[1] === definition &&
+            callee.type === "MemberExpression" &&
+            memberName(callee)?.name === "add" &&
+            isSugarCubeGlobal(callee.object, "Macro")
+        );
+    };
+
+    // `this` expressions that are a macro handler's MacroContext: those whose
+    // nearest non-arrow function is a macro handler.
+    let macroContexts: Set<acorn.Node> | undefined;
+    const isMacroContext = (node: acorn.Node): boolean => {
+        if (!macroContexts) {
+            const found = new Set<acorn.Node>();
+            acornWalk.ancestor(ast, {
+                ThisExpression(thisNode, _, ancestors) {
+                    for (let i = ancestors.length - 2; i >= 0; i--) {
+                        const ancestor = ancestors[i];
+                        if (ancestor.type === "ArrowFunctionExpression")
+                            continue;
+                        if (
+                            ancestor.type === "FunctionExpression" &&
+                            i >= 3 &&
+                            isMacroHandler(ancestor, ancestors.slice(i - 3, i))
+                        )
+                            found.add(thisNode);
+                        // Any other function, a class field's value, and a
+                        // static block bind their own `this`. A class
+                        // field's computed key doesn't.
+                        if (
+                            ancestor.type === "FunctionExpression" ||
+                            ancestor.type === "FunctionDeclaration" ||
+                            ancestor.type === "StaticBlock" ||
+                            (ancestor.type === "PropertyDefinition" &&
+                                (ancestor as acorn.PropertyDefinition).value ===
+                                    ancestors[i + 1])
+                        )
+                            return;
+                    }
+                },
+            });
+            macroContexts = found;
+        }
+        return macroContexts.has(node);
+    };
+
+    // `Story` methods that return a Passage object
+    const passageGetters: ReadonlySet<string> = new Set(["get", "find"]);
+
+    // Type of the MacroContext or Passage object an expression is, if it's
+    // one: a macro handler's `this`, a `Story.get()` or `Story.find()` call, or
+    // a never-reassigned alias of either
+    const rootTypeOf = (node: acorn.Node): RootType | undefined => {
+        switch (node.type) {
+            case "ThisExpression":
+                return isMacroContext(node) ? "<MacroContext>" : undefined;
+            case "CallExpression": {
+                const callee = (node as acorn.CallExpression).callee;
+                return callee.type === "MemberExpression" &&
+                    passageGetters.has(memberName(callee)?.name ?? "") &&
+                    isSugarCubeGlobal(callee.object, "Story")
+                    ? "<Passage>"
+                    : undefined;
+            }
+            case "ChainExpression":
+                return rootTypeOf((node as acorn.ChainExpression).expression);
+            case "Identifier":
+                return aliasRoot(node as acorn.Identifier, rootTypeOf);
+        }
+        return undefined;
+    };
+
+    // The root-typed path a member expression names
+    // (`<MacroContext>.args.full`) as long as it's a static member path
+    // rooted at a MacroContext or Passage object
+    const rootMemberChain = (node: acorn.MemberExpression) =>
+        memberChain(node, rootTypeOf);
 
     const isStateObject = (node: acorn.Node): boolean =>
         isSugarCubeGlobal(node, "State");
@@ -601,7 +321,7 @@ function createRootTracer(
     };
 
     const isSugarCubeObject = (node: acorn.Node): boolean =>
-        isWindowGlobal(node, "SugarCube");
+        isWindowGlobal(node, sugarCubeGlobal);
 
     // Sigil of the state root an expression is, if it is one
     const rootSigil = (node: acorn.Node): Sigil | undefined => {
@@ -642,15 +362,19 @@ function createRootTracer(
         return undefined;
     };
 
-    // The object root an expression is, if it's SugarCube's `setup` or
+    // The story data object an expression is, if it's SugarCube's `setup` or
     // `settings` or a never-reassigned alias of one.
-    const objectRootPath = (node: acorn.Node): ObjectRoot | undefined => {
-        const root = objectRoots.find((name) => isSugarCubeGlobal(node, name));
+    const storyDataObjectOf = (
+        node: acorn.Node,
+    ): StoryDataObject | undefined => {
+        const root = storyDataObjects.find((name) =>
+            isSugarCubeGlobal(node, name),
+        );
         if (root) return root;
         // This doesn't include `window.setup` or `window.settings`, since
         // SugarCube doesn't add them there
         return node.type === "Identifier"
-            ? aliasRoot(node as acorn.Identifier, objectRootPath)
+            ? aliasRoot(node as acorn.Identifier, storyDataObjectOf)
             : undefined;
     };
 
@@ -701,6 +425,74 @@ function createRootTracer(
         return { use: settingMethods.get(call.method)!, key: call.key };
     };
 
+    // Template names a `Template` call names w/literals and how it uses
+    // them.
+    const templateCall = (
+        node: acorn.CallExpression,
+    ): { use: TemplateUse; names: StaticName[] } | undefined => {
+        if (node.callee.type !== "MemberExpression") return undefined;
+        const use = templateMethods.get(memberName(node.callee)?.name ?? "");
+        if (!use || !isSugarCubeGlobal(node.callee.object, "Template"))
+            return undefined;
+        const arg = node.arguments[0];
+        // Only `add` takes an array of names
+        const elements =
+            arg?.type === "ArrayExpression" && use === "template-definition"
+                ? arg.elements
+                : [arg];
+        const names = elements
+            .map((e) => (e ? staticKeyName(e, true) : undefined))
+            .filter(
+                (name): name is StaticName =>
+                    name !== undefined && isTemplateName(name.name),
+            );
+        return { use, names };
+    };
+
+    // Audio IDs a `SimpleAudio` call names w/a literal first argument: the
+    // ID a collection's `add` defines, or the IDs in `select`'s selector
+    const audioCall = (
+        node: acorn.CallExpression,
+    ): { role: ScriptOccurrenceRole; name: StaticName }[] | undefined => {
+        const callee = node.callee;
+        if (callee.type !== "MemberExpression") return undefined;
+        const method = memberName(callee)?.name;
+        const arg = node.arguments[0];
+        const literal =
+            arg && arg.type !== "SpreadElement"
+                ? staticKeyName(arg, true)
+                : undefined;
+        if (method === "select") {
+            if (!isSugarCubeGlobal(callee.object, "SimpleAudio"))
+                return undefined;
+            return audioSelectorIds(literal?.name ?? "").map(
+                ({ id, kind, at }) => ({
+                    role: audioSelectorRoles[kind],
+                    name: { name: id, start: literal!.start + at },
+                }),
+            );
+        }
+        if (method !== "add" || callee.object.type !== "MemberExpression")
+            return undefined;
+        const kind = audioCollections.get(
+            memberName(callee.object)?.name ?? "",
+        );
+        if (
+            kind === undefined ||
+            !isSugarCubeGlobal(callee.object.object, "SimpleAudio")
+        )
+            return undefined;
+        if (literal === undefined) return [];
+        const { id, at } = trimAudioId(literal.name);
+        if (!isAudioId(kind, id)) return [];
+        return [
+            {
+                role: audioIdDefinitionRoles[kind],
+                name: { name: id, start: literal.start + at },
+            },
+        ];
+    };
+
     // `State.getVar`/`setVar` call with a literal key, if the node is one
     const stateVarCall = (
         node: acorn.CallExpression,
@@ -718,12 +510,16 @@ function createRootTracer(
         isSugarCubeObject,
         isWindowGlobal,
         sugarCubeApiChain,
+        rootTypeOf,
+        rootMemberChain,
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
-        objectPathOf: pathThrough(objectRootPath),
-        objectRootPath,
+        storyDataPathOf: pathThrough(storyDataObjectOf),
+        storyDataObjectOf,
         settingCall,
         stateVarCall,
+        templateCall,
+        audioCall,
         staticKeyName,
         memberName,
         objectAssignCall,
@@ -731,9 +527,50 @@ function createRootTracer(
 }
 
 /**
- * Find plain calls to SugarCube API object methods and global functions that
- * a format version doesn't have yet, such as `Save.browser.slot.save(…)`
- * before 2.37.0.
+ * Get the root-typed path of the object a member access in script code reads
+ * from, if the object is a MacroContext or Passage object or one of their
+ * members: `<MacroContext>` for `this.` in a macro handler, or
+ * `<MacroContext>.args` for `this.args.`.
+ *
+ * @param text Script code.
+ * @param dot Offset in the code of the member access's `.`.
+ * @returns The object's root-typed path, or undefined if it isn't one.
+ */
+export function rootTypedPathBefore(
+    text: string,
+    dot: number,
+): string | undefined {
+    const [ast] = parseJS(text, true);
+    if (ast === undefined) return undefined;
+    const { rootTypeOf, rootMemberChain } = createRootTracer(
+        ast,
+        text,
+        analyzeScopes(ast),
+    );
+    let path: string | undefined;
+    acornWalk.full(ast, (node) => {
+        if (path !== undefined || node.type !== "MemberExpression") return;
+        const { object, computed } = node as acorn.MemberExpression;
+        // The access's object ends at the dot, or at the `?` of a `?.`
+        if (
+            computed ||
+            object.end > dot ||
+            !/^\s*\??$/.test(text.slice(object.end, dot))
+        )
+            return;
+        path =
+            rootTypeOf(object) ??
+            (object.type === "MemberExpression"
+                ? rootMemberChain(object)?.names.join(".")
+                : undefined);
+    });
+    return path;
+}
+
+/**
+ * Find plain calls to SugarCube API object methods, MacroContext and Passage
+ * objec tmethods, and global functions that a format version doesn't have
+ * yet, such as `Save.browser.slot.save(…)` before 2.37.0.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
@@ -743,7 +580,7 @@ function createRootTracer(
  */
 function findUnavailableApiCalls(
     ast: acorn.Node,
-    { sugarCubeApiChain, memberName, isUnbound }: RootTracer,
+    { sugarCubeApiChain, rootMemberChain, memberName, isUnbound }: RootTracer,
     formatVersion: string | undefined,
 ): ScriptDiagnosticOccurrence[] {
     const diagnostics: ScriptDiagnosticOccurrence[] = [];
@@ -771,12 +608,24 @@ function findUnavailableApiCalls(
         if (callee.type !== "MemberExpression") return undefined;
         // A method's callee must be a static member path rooted at a
         // SugarCube global (`Save`, `SugarCube.Save` or
-        // `window.SugarCube.Save`). Bare member reads aren't reported, and
-        // neither is a call guarded by an optional chain (`Save.browser?.slot.save()`).
-        // Bare member reads aren't reported.
-
+        // `window.SugarCube.Save`) or at a MacroContext or Passage object.
+        // Bare member reads aren't reported, and neither is a call guarded
+        // by an optional chain (`Save.browser?.slot.save()`).
         const name = memberName(callee);
-        const chain = name && sugarCubeApiChain(callee);
+        if (!name) return undefined;
+        const rootNames = rootMemberChain(callee)?.names;
+        if (rootNames) {
+            // The root always exists and none of its members' members is
+            // newer than it, so only an optional call guards a missing method
+            const path = rootNames.join(".");
+            const member = rootMemberApis.get(path);
+            return member?.kind === "method" &&
+                isTooNew(member.since) &&
+                !node.optional
+                ? { path, name, since: member.since }
+                : undefined;
+        }
+        const chain = sugarCubeApiChain(callee);
         if (!chain) return undefined;
         const { names, optional, bareRoot } = chain;
         const path = names.join(".");
@@ -814,7 +663,7 @@ function findUnavailableApiCalls(
         if (!call) return;
         const { since } = call;
         diagnostics.push({
-            code: DiagnosticCodes.SugarCubeApiNotAvailable,
+            code: DiagnosticCodes.NotAvailableYet,
             message: `\`${call.path}\` isn't available until SugarCube version ${since} but your StoryFormat version is ${formatVersion}`,
             text: call.name.name,
             at: call.name.start,
@@ -822,6 +671,13 @@ function findUnavailableApiCalls(
     });
     return diagnostics;
 }
+
+/**
+ * How code uses a `Config` setting: reads it (including a compound
+ * assignment or update, which reads before it writes), only assigns it, or
+ * deletes it.
+ */
+type ConfigUse = "read" | "assign" | "delete";
 
 /**
  * Find uses of deprecated SugarCube APIs.
@@ -834,7 +690,13 @@ function findUnavailableApiCalls(
  */
 function findDeprecatedApiUses(
     ast: acorn.Node,
-    { sugarCubeApiChain, memberName, isWindowGlobal, isUnbound }: RootTracer,
+    {
+        sugarCubeApiChain,
+        rootMemberChain,
+        memberName,
+        isWindowGlobal,
+        isUnbound,
+    }: RootTracer,
     formatVersion: string | undefined,
 ): ScriptDiagnosticOccurrence[] {
     const diagnostics: ScriptDiagnosticOccurrence[] = [];
@@ -850,6 +712,10 @@ function findDeprecatedApiUses(
      *   `JSON.reviveWrapper`, at `JSON` or `window.JSON`.
      * - A property's use is any reference to a static member path rooted at a
      *   SugarCube global, including a feature-detection read.
+     * - A MacroContext or Passage object's method or property is matched the
+     *   same way, rooted at the object (a macro handler's `this`, a
+     *   `Story.get()` call, or an alias). Its drop-in fix replaces only the
+     *   member's name, leaving the root as written.
      * - A `Config` setting's use is an assignment or a read, matched as for a
      *   property. A read of a setting that throws on read, including the read
      *   half of a compound assignment (`+=`, `++`), is a
@@ -860,40 +726,67 @@ function findDeprecatedApiUses(
      */
 
     // Report a use of `path` if it's an API of the given kind that the format
-    // version has deprecated.  A read of a setting that throws on read is
+    // version has deprecated. `configUse` is how a setting is used, & is only
+    // given for settings. A read of a setting that throws on read is
     // reported as removed. If the API has a drop-in replacement and `fixStart`
-    // is given, the diagnostic gets a fix that replaces the text from
-    // `fixStart` through `name` with it.
+    // is given, the diagnostic gets a preferred fix that replaces the text
+    // from `fixStart` through `name` with it, titled w/the API's path rather
+    // than the replaced text, which can include e.g. `window.`. A
+    // setting's drop-in replaces only an assignment, or a read too if the
+    // two read the same value. A `delete` gets no fix b/c deleting the new
+    // setting fails just as deleting the old one does, so swapping them
+    // repairs nothing.
     const report = (
         path: string,
-        kind: DeprecatedApiKind,
+        kind: SugarCubeApiKind,
         name: StaticName,
-        { read = false, fixStart }: { read?: boolean; fixStart?: number } = {},
+        {
+            configUse,
+            fixStart,
+            keepsRoot,
+        }: {
+            configUse?: ConfigUse;
+            fixStart?: number;
+            keepsRoot?: boolean;
+        } = {},
     ): void => {
-        const deprecated = deprecatedApis.get(path);
+        const deprecated =
+            deprecatedApis.get(path) ?? deprecatedRootMembers.get(path);
         if (
             deprecated?.kind !== kind ||
             !isVersionAtLeast(formatVersion, deprecated.since)
         )
             return;
-        const replacement = deprecated.replacement
-            ? `; use ${deprecated.replacement} instead`
-            : "";
-        const removed = read && deprecated.throwsOnRead === true;
-        const status = removed ? "can't be read" : "is deprecated";
+        const read = configUse === "read";
+        const replacement =
+            read && deprecated.readAdvice
+                ? `; ${deprecated.readAdvice}`
+                : deprecated.replacement
+                  ? `; use ${deprecated.replacement} instead`
+                  : "";
+        const { code, status } =
+            read && deprecated.throwsOnRead === true
+                ? { code: DiagnosticCodes.Removed, status: "can't be read" }
+                : { code: DiagnosticCodes.Deprecated, status: "is deprecated" };
         diagnostics.push({
-            code: removed
-                ? DiagnosticCodes.SugarCubeDeprecatedApiRemoved
-                : DiagnosticCodes.SugarCubeDeprecatedApi,
+            code,
             message: `\`${path}\` ${status} as of SugarCube version ${deprecated.since}${replacement}`,
             text: name.name,
             at: name.start,
-            ...(deprecated.dropIn !== undefined && fixStart !== undefined
+            ...(deprecated.dropIn !== undefined &&
+            fixStart !== undefined &&
+            configUse !== "delete" &&
+            (!read || deprecated.dropInOnRead === true)
                 ? {
-                      fix: {
+                      preferredFix: {
+                          title: `Replace \`${path}\` with \`${deprecated.dropIn}\``,
                           start: fixStart,
                           end: name.start + name.name.length,
-                          newText: deprecated.dropIn,
+                          newText: keepsRoot
+                              ? deprecated.dropIn.slice(
+                                    deprecated.dropIn.indexOf(".") + 1,
+                                )
+                              : deprecated.dropIn,
                       },
                   }
                 : {}),
@@ -929,7 +822,12 @@ function findDeprecatedApiUses(
     const memberPath = (
         node: acorn.MemberExpression,
     ):
-        | { path: string; name: StaticName; fixStart: number | undefined }
+        | {
+              path: string;
+              name: StaticName;
+              fixStart: number | undefined;
+              keepsRoot?: boolean;
+          }
         | undefined => {
         const name = memberName(node);
         if (!name) return undefined;
@@ -941,30 +839,37 @@ function findDeprecatedApiUses(
             };
         }
         const names = sugarCubeApiChain(node)?.names;
-        return names
+        if (names) {
+            return {
+                path: names.join("."),
+                name,
+                fixStart: fixStartOf(node, names.length, false),
+            };
+        }
+        // A fix leaves a MacroContext or Passage object's root as written
+        const rootNames = rootMemberChain(node)?.names;
+        return rootNames
             ? {
-                  path: names.join("."),
+                  path: rootNames.join("."),
                   name,
-                  fixStart: fixStartOf(node, names.length, false),
+                  fixStart: fixStartOf(node, rootNames.length - 1, false),
+                  keepsRoot: true,
               }
             : undefined;
     };
 
-    // Is a member expression read? Only the target of a plain assignment
-    // or a `delete` isn't: a compound assignment or update reads before it
-    // writes.
-    const isRead = (
+    // How code uses the setting named by a member expression
+    const configUseOf = (
         node: acorn.MemberExpression,
         ancestors: acorn.Node[],
-    ): boolean => {
+    ): ConfigUse => {
+        if (isDeleteOperand(node, ancestors)) return "delete";
+        if (!isWriteTarget(node, ancestors, true)) return "read";
         const parent = parentOf(ancestors);
-        if (parent?.type === "UnaryExpression" && parent.operator === "delete")
-            return false;
-        if (!isWriteTarget(node, ancestors, true)) return true;
-        return (
-            parent?.type === "UpdateExpression" ||
+        return parent?.type === "UpdateExpression" ||
             (parent?.type === "AssignmentExpression" && parent.operator !== "=")
-        );
+            ? "read"
+            : "assign";
     };
 
     acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
@@ -975,22 +880,18 @@ function findDeprecatedApiUses(
             if (use)
                 report(use.path, "method", use.name, {
                     fixStart: use.fixStart,
+                    keepsRoot: use.keepsRoot,
                 });
         } else if (node.type === "MemberExpression") {
             const use = memberPath(node);
             if (!use) return;
             report(use.path, "property", use.name, {
                 fixStart: use.fixStart,
+                keepsRoot: use.keepsRoot,
             });
-            // A setting's replacement is drop-in only for an assignment
-            const read = isRead(node, ancestors);
-            const parent = parentOf(ancestors);
-            const deleted =
-                parent?.type === "UnaryExpression" &&
-                parent.operator === "delete";
             report(use.path, "config", use.name, {
-                read,
-                fixStart: read || deleted ? undefined : use.fixStart,
+                configUse: configUseOf(node, ancestors),
+                fixStart: use.fixStart,
             });
         } else if (node.type === "Identifier") {
             if (isUnbound(node)) report(node.name, "task-object", node);
@@ -1049,7 +950,7 @@ function findNonExportedAccesses(
             return;
         diagnostics.push({
             code: DiagnosticCodes.SugarCubeNotExported,
-            message: `\`${name.name}\` isn't on the \`SugarCube\` object; use \`${name.name}\` directly`,
+            message: `\`${name.name}\` isn't on the \`${sugarCubeGlobal}\` object; use \`${name.name}\` directly`,
             text: name.name,
             at: name.start,
         });
@@ -1112,9 +1013,9 @@ export function createSugarCubeScriptExtractor({
          * `<<script>>` body (`scriptLocal: "uses"`) records its unbound bare
          * names.
          */
-        const tracer = createRootTracer(text, scopeManager);
+        const tracer = createRootTracer(ast, text, scopeManager);
         const pathOf: StaticPathOf = (node) =>
-            tracer.statePathOf(node) ?? tracer.objectPathOf(node);
+            tracer.statePathOf(node) ?? tracer.storyDataPathOf(node);
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
         const scriptLocalNames =
             scriptLocal === "declarations"
@@ -1138,16 +1039,47 @@ export function createSugarCubeScriptExtractor({
                     )
                   : [];
         return {
-            variables: [...stateRooted.variables, ...scriptLocalNames].sort(
-                (a, b) => a.at - b.at,
-            ),
+            variables: [
+                ...stateRooted.variables,
+                ...scriptLocalNames,
+                ...findTemplateAndAudioNames(ast, tracer),
+            ].sort((a, b) => a.at - b.at),
             properties: [
                 ...stateRooted.properties,
-                ...extractObjectRootAndAssignedProperties(ast, tracer, pathOf),
+                ...extractStoryDataObjectAndAssignedProperties(
+                    ast,
+                    tracer,
+                    pathOf,
+                ),
             ].sort((a, b) => a.at - b.at),
             diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
     };
+}
+
+/**
+ * Find the template names that `Template` calls give as literals and the
+ * audio IDs that `SimpleAudio` calls do.
+ *
+ * @param ast Parsed code.
+ * @param tracer Root helpers for the code.
+ * @returns Occurrences of the names, w/a template or audio role.
+ */
+function findTemplateAndAudioNames(
+    ast: acorn.Node,
+    { templateCall, audioCall }: RootTracer,
+): ScriptVariableOccurrence[] {
+    const names: ScriptVariableOccurrence[] = [];
+    acornWalk.full(ast, (rawNode) => {
+        const node = rawNode as acorn.AnyNode;
+        if (node.type !== "CallExpression") return;
+        const template = templateCall(node);
+        if (template)
+            names.push(...roleOccurrences(template.names, template.use));
+        for (const { role, name } of audioCall(node) ?? [])
+            names.push(...roleOccurrences([name], role));
+    });
+    return names;
 }
 
 /**
@@ -1160,11 +1092,11 @@ export function createSugarCubeScriptExtractor({
  * shape sources and recognize a self-reference.
  * @returns Property occurrences.
  */
-function extractObjectRootAndAssignedProperties(
+function extractStoryDataObjectAndAssignedProperties(
     ast: acorn.Node,
     {
-        objectRootPath,
-        objectPathOf,
+        storyDataObjectOf,
+        storyDataPathOf,
         settingCall,
         memberName,
         staticKeyName,
@@ -1180,7 +1112,7 @@ function extractObjectRootAndAssignedProperties(
         pattern: acorn.ObjectPattern,
         source: acorn.AnyNode,
     ) => {
-        const path = objectPathOf(source);
+        const path = storyDataPathOf(source);
         if (!path) return;
         for (const prop of pattern.properties) {
             if (prop.type !== "Property") continue;
@@ -1201,7 +1133,7 @@ function extractObjectRootAndAssignedProperties(
         const node = rawNode as acorn.AnyNode;
         switch (node.type) {
             case "MemberExpression": {
-                const root = objectRootPath(node.object);
+                const root = storyDataObjectOf(node.object);
                 if (!root) break;
                 properties.push(
                     ...memberChainProperties(
@@ -1289,11 +1221,11 @@ export function createTwineScriptExtractor({
         // and a sigiled name left desugared (`Xa`). Its unbound bare names
         // are recorded for the script-local declaration check, also located
         // in the desugared text.
-        const tracer = createRootTracer(text, scopeManager);
+        const tracer = createRootTracer(ast, text, scopeManager);
         const defaultPathOf = storyPathOf(isGlobalName);
         const pathOf: StaticPathOf = (node) =>
             tracer.statePathOf(node) ??
-            tracer.objectPathOf(node) ??
+            tracer.storyDataPathOf(node) ??
             defaultPathOf(node);
         const sigiled = extractSymbols(ast, isGlobalName, {
             isAssignmentContext,
@@ -1301,6 +1233,16 @@ export function createTwineScriptExtractor({
             pathOf,
         });
         const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        // `delete $x` removes a sigiled name
+        const deleted = new Set<number>();
+        acornWalk.ancestor(ast, {
+            Identifier(node, _, ancestors) {
+                if (isDeleteOperand(node, ancestors)) deleted.add(node.start);
+            },
+        });
+        for (const v of sigiled.variables) {
+            if (deleted.has(v.at)) v.removed = true;
+        }
         return {
             variables: [
                 ...sigiled.variables,
@@ -1316,6 +1258,29 @@ export function createTwineScriptExtractor({
             diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
     };
+}
+
+/**
+ * Find the edit that turns a direct `variables` state root into the
+ * matching `temporary` one: `State.variables` (however `State` is reached)
+ * to `State.temporary`, or `variables()` to `temporary()`.
+ *
+ * @param root Root expression, already known to reach story variables.
+ * @returns The edit, or undefined if the root is an alias.
+ */
+function directRootTemporaryForm(
+    root: acorn.Node,
+): TextReplacement | undefined {
+    const node = root as acorn.AnyNode;
+    const word =
+        node.type === "MemberExpression" && !node.computed
+            ? node.property
+            : node.type === "CallExpression"
+              ? node.callee
+              : undefined;
+    if (word?.type !== "Identifier" || word.name !== "variables")
+        return undefined;
+    return { start: word.start, end: word.end, newText: "temporary" };
 }
 
 /**
@@ -1342,9 +1307,17 @@ function extractStateRootSymbols(
         name: StaticName,
         {
             assigned,
+            removed = false,
+            temporaryForm,
             shorthand = false,
             shape = {},
-        }: { assigned: boolean; shorthand?: boolean; shape?: ValueShape },
+        }: {
+            assigned: boolean;
+            removed?: boolean;
+            temporaryForm?: TextReplacement;
+            shorthand?: boolean;
+            shape?: ValueShape;
+        },
     ) => {
         if (!isIdentifierName(name.name)) return;
         variables.push({
@@ -1352,6 +1325,8 @@ function extractStateRootSymbols(
             rangeText: name.name,
             at: name.start,
             assigned,
+            ...(removed ? { removed: true } : {}),
+            ...(temporaryForm ? { temporaryForm } : {}),
             sigilOutsideRange: true,
             ...shorthandFlag({ shorthand }),
             ...shapeFlags(shape),
@@ -1370,6 +1345,11 @@ function extractStateRootSymbols(
                 const written = isWriteTarget(node, ancestors, true);
                 addVariable(sigil, name, {
                     assigned: written,
+                    removed: isDeleteOperand(node, ancestors),
+                    temporaryForm:
+                        sigil === "$"
+                            ? directRootTemporaryForm(node.object)
+                            : undefined,
                     shape: written
                         ? assignmentShape(node, ancestors, pathOf)
                         : {},
@@ -1423,6 +1403,14 @@ function extractStateRootSymbols(
                     { name: literal.name.slice(1), start: literal.start + 1 },
                     {
                         assigned: isSet,
+                        temporaryForm:
+                            sigil === "$"
+                                ? {
+                                      start: literal.start,
+                                      end: literal.start + 1,
+                                      newText: "_",
+                                  }
+                                : undefined,
                         shape: isSet
                             ? storyVarSetArgumentShape(
                                   node.arguments[1],

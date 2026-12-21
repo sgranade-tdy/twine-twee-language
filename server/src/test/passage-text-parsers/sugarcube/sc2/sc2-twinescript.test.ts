@@ -179,13 +179,86 @@ describe("SugarCube TwineScript", () => {
             expect(result.desugared).to.eql("1 \"to\" 2 'eq' 3");
             expect(result.positionMapping).to.be.empty;
         });
+
+        for (const [expression, desugared] of [
+            ["$x.match(/'/) and $y", "Xx.match(/'/) && Xy"],
+            ["/* it's */ $x is 1", "/* it's */ Xx === 1"],
+        ]) {
+            it(`should desugar past an unclosed quote in ${expression}`, () => {
+                // No arrange
+
+                const result = uut.desugar(expression);
+
+                expect(result.desugared).to.eql(desugared);
+            });
+        }
+
+        it("should not desugar template literal text", () => {
+            // No arrange
+
+            const result = uut.desugar("$msg to `costs $x`");
+
+            expect(result.desugared).to.eql("Xmsg = `costs $x`");
+        });
+
+        it("should desugar code in nested template literals", () => {
+            // No arrange
+
+            const result = uut.desugar("`a ${`b ${$y is 1}`}`");
+
+            expect(result.desugared).to.eql("`a ${`b ${Xy === 1}`}`");
+        });
+
+        // SugarCube's desugarer (`src/markup/scripting.js` at ba17b12) ends a
+        // template literal at its first unescaped backtick, so it doesn't
+        // handle nested template literals or unterminated ones
+        for (const [expression, desugared] of [
+            ["`a ${`costs $x`}`", "`a ${`costs Xx`}`"],
+            ["$x to `a $y", "Xx = `a Xy"],
+            ["$x to `$y is 1", "Xx = `$y === 1"],
+            ["`a \\${$x}`", "`a \\${Xx}`"],
+        ]) {
+            it(`should desugar ${expression} as SugarCube does`, () => {
+                // No arrange
+
+                const result = uut.desugar(expression);
+
+                expect(result.desugared).to.eql(desugared);
+            });
+        }
+
+        it("should not end a template literal's code at a brace or quote inside it", () => {
+            // No arrange
+
+            const result = uut.desugar("`${ {a: '}'}.a } ${$x}`");
+
+            expect(result.desugared).to.eql("`${ {a: '}'}.a } ${Xx}`");
+        });
+
+        for (const expression of ["`a ${$x is", "`a ${$x}", "$x to `"]) {
+            it(`should desugar an unterminated template literal in ${expression} without throwing`, () => {
+                // No arrange
+
+                const result = uut.desugar(expression);
+
+                expect(result.desugared).to.include("Xx");
+            });
+        }
     });
 
     describe("is TwineScript", () => {
-        it("should return true for bare variables", () => {
+        it("should return true for sigiled variables", () => {
             // No arrange
 
             const result = uut.isTwineScriptExpression("$bare_var");
+
+            expect(result).to.be.true;
+        });
+
+        it("should return true for a story variable with a doubled sigil", () => {
+            // No arrange
+
+            const result = uut.isTwineScriptExpression("$$x");
 
             expect(result).to.be.true;
         });
@@ -273,6 +346,30 @@ describe("SugarCube TwineScript", () => {
 
             expect(result).to.be.true;
         });
+
+        for (const expression of [
+            "$m to `it's ${$x to 1}` + 'a'",
+            "$m to `a`is $z",
+            "$m to `a ${$x} b`is 1",
+            "`a ${`b ${$y is 1}`}`",
+            "`${ {a: '}'}.a } ${$x}`",
+        ]) {
+            it(`should return true for template literals in ${expression}`, () => {
+                // No arrange
+
+                const result = uut.isTwineScriptExpression(expression);
+
+                expect(result).to.be.true;
+            });
+        }
+
+        it("should return false for a bare word in a template literal's code", () => {
+            // No arrange
+
+            const result = uut.isTwineScriptExpression("`it's ${bareWord}`");
+
+            expect(result).to.be.false;
+        });
     });
 
     describe("tokenize TwineScript", () => {
@@ -347,6 +444,7 @@ describe("SugarCube TwineScript", () => {
                         Range.create(1, 0, 1, 6),
                     ),
                     assigned: false,
+                    temporaryForm: { start: 13, end: 14, newText: "_" },
                 },
             ]);
             expect(result.properties).to.be.empty;
@@ -381,6 +479,7 @@ describe("SugarCube TwineScript", () => {
                         Range.create(1, 0, 1, 6),
                     ),
                     assigned: true,
+                    temporaryForm: { start: 13, end: 14, newText: "_" },
                 },
             ]);
             expect(result.properties).to.be.empty;

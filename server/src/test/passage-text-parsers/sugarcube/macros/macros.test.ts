@@ -27,6 +27,54 @@ const api: SugarCubeParserAPI = {
 };
 
 describe("SugarCube Macros", () => {
+    describe("MacroInfo", () => {
+        for (const [since, removed, version, availability] of [
+            ["2.1.0", "2.3.0", "2.0.0", "not-yet"],
+            ["2.1.0", "2.3.0", "2.1.0", "available"],
+            ["2.1.0", "2.3.0", "2.2.5", "available"],
+            ["2.1.0", "2.3.0", "2.3.0", "removed"],
+            ["2.1.0", "2.3.0", "2.4.0", "removed"],
+            ["2.1.0", "2.3.0", undefined, "available"],
+            ["2.1.0", "2.3.0", "abc", "available"],
+            [undefined, undefined, "2.0.0", "available"],
+        ] as const) {
+            it(`should say a macro with since ${since} and removed ${removed} is ${availability} at ${version ?? "no version"}`, () => {
+                const info: uut.MacroInfo = {
+                    ...buildMacroInfo({ name: "testy" }),
+                    since: since,
+                    removed: removed,
+                };
+
+                expect(uut.MacroInfo.availability(info, version)).to.equal(
+                    availability,
+                );
+            });
+        }
+
+        for (const [deprecated, version, isDeprecated] of [
+            ["2.1.0", "2.0.0", false],
+            ["2.1.0", "2.1.0", true],
+            ["2.1.0", "2.2.0", true],
+            ["2.1.0", undefined, false],
+            ["2.1.0", "abc", false],
+            [true, "2.0.0", true],
+            [true, undefined, true],
+            [true, "abc", true],
+            [undefined, "2.37.3", false],
+        ] as const) {
+            it(`should say a macro with deprecated ${deprecated} is ${isDeprecated ? "" : "not "}deprecated at ${version ?? "no version"}`, () => {
+                const info: uut.MacroInfo = {
+                    ...buildMacroInfo({ name: "testy" }),
+                    deprecated: deprecated,
+                };
+
+                expect(uut.MacroInfo.isDeprecated(info, version)).to.equal(
+                    isDeprecated,
+                );
+            });
+        }
+    });
+
     describe("argument parsing", () => {
         Object.values(uut.allMacros())
             .filter((macro) => Array.isArray(macro.arguments))
@@ -68,6 +116,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["widget"];
@@ -104,6 +153,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["widget"];
@@ -144,6 +194,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["widget"];
@@ -177,6 +228,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["if"];
@@ -217,6 +269,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -260,6 +313,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -316,6 +370,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -357,6 +412,64 @@ describe("SugarCube Macros", () => {
                 ]);
             });
 
+            it("should capture TwineScript variables with doubled sigils in the range format", () => {
+                const callbacks = new MockCallbacks();
+                const state = buildParsingState({
+                    content: "0123456789\n123456789\n12345678901234",
+                    callbacks: callbacks,
+                });
+                state.currentPassage = buildPassage({
+                    location: Location.create(
+                        "fake-uri",
+                        Range.create(1, 2, 3, 4),
+                    ),
+                });
+                const storyFormatState = {
+                    passageTokens: {},
+                    unclosedMacros: [],
+                    widgetMacroRanges: [],
+                    widgetArgsReferences: [],
+                    api,
+                };
+                const macro = uut.allMacros()["for"];
+
+                macro.parseArgs!(
+                    "__i, $$v range $l",
+                    12,
+                    state,
+                    storyFormatState,
+                );
+
+                expect(callbacks.errors).to.be.empty;
+                expect(callbacks.references).to.eql([
+                    {
+                        contents: "__i",
+                        location: Location.create(
+                            "fake-uri",
+                            Range.create(1, 1, 1, 4),
+                        ),
+                        kind: OSugarCubeSymbolKind.VariableSet,
+                    },
+                    {
+                        contents: "$$v",
+                        location: Location.create(
+                            "fake-uri",
+                            Range.create(1, 6, 1, 9),
+                        ),
+                        kind: OSugarCubeSymbolKind.VariableSet,
+                        opaque: true,
+                    },
+                    {
+                        contents: "$l",
+                        location: Location.create(
+                            "fake-uri",
+                            Range.create(2, 6, 2, 8),
+                        ),
+                        kind: OSugarCubeSymbolKind.Variable,
+                    },
+                ]);
+            });
+
             it("should error on invalid range form syntax", () => {
                 const callbacks = new MockCallbacks();
                 const state = buildParsingState({
@@ -373,6 +486,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -409,6 +523,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -440,6 +555,7 @@ describe("SugarCube Macros", () => {
                     passageTokens: {},
                     unclosedMacros: [],
                     widgetMacroRanges: [],
+                    widgetArgsReferences: [],
                     api,
                 };
                 const macro = uut.allMacros()["for"];
@@ -667,7 +783,7 @@ sugarcube-2:
                 expect(result).to.eql([
                     {
                         name: "macroname",
-                        deprecated: "0.1",
+                        deprecated: true,
                     },
                 ]);
             });
@@ -989,7 +1105,7 @@ sugarcube-2:
                 expect(result).to.eql([
                     {
                         name: "macroname",
-                        deprecated: "0.1",
+                        deprecated: true,
                     },
                 ]);
             });

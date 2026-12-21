@@ -1,6 +1,6 @@
 import { tokenizeTwineScript } from "../sc2/sc2-twinescript";
 import { createVariableAndPropertyReferences } from "../sugarcube-utils";
-import { MacroInfo, parseArgsAsTwineScript } from "./types";
+import { MacroInfo } from "./types";
 
 export const captureMacro: MacroInfo = {
     name: "capture",
@@ -14,14 +14,11 @@ export const captureMacro: MacroInfo = {
 
 export const setMacro: MacroInfo = {
     name: "set",
+    twineScriptArguments: "setter",
     syntax: "<<set expression>>",
     description:
         "Sets story `$variables` and temporary `_variables` based on the given expression.",
     since: "2.0.0",
-    parseArgs: (args, argsIndex, state, sugarcubeState) =>
-        parseArgsAsTwineScript(args, argsIndex, state, sugarcubeState, {
-            isSetterContext: true,
-        }),
 };
 
 export const unsetMacro: MacroInfo = {
@@ -33,16 +30,14 @@ export const unsetMacro: MacroInfo = {
     parseArgs: (args, argsIndex, state, sugarcubeState) => {
         // SugarCube splits the list on commas, semicolons and whitespace
         for (const m of (args ?? "").matchAll(/[^\s,;]+/g)) {
-            createVariableAndPropertyReferences(
-                tokenizeTwineScript(
-                    m[0],
-                    argsIndex + m.index,
-                    state.textDocument,
-                    sugarcubeState,
-                ),
-                state,
+            const tokens = tokenizeTwineScript(
+                m[0],
+                argsIndex + m.index,
+                state.textDocument,
                 sugarcubeState,
             );
+            for (const v of tokens.variables) v.removed = true;
+            createVariableAndPropertyReferences(tokens, state, sugarcubeState);
         }
         return true;
     },

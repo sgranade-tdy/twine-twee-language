@@ -4,12 +4,16 @@
  */
 
 import { Range } from "vscode-languageserver";
+import type { TextDocument } from "vscode-languageserver-textdocument";
 
+import { rangeOf } from "../../../utilities";
 import { ParsingState } from "../../types";
 import { EnumRecord, SugarCubeParsingState } from "../types";
 import {
     ArgumentToken,
+    LinkMarkupData,
     MacroParse,
+    parseSquareBracketedMarkup,
     parseSugarCubeTwineLink,
 } from "./sc2-lexer-parser";
 
@@ -220,11 +224,27 @@ export function macroArgumentTokenToT3LTArg(
     state: ParsingState,
     sugarCubeState: SugarCubeParsingState,
 ): Arg | undefined {
-    let arg = token.text;
-    const range = Range.create(
-        state.textDocument.positionAt(token.at),
-        state.textDocument.positionAt(token.at + token.text.length),
+    return argumentTokenToT3LTArg(token, state.textDocument, (text) =>
+        parseSugarCubeTwineLink(text, 0, token.at, state, sugarCubeState),
     );
+}
+
+/**
+ * Convert a lexed argument token to a T3LT macro arg.
+ *
+ * @param token Lexed argument token.
+ * @param textDocument Document containing the token.
+ * @param parseMarkup Parses the token's link or image markup.
+ * @returns The macro arg, or undefined if the argument token couldn't be converted.
+ */
+export function argumentTokenToT3LTArg(
+    token: ArgumentToken,
+    textDocument: TextDocument,
+    parseMarkup: (text: string) => LinkMarkupData = (text) =>
+        parseSquareBracketedMarkup(text, 0),
+): Arg | undefined {
+    let arg = token.text;
+    const range = rangeOf(token.at, token.at + token.text.length, textDocument);
     if (token.type === MacroParse.Item.Bareword) {
         // This imitates the parsing of Barewords in the original code
         // Though, we turn them into unique Argument types
@@ -315,13 +335,7 @@ export function macroArgumentTokenToT3LTArg(
             range,
         };
     } else if (token.type === MacroParse.Item.SquareBracket) {
-        const markup = parseSugarCubeTwineLink(
-            arg,
-            0,
-            token.at,
-            state,
-            sugarCubeState,
-        );
+        const markup = parseMarkup(arg);
         if (markup.error !== undefined) {
             return undefined;
         }
@@ -763,6 +777,29 @@ export class Parameters {
     }
 
     /**
+     * Find the literals any variant accepts as the argument after the given
+     * ones.
+     * (SRG added for completions)
+     *
+     * @param args The parsed arguments before the one to find literals for.
+     * @returns The literals' values.
+     */
+    literalsAfter(args: Arg[]): Set<string> {
+        const literals = new Set<string>();
+        for (const variant of this.variants) {
+            if (variant.format !== null) {
+                reachableArgIndexes(
+                    variant.format,
+                    new Set([0]),
+                    args,
+                    literals,
+                );
+            }
+        }
+        return literals;
+    }
+
+    /**
      * Whether the variants are empty.
      */
     isEmpty(): boolean {
@@ -806,6 +843,145 @@ interface ArgumentWarning {
     warning: string;
     // Index into arguments
     index: number;
+}
+/**
+ * Does an argument match a literal, as `Variant.validate` matches them?
+ * (SRG added)
+ *
+ * @param value The literal's value.
+ * @param arg The argument.
+ * @returns True if the argument matches.
+ */
+function argMatchesLiteral(value: string, arg: Arg): boolean {
+    if (isAlwaysArgument(arg)) return true;
+    switch (arg.type) {
+        case ArgType.String:
+            return arg.text === value;
+        case ArgType.Bareword:
+            return arg.value === value;
+        case ArgType.Number:
+            return arg.value.toString() === value;
+        case ArgType.Null:
+        case ArgType.Undefined:
+        case ArgType.True:
+        case ArgType.False:
+        case ArgType.NaN:
+            // These types' names are the literals they match
+            return arg.type === value;
+        default:
+            return false;
+    }
+}
+
+/**
+ * Check an argument against a parameter type as `Variant.validate` checks
+ * them.
+ * (SRG added)
+ *
+ * @param type The parameter type.
+ * @param args The arguments.
+ * @param index Index of the argument to check.
+ * @returns The type's message, or null if there is none, and whether the
+ * message is an error rather than a warning.
+ */
+function checkArgType(
+    type: ParameterType,
+    args: Arg[],
+    index: number,
+): [string | null, boolean] {
+    const arg = args[index];
+    if (isAlwaysArgument(arg)) return [null, false];
+    const [message, isError] = type.validate({ arg, index, arguments: args });
+    return [message, message !== null && isError];
+}
+
+/**
+ * Does an argument match a parameter type w/at most a warning?
+ * (SRG added)
+ *
+ * @param type The parameter type.
+ * @param args The arguments.
+ * @param index Index of the argument to match.
+ * @returns True if the argument matches.
+ */
+function argMatchesType(
+    type: ParameterType,
+    args: Arg[],
+    index: number,
+): boolean {
+    return !checkArgType(type, args, index)[1];
+}
+
+/**
+ * Find the argument indexes a format can reach & the literals it accepts
+ * as the argument after the last one.
+ *
+ * Unlike `Variant.validate`, it follows every way the format can match, not
+ * just the first that succeeds.
+ *
+ * (SRG: added for completions)
+ *
+ * @param format The format.
+ * @param starts Argument indexes the format starts matching at.
+ * @param args The arguments.
+ * @param literals Set to add the accepted literals' values to.
+ * @returns The indexes after the arguments the format matches.
+ */
+function reachableArgIndexes(
+    format: Format,
+    starts: ReadonlySet<number>,
+    args: Arg[],
+    literals: Set<string>,
+): Set<number> {
+    const reach = (f: Format, from: ReadonlySet<number>) =>
+        reachableArgIndexes(f, from, args, literals);
+    switch (format.kind) {
+        case FormatKind.Literal:
+        case FormatKind.Type: {
+            const ends = new Set<number>();
+            for (const i of starts) {
+                if (i === args.length) {
+                    if (format.kind === FormatKind.Literal)
+                        literals.add(format.value);
+                } else if (
+                    i < args.length &&
+                    (format.kind === FormatKind.Literal
+                        ? argMatchesLiteral(format.value, args[i])
+                        : argMatchesType(format.type, args, i))
+                ) {
+                    ends.add(i + 1);
+                }
+            }
+            return ends;
+        }
+        case FormatKind.AndNext:
+            return reach(format.right, reach(format.left, starts));
+        case FormatKind.MaybeNext: {
+            const left =
+                format.left === undefined ? starts : reach(format.left, starts);
+            return new Set([...left, ...reach(format.right, left)]);
+        }
+        case FormatKind.Or:
+            return new Set([
+                ...reach(format.left, starts),
+                ...reach(format.right, starts),
+            ]);
+        case FormatKind.Repeat: {
+            const reached = new Set(starts);
+            let frontier: ReadonlySet<number> = starts;
+            while (frontier.size > 0) {
+                const next = new Set<number>();
+                for (const i of reach(format.right, frontier)) {
+                    if (!reached.has(i)) {
+                        reached.add(i);
+                        next.add(i);
+                    }
+                }
+                frontier = next;
+            }
+            return reached;
+        }
+    }
 }
 /**
  * One of the variant of arguments that a macro takes.
@@ -1042,10 +1218,9 @@ class Variant {
 
                 const infoRight = crawl(format.right, argIndex);
                 if (!isFailure(infoRight.status)) {
-                    Object.assign(
-                        infoRight.argFormatTypes,
-                        infoLeft.argFormatTypes,
-                    );
+                    // SRG: return the right side's format types alone. Merging
+                    // the failed left side's types into them overwrote the
+                    // types of the arguments the right side matched.
                     return infoRight;
                 }
 
@@ -1098,50 +1273,25 @@ class Variant {
                     argFormatTypes,
                     correctRank,
                 );
-                if (isAlwaysArgument(arg)) {
+                // (SRG: matching shared with completions)
+                if (argMatchesLiteral(format.value, arg)) {
                     return success;
                 } else if (arg.type === ArgType.String) {
-                    if (arg.text === format.value) {
-                        return success;
-                    } else {
-                        return makeError(
-                            Status.Failure,
-                            `Found string, but its value was not the expected '${format.value}'`,
-                            argIndex,
-                            argFormatTypes,
-                            correctTypeRank,
-                        );
-                    }
+                    return makeError(
+                        Status.Failure,
+                        `Found string, but its value was not the expected '${format.value}'`,
+                        argIndex,
+                        argFormatTypes,
+                        correctTypeRank,
+                    );
                 } else if (arg.type === ArgType.Bareword) {
-                    if (arg.value === format.value) {
-                        return success;
-                    } else {
-                        return makeError(
-                            Status.Failure,
-                            `Found text, but its value was not the expected '${format.value}'`,
-                            argIndex,
-                            argFormatTypes,
-                            correctTypeRank,
-                        );
-                    }
-                } else if (
-                    // Handle cases that have their own ArgType but make sense to be literals.
-                    (format.value === "null" && arg.type === ArgType.Null) ||
-                    (format.value === "undefined" &&
-                        arg.type === ArgType.Undefined) ||
-                    (format.value === "true" && arg.type === ArgType.True) ||
-                    (format.value === "false" && arg.type === ArgType.False) ||
-                    (format.value === "NaN" && arg.type === ArgType.NaN)
-                ) {
-                    return success;
-                } else if (
-                    arg.type === ArgType.Number &&
-                    arg.value.toString() === format.value
-                ) {
-                    // TODO: Due to IEEE-754 floats display not being completely sane to compare as
-                    // strings, it would probably be a good idea to warn the user if their format
-                    // contains literals that look like they're meant to be floats.
-                    return success;
+                    return makeError(
+                        Status.Failure,
+                        `Found text, but its value was not the expected '${format.value}'`,
+                        argIndex,
+                        argFormatTypes,
+                        correctTypeRank,
+                    );
                 } else {
                     return makeError(
                         Status.Failure,
@@ -1162,20 +1312,10 @@ class Variant {
                         argIndex,
                         {},
                     );
-                } else if (isAlwaysArgument(arg)) {
-                    return makeSuccess(
-                        argIndex + 1,
-                        argFormatTypes,
-                        correctRank,
-                    );
                 }
 
-                const [resultMsg, isError] = type.validate({
-                    arg,
-                    index: argIndex,
-                    arguments: args,
-                });
-
+                // (SRG: checking shared with completions)
+                const [resultMsg, isError] = checkArgType(type, args, argIndex);
                 if (resultMsg !== null) {
                     if (isError) {
                         // Failure -- Error

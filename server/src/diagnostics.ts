@@ -16,15 +16,26 @@ import {
     TwineDiagnosticSource,
 } from "@tt3/shared";
 import type { ProjectIndex, References } from "./project-index";
-import { Label, DiagnosticFix, TwineDiagnostic } from "./types";
+import {
+    Label,
+    DiagnosticFix,
+    DiagnosticFixes,
+    TwineDiagnostic,
+} from "./types";
+import { rangeOf } from "./utilities";
 
 /**
- * What a diagnostic carries in its `data` field.
+ * Fix data in a diagnostic.
  */
-export interface DiagnosticData {
-    /** Edit that fixes the diagnostic. */
-    fix: TextEdit;
+export interface DiagnosticDataFix {
+    title: string;
+    edit: TextEdit;
 }
+
+/**
+ * What a diagnostic has in its `data` field.
+ */
+export type DiagnosticData = DiagnosticFixes<DiagnosticDataFix>;
 
 /**
  * Metadata for diagnostic.
@@ -46,6 +57,15 @@ interface DiagnosticMetadata {
 }
 
 const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
+    [DiagnosticCodes.Deprecated]: {
+        message: "This is deprecated in this version of the story format",
+        severity: DiagnosticSeverity.Warning,
+        tags: [DiagnosticTag.Deprecated],
+    },
+    [DiagnosticCodes.IgnoredInThisVersion]: {
+        message: "This is ignored in this version of the story format",
+        severity: DiagnosticSeverity.Warning,
+    },
     [DiagnosticCodes.IncorrectJavaScript]: {
         message: "Incorrect JavaScript",
     },
@@ -66,6 +86,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         message: "This passage was defined elsewhere",
         severity: DiagnosticSeverity.Warning,
     },
+    [DiagnosticCodes.NotAvailableYet]: {
+        message:
+            "This isn't available until a later version of the story format",
+    },
     [DiagnosticCodes.PassageHeaderTextAfterMetadata]: {
         message: "Passage headers can't have text after metadata",
     },
@@ -78,6 +102,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.PassageTagsAfterMetadata]: {
         message: "Tags need to come before metadata",
+    },
+    [DiagnosticCodes.Removed]: {
+        message:
+            "This was removed from this version of the story format and doesn't work",
     },
     [DiagnosticCodes.ReplacesStoryData]: {
         message: "This replaces existing StoryData; is that intentional?",
@@ -108,9 +136,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.ChapbookFunctionMissingFirstArgument]: {
         message: "Requires a first argument",
-    },
-    [DiagnosticCodes.ChapbookFunctionNotAvailable]: {
-        message: "This isn't available in this version of Chapbook",
     },
     [DiagnosticCodes.ChapbookFunctionWillIgnoreFirstArgument]: {
         message: "Will ignore this first argument",
@@ -175,10 +200,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     [DiagnosticCodes.ChapbookRevealLinkMissingProperty]: {
         message: 'Either the "passage" or "text" property must be defined',
     },
-    [DiagnosticCodes.ChapbookStoryFormatVersionMismatch]: {
-        message: "Story format version doesn't match what's needed",
-        severity: DiagnosticSeverity.Warning,
-    },
     [DiagnosticCodes.ChapbookUnknownEngineTemplateFunction]: {
         message: "Unrecognized engine template function",
         severity: DiagnosticSeverity.Warning,
@@ -197,35 +218,11 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
         severity: DiagnosticSeverity.Warning,
     },
     // SugarCube
-    [DiagnosticCodes.SugarCubeApiNotAvailable]: {
-        message: "This isn't available until a later version of SugarCube",
-    },
-    [DiagnosticCodes.SugarCubeDeprecatedApi]: {
-        message: "This is deprecated in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-        tags: [DiagnosticTag.Deprecated],
-    },
-    [DiagnosticCodes.SugarCubeDeprecatedApiRemoved]: {
-        message: "This can't be read in this version of SugarCube",
-    },
-    [DiagnosticCodes.SugarCubeDeprecatedSpecialPassage]: {
-        message:
-            "This special passage is deprecated in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-    },
-    [DiagnosticCodes.SugarCubeDeprecatedTag]: {
-        message: "This tag is deprecated in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-    },
     [DiagnosticCodes.SugarCubeEitherDataPassageOrHref]: {
         message: `Both "data-passage" and "href" attributes aren't allowed`,
     },
     [DiagnosticCodes.SugarCubeElseIfAfterElse]: {
         message: "<<elseif>> can't come after an <<else>>",
-    },
-    [DiagnosticCodes.SugarCubeEndmacroDeprecated]: {
-        message: "<<endmacro>> is deprecated; use <</macro>> instead",
-        severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeExpectedArguments]: {
         message: "Expected arguments",
@@ -233,6 +230,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.SugarCubeExpectedNoArguments]: {
         message: "Expected no arguments",
+        severity: DiagnosticSeverity.Warning,
+    },
+    [DiagnosticCodes.SugarCubeHiddenMacro]: {
+        message: "SugarCube won't run this macro",
         severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeIncorrectRangeSyntax]: {
@@ -261,14 +262,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     [DiagnosticCodes.SugarCubeMacroHasNoClosingMacro]: {
         message:
             "This macro isn't a container and so doesn't have a closing macro",
-    },
-    [DiagnosticCodes.SugarCubeMacroNotAvailable]: {
-        message:
-            "This macro isn't available until a later version of SugarCube",
-    },
-    [DiagnosticCodes.SugarCubeMacroRemoved]: {
-        message:
-            "This macro was removed and isn't availabe in this version of SugarCube",
     },
     [DiagnosticCodes.SugarCubeMissingCloseMacro]: {
         message: "Matching close macro not found",
@@ -305,19 +298,6 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     [DiagnosticCodes.SugarCubeTooManyChildMacros]: {
         message: "Parent macro can't have this many of this child macro",
     },
-    [DiagnosticCodes.SugarCubeUnsupporedMediaPassageTags]: {
-        message: "Unsupported in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-    },
-    [DiagnosticCodes.SugarCubeUnsupporedSpecialPassage]: {
-        message:
-            "This special passage isn't supported in this version of SugarCube",
-        severity: DiagnosticSeverity.Warning,
-    },
-    [DiagnosticCodes.SugarCubeUnexpectedBareVariable]: {
-        message: "Non-string receivers are okay, but are often a mistake",
-        severity: DiagnosticSeverity.Warning,
-    },
     [DiagnosticCodes.SugarCubeUnexpectedWidgetVariable]: {
         message:
             "This variable name typically only exists inside <<widget>> macros; consider renaming it",
@@ -325,6 +305,10 @@ const DiagnosticMetadata: Record<DiagnosticCode, DiagnosticMetadata> = {
     },
     [DiagnosticCodes.SugarCubeUnknownMacro]: {
         message: "Unrecognized macro",
+        severity: DiagnosticSeverity.Warning,
+    },
+    [DiagnosticCodes.SugarCubeUnquotedReceiver]: {
+        message: "Receivers take a variable's name as a quoted string",
         severity: DiagnosticSeverity.Warning,
     },
     [DiagnosticCodes.SugarCubeVariableNeverSet]: {
@@ -387,7 +371,7 @@ export function disabledDiagnosticsFromPassageTagLabels(
  * @param end End location in the text of the diagnostic message.
  * @param textDocument Document to which the diagnostic applies.
  * @param message Diagnostic message to override the default message associated with the code.
- * @param fix Quick fix for the diagnostic, if it has one.
+ * @param fixesFor Quick fixes for the diagnostic, if any.
  */
 export function createDiagnostic(
     code: DiagnosticCode,
@@ -395,7 +379,7 @@ export function createDiagnostic(
     end: number,
     textDocument: TextDocument,
     message?: string,
-    fix?: DiagnosticFix,
+    fixes?: DiagnosticFixes,
 ): TwineDiagnostic {
     const diagnostic = createDiagnosticFromRange(
         code,
@@ -405,18 +389,19 @@ export function createDiagnostic(
         },
         message,
     );
-    if (fix) {
-        const data: DiagnosticData = {
-            fix: TextEdit.replace(
-                Range.create(
-                    textDocument.positionAt(fix.start),
-                    textDocument.positionAt(fix.end),
-                ),
-                fix.newText,
-            ),
-        };
-        diagnostic.data = data;
+    const toEdit = (fix: DiagnosticFix): DiagnosticDataFix => ({
+        title: fix.title,
+        edit: TextEdit.replace(
+            rangeOf(fix.start, fix.end, textDocument),
+            fix.newText,
+        ),
+    });
+    const data: DiagnosticData = {};
+    if (fixes?.preferredFix) data.preferredFix = toEdit(fixes.preferredFix);
+    if (fixes?.otherFixes?.length) {
+        data.otherFixes = fixes.otherFixes.map(toEdit);
     }
+    if (data.preferredFix || data.otherFixes) diagnostic.data = data;
     return diagnostic;
 }
 
@@ -446,14 +431,30 @@ export function createDiagnosticFromRange(
 }
 
 /**
- * Get the edit that fixes a diagnostic.
+ * Whether a value is a diagnostic's fix.
+ */
+function isDiagnosticDataFix(value: unknown): value is DiagnosticDataFix {
+    const fix = value as Partial<DiagnosticDataFix> | undefined;
+    return typeof fix?.title === "string" && TextEdit.is(fix.edit);
+}
+
+/**
+ * Get the fixes offered by a diagnostic.
  *
  * @param diagnostic Diagnostic.
- * @returns The edit, or undefined if there's none.
+ * @returns The diagnostic's valid fixes.
  */
-export function diagnosticFix(diagnostic: Diagnostic): TextEdit | undefined {
-    const fix = (diagnostic.data as Partial<DiagnosticData> | undefined)?.fix;
-    return TextEdit.is(fix) ? fix : undefined;
+export function diagnosticFixes(diagnostic: Diagnostic): DiagnosticData {
+    const data = diagnostic.data as Partial<DiagnosticData> | undefined;
+    const fixes: DiagnosticData = {};
+    if (isDiagnosticDataFix(data?.preferredFix)) {
+        fixes.preferredFix = data.preferredFix;
+    }
+    const otherFixes = Array.isArray(data?.otherFixes)
+        ? data.otherFixes.filter(isDiagnosticDataFix)
+        : [];
+    if (otherFixes.length) fixes.otherFixes = otherFixes;
+    return fixes;
 }
 
 /**

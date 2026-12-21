@@ -10,7 +10,6 @@ import type { DiagnosticCode } from "@tt3/shared";
 import { improveAcornErrorMessage } from "./acorn-errors";
 import { ParserWithState } from "./acorn-errors/parser-state";
 import { ParseEcmaVersion, ScopeEcmaVersion } from "./ecma-version";
-import { createLocationFor } from "./parser";
 import {
     StoryFormatParsingState,
     capturePreSemanticTokenFor,
@@ -34,6 +33,7 @@ import {
 } from "./script-analysis";
 import { ETokenType, TokenModifier, TokenType } from "./semantic-tokens";
 import { Label, DiagnosticFix } from "./types";
+import { createLocationFor } from "./utilities";
 
 /**
  * Conversion from Javascript typeof string to semantic token type.
@@ -59,12 +59,27 @@ const typeofToSemantic: Record<string, TokenType> = {
  * - `global-export`: a name written as `window.<name>` or `globalThis.<name>`,
  *   which makes it an actual factual global.
  * - `unbound-name`: a bare name nothing binds where it's used.
+ * - `template-definition`: a SugarCube template name a `Template.add` call
+ *   defines.
+ * - `template-reference`: a SugarCube template name another `Template` method
+ *   is passed.
+ * - `audio-track-definition`, `audio-group-definition`, `playlist-definition`:
+ *   a SugarCube audio ID a `SimpleAudio` collection's `add` call defines.
+ * - `audio-track-reference`, `audio-group-reference`: a SugarCube audio ID in
+ *   a `SimpleAudio.select` selector.
  */
 export type ScriptOccurrenceRole =
     | "conditional-reference"
     | "root-declaration"
     | "global-export"
-    | "unbound-name";
+    | "unbound-name"
+    | "template-definition"
+    | "template-reference"
+    | "audio-track-definition"
+    | "audio-group-definition"
+    | "playlist-definition"
+    | "audio-track-reference"
+    | "audio-group-reference";
 
 /**
  * Label for a parsed javascript variable.
@@ -78,6 +93,25 @@ export interface JSVariableLabel extends Label, Sigiled, Shorthand, ValueShape {
      * Whether the variable is being assigned to.
      */
     assigned?: boolean;
+    /**
+     * Whether the variable is being removed (`delete`, `<<unset>>`).
+     */
+    removed?: boolean;
+    /**
+     * Edit, by document offsets, that turns this story-variable reference
+     * into a reference to the temporary variable of the same name, if one
+     * local edit can.
+     */
+    temporaryForm?: TextReplacement;
+}
+
+/**
+ * A replacement of the text between two offsets.
+ */
+export interface TextReplacement {
+    start: number;
+    end: number;
+    newText: string;
 }
 
 /**
@@ -149,7 +183,7 @@ export interface TokenizedJSDiagnostic {
     message: string;
     start: number;
     end: number;
-    fix?: DiagnosticFix;
+    preferredFix?: DiagnosticFix;
 }
 
 /**
@@ -162,6 +196,13 @@ export interface ScriptVariableOccurrence extends ValueShape {
     rangeText?: string;
     at: number;
     assigned: boolean;
+    /** Whether the occurrence removes the variable (`delete`). */
+    removed?: boolean;
+    /**
+     * Edit, by offsets in the script text, that turns this story-variable
+     * reference into a reference to the temporary variable of the same name.
+     */
+    temporaryForm?: TextReplacement;
     sigilOutsideRange?: boolean;
     shorthand?: boolean;
     role?: ScriptOccurrenceRole;
@@ -206,7 +247,7 @@ export interface ScriptDiagnosticOccurrence {
     message: string;
     text: string;
     at: number;
-    fix?: DiagnosticFix;
+    preferredFix?: DiagnosticFix;
 }
 
 /**
@@ -444,6 +485,25 @@ type IdentifierRole = "declaration" | "reference" | "neither";
  */
 export function parentOf(ancestors: acorn.Node[]): acorn.AnyNode | undefined {
     return ancestors[ancestors.length - 2] as acorn.AnyNode | undefined;
+}
+
+/**
+ * Is a node the operand of `delete` (as in `delete a.b`)?
+ *
+ * @param node Node to check.
+ * @param ancestors Node's ancestors, ending with the node.
+ * @returns True if the node is being deleted.
+ */
+export function isDeleteOperand(
+    node: acorn.Node,
+    ancestors: acorn.Node[],
+): boolean {
+    const parent = parentOf(ancestors);
+    return (
+        parent?.type === "UnaryExpression" &&
+        parent.operator === "delete" &&
+        parent.argument === node
+    );
 }
 
 /**
@@ -935,7 +995,7 @@ function findOuterClassVariable(
  * @param ast AST to analyze.
  * @returns The scope manager.
  */
-function analyzeScopes(ast: acorn.Node): eslintScope.ScopeManager {
+export function analyzeScopes(ast: acorn.Node): eslintScope.ScopeManager {
     const program = toProgram(ast);
     return eslintScope.analyze(program, {
         ecmaVersion: ScopeEcmaVersion,
@@ -1947,7 +2007,7 @@ export function valueTextProperties(
  * @returns Top-most node in the AST, or undefined if the parsing failed, and
  * the strict parse's error if the loose parse was used.
  */
-function parseJS(
+export function parseJS(
     text: string,
     isProgram: boolean,
     offset = 0,
@@ -2096,6 +2156,16 @@ export function tokenizeJavaScript(
                     document,
                 ),
                 assigned: variable.assigned,
+                ...(variable.removed ? { removed: true } : {}),
+                ...(variable.temporaryForm
+                    ? {
+                          temporaryForm: {
+                              ...variable.temporaryForm,
+                              start: offset + variable.temporaryForm.start,
+                              end: offset + variable.temporaryForm.end,
+                          },
+                      }
+                    : {}),
                 ...sigilFlag(variable),
                 ...shorthandFlag(variable),
                 ...shapeFlags(variable),
@@ -2113,12 +2183,12 @@ export function tokenizeJavaScript(
                 message: d.message,
                 start: offset + d.at,
                 end: offset + d.at + d.text.length,
-                ...(d.fix
+                ...(d.preferredFix
                     ? {
-                          fix: {
-                              start: offset + d.fix.start,
-                              end: offset + d.fix.end,
-                              newText: d.fix.newText,
+                          preferredFix: {
+                              ...d.preferredFix,
+                              start: offset + d.preferredFix.start,
+                              end: offset + d.preferredFix.end,
                           },
                       }
                     : {}),

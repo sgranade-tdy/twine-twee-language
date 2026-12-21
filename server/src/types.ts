@@ -22,13 +22,23 @@ export interface TwineDiagnostic extends Diagnostic {
  * to `end` with `newText`.
  */
 export interface DiagnosticFix {
+    title: string;
     start: number;
     end: number;
     newText: string;
 }
 
 /**
- * Token: an identifier and its zero-based index into the containing document.
+ * The fixes a diagnostic offers: at most one preferred fix, which an
+ * editor's auto-fix applies, and any others.
+ */
+export interface DiagnosticFixes<Fix = DiagnosticFix> {
+    preferredFix?: Fix;
+    otherFixes?: Fix[];
+}
+
+/**
+ * An identifier and its zero-based index into the containing document.
  */
 export interface Token {
     /**

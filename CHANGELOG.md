@@ -29,13 +29,30 @@ Four big changes:
 - Now auto-completes object properties from expressions like `var['prop'] = { prop1: 2 }`.
 - Go to definition now works on properties of story variables like `{player.hp}` or `$player.hp`.
 - When building a story, duplicated passages are replaced by the final defined version of those passages and a warning raised.
-- SugarCube: Story variables and properties in script passages and `<<script>>` macros are now properly indexed, including `State.variables.var` and `state.temporary.temp` variables.
-- SugarCube: Warns if a passage uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since SugarCube doesn't expose those variables.
-- SugarCube: Warns on use of deprecated API methods, property reads, task objects (like `prerender`), and `Config` settings.
-- SugarCube: Special story variables `_args` and `_contents` now produce warnings if used outside of `<<widget>>` macros.
-- SugarCube: Reports if you use API functions or object methods that don't yet exist in your version of SugarCube.
-- SugarCube: Completions now include API methods and objects as well as the `setup` and `settings` objects.
-- SugarCube: Macros inside link setters (such as `[[passage][<<set $var to 1>>]]`) now generate a warning about them not being evaluated.
+- SugarCube: Story variables and properties in script passages and `<<script>>` macros are now indexed, including `State.variables.var` and `state.temporary.temp` variables.
+- SugarCube: A bunch of new additions to completions:
+    - API methods and objects.
+    - The `setup` and `settings` objects.
+    - Special passage names and tags.
+    - Passage names in macro arguments and attributes.
+    - Keywords in macro arguments and TwineScript.
+    - Audio tracks, groups, and playlist IDs.
+    - Templates.
+    - Members of the custom macro's `this` object and passage objects from `Story.get()` or `Story.find()`.
+    - Widget special variables (`$args` (before 2.36.0), and `_args` and `_contents` (after 2.36.0)).
+- SugarCube: New quick fixes:
+    - Unquoted variable names in receivers.
+    - `Config.saves.slots` when deprecated.
+    - Deprecated macros that have drop-in replacements.
+    - Deprecated `$args` in widgets when used as of SugarCube 2.36.0.
+- SugarCube: A bunch of new warnings:
+    - If a passage uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since SugarCube doesn't expose those variables.
+    - Use of deprecated API methods, property reads, task objects (like `prerender`), `Config` settings, variables (like `$args` in widgets as of SugarCube 2.36.0), custom macro's `this` properties (like `this.contextHas()`) , and passage objects from e.g. `Story.get()`.
+    - SugarCube: A macro that'll be output as plain text instead of actually run because it's inside markup, like `<a title="<<print $x>>">` or `[[<<print $x>>|P]]` or an `<svg>` element.
+    - Special story variables `_args` and `_contents` used outside of `<<widget>>` macros.
+    - Use of API functions or object methods that don't yet exist in your version of SugarCube.
+    - Macros inside link setters (such as `[[passage][<<set $var to 1>>]]`), since they're not evaluated.
+    - Deprecated macros, which previously were only marked as deprecated but raised no warning.
 - Chapbook: Story variables and properties in script passages and `[JavaScript]` modifier blocks are now properly indexed, including those set in calls to `engine.state.set()`.
 - Chapbook: Warns if an insert, var section, or `[Javascript]` block uses a name declared in story JavaScript with `var`, `let`, `const`, `function` or `class`, since Chapbook doesn't expose those variables.
 
@@ -59,8 +76,6 @@ Four big changes:
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
 - SugarCube: Improved syntax highlighting of twee links.
 - SugarCube: Fixed parsing of special variables in `<<script>>` macros.
-- SugarCube: Now includes story variables and properties only assigned to in e.g. `<<set>>` macros in completions.
-- SugarCube: Completions no longer miss variables like `$_variable` or `_$variable`
 - SugarCube: No longer incorrectly indexes apparent story variables in non-data HTML attributes.
 - SugarCube: Now correctly places the end of diagnostic squiggles on TwineScript expressions.
 - SugarCube: Now indexes variables and expressions used in passage parameters (e.g. `<<goto $q>>`).
@@ -68,6 +83,19 @@ Four big changes:
 - SugarCube: Now properly indexes image links.
 - SugarCube: Now properly handles comma-separated lists in `<<unset>>`.
 - SugarCube: The `<<choice>>` macro is now named "choice" and not "actions", whoops.
+- SugarCube: Variables with multiple sigils now index properly, for those of you using `$$cashmoney` as a variable name or accessors like `$x[$$key]` in passage text.
+- SugarCube: Properties that contain word operators like `$p.to` no longer cause wrong errors.
+- SugarCube: Quotes or word operators in TwineScript template literals like ``<<set $m to `it's ${$x to 1}` + 'a'>>`` no longer cause wrong errors.
+- SugarCube: Now matches attribute names case-insensitively the way SugarCube does, fixing references, diagnostics, and completions for case-mixed attributes.
+- SugarCube: No longer incorrectly finds macros and markup inside `<svg>` tags.
+- SugarCube: Now lets strings in macro arguments span multiple lines.
+- SugarCube: Now parses image markup in `<style>` blocks.
+- SugarCube: A bunch of fixes to completions:
+    - Now includes story variables and properties only assigned to in e.g. `<<set>>` macros.
+    - They no longer miss variables like `$_variable` or `_$variable` or properties after an API object's name like `Save.browser`.
+    - Member-less API objects now show up in completions, as do properties on the `SugarCube` object.
+    - Only offers closing macros after `<</`.
+- Chapbook: Passage names and tags with special characters like `$` now complete properly.
 
 ## [1.1.5] - 2026 04 12
 

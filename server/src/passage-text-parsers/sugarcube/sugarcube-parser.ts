@@ -1,11 +1,4 @@
-import { Range } from "vscode-languageserver";
-
 import { DiagnosticCodes } from "@tt3/shared";
-import {
-    capturePreSemanticTokenFor,
-    ParsingState,
-    tokenizeWithScratchState,
-} from "../types";
 import { createDiagnosticFromRange } from "../../diagnostics";
 import { EmbeddedDocument } from "../../embedded-languages";
 import {
@@ -13,9 +6,10 @@ import {
     TokenizedJS,
     tokenizeJavaScript,
 } from "../../js-parser";
+import { tokenize } from "../../js-tokenize";
 import {
     createSymbolFor,
-    findAndParseHtml,
+    logDiagnostic,
     logDiagnosticFor,
     logRawDiagnostic,
     logSemanticTokenFor,
@@ -24,13 +18,44 @@ import {
 import { ParseLevel } from "../../parser-types";
 import { ProjectIndex, ProjSymbol } from "../../project-index";
 import { ETokenModifier, ETokenType } from "../../semantic-tokens";
+import { rangeOf } from "../../utilities";
+
 import {
-    eraseMatches,
-    isVersionAtLeast,
-    isVersionBefore,
-} from "../../utilities";
-import { allMacros, MacroInfo, MacroParent } from "./macros";
+    capturePreSemanticTokenFor,
+    ParsingState,
+    tokenizeWithScratchState,
+} from "../types";
+import {
+    allMacros,
+    MacroInfo,
+    MacroParent,
+    parseArgsAsTwineScript,
+} from "./macros";
+import {
+    audioFirstArgument,
+    audioIdSymbolKinds,
+    audioSelectorIds,
+    definesAudioId,
+    isAudioId,
+    trimAudioId,
+} from "./sugarcube-audio";
+import {
+    ClaimedMarkup,
+    MacroWalk,
+    scriptMacroLanguage,
+} from "./sugarcube-macro-walk";
 import { createSugarCubeScriptExtractor } from "./sugarcube-script-symbols";
+import {
+    findSpecialPassage,
+    findSpecialTag,
+    isDeprecated,
+    isSupported,
+} from "./sugarcube-special-names";
+import {
+    areTemplatesAvailable,
+    bareUrlPattern,
+    templateNamePattern,
+} from "./sugarcube-templates";
 import {
     MacroLocationInfo,
     OSugarCubeSymbolKind,
@@ -38,9 +63,16 @@ import {
     SugarCubeParsingState,
     SugarCubeSymbolKind,
 } from "./types";
-import { createVariableAndPropertyReferences } from "./sugarcube-utils";
 import {
+    createVariableAndPropertyReferences,
+    reportDeprecatedWidgetArgs,
+} from "./sugarcube-utils";
+import {
+    ArgumentToken,
+    LinkMarkupData,
     MacroParse,
+    parseSquareBracketedMarkup,
+    parseSugarCubeImageSource,
     parseSugarCubePassageRefOrTwinescriptExpr,
     parseSugarCubeTwineLink,
     tokenizeMacroArguments,
@@ -88,7 +120,7 @@ export function getSugarCubeDefinitions(
 }
 
 /**
- * Regex to match bare SugarCube 2 variables.
+ * Regex to match SugarCube 2 naked variables in passage text.
  * Supported syntax:
  *   $variable
  *   $variable.property
@@ -100,15 +132,15 @@ export function getSugarCubeDefinitions(
  * In any of the above, the `$` sigil (for global variables) can be
  * replaced by `_` (for temporary variables).
  */
-const bareVariableRegex = new RegExp(
+const nakedVariableRegex = new RegExp(
     [
-        `(?:(?<!\\w)${SC2Patterns.variableWithSigil})`, // variable
+        `(?:(?:(?<!\\w)|(?<=(?<!_)(?:__)+))${SC2Patterns.nakedVariable})`, // variable
         `(?:`,
         [
             `(?:\\.(?:${SC2Patterns.identifier}))`, // property
             `(?:\\[(?:\\d+)\\])`, // numeric accessor
             `(?:\\[(?:("|')(?:\\\\.|(?!\\\\|\\1).)+\\1)\\])`, // string accessor
-            `(?:\\[(?:${SC2Patterns.variableWithSigil})\\])`, // variable accessor
+            `(?:\\[(?:${SC2Patterns.twineScriptVariable})\\])`, // variable accessor
         ].join("|"),
         `)*`,
     ].join(""),
@@ -165,20 +197,20 @@ function parseAsJavaScript(
 }
 
 /**
- * Parse bare variables.
+ * Parse naked variables (i.e. sigiled variables in passage text).
  *
  * @param passageText Passage text to parse.
  * @param textIndex Index of the text in the document (zero-based).
  * @param state Parsing state.
  * @param sugarcubeState SugarCube-specific parsing state.
  */
-function parseBareVariables(
+function parseNakedVariables(
     passageText: string,
     textIndex: number,
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
 ): void {
-    for (const m of passageText.matchAll(bareVariableRegex)) {
+    for (const m of passageText.matchAll(nakedVariableRegex)) {
         createVariableAndPropertyReferences(
             tokenizeTwineScript(
                 m[0],
@@ -188,6 +220,40 @@ function parseBareVariables(
             ),
             state,
             sugarcubeState,
+        );
+    }
+}
+
+// SugarCube's template markup (`?name`), w/the name in group 1, and its bare
+// URLs, which it matches first
+const templateOrUrlRegex = new RegExp(
+    `${bareUrlPattern}|\\?(${templateNamePattern})`,
+    "g",
+);
+
+/**
+ * Parse template markup (`?name`) in passage markup.
+ *
+ * @param passageText Passage text to parse.
+ * @param textIndex Index of the text in the document (zero-based).
+ * @param state Parsing state.
+ */
+function parseTemplates(
+    passageText: string,
+    textIndex: number,
+    state: ParsingState,
+): void {
+    if (!areTemplatesAvailable(state.storyFormat?.formatVersion)) return;
+    for (const m of passageText.matchAll(templateOrUrlRegex)) {
+        const name = m[1];
+        if (name === undefined) continue;
+        state.callbacks.onSymbolReference(
+            createSymbolFor(
+                name,
+                textIndex + m.index + 1,
+                OSugarCubeSymbolKind.Template,
+                state.textDocument,
+            ),
         );
     }
 }
@@ -318,12 +384,39 @@ function parseAndRemoveTwineLinks(
     return passageText;
 }
 
-const macroRegex = new RegExp(SC2Patterns.fullMacro, "gm");
-const scriptMacroRegex = new RegExp(SC2Patterns.scriptMacro);
 const macroInASetterRegex = new RegExp(
     `(\\[\\[[^\\]]*\\]\\[.*?)((?:(?:${SC2Patterns.fullMacro}).*?)+)\\]`,
     "gm",
 );
+
+/**
+ * The warning message for a macro that claimed markup or an SVG block hides.
+ *
+ * @param markup The claimed markup or SVG block.
+ * @returns The message.
+ */
+function hiddenMacroMessage(markup: ClaimedMarkup): string {
+    const partOf = (what: string) =>
+        `SugarCube won't run a macro here because it's part of the ${what} before it.`;
+    switch (markup.svgBlock !== undefined ? "svg-block" : markup.kind) {
+        case "svg-block":
+            return "SugarCube won't run a macro inside an `<svg>` element.";
+        case "html":
+        case "svg":
+            return 'SugarCube won\'t run a macro inside an HTML tag. To set an attribute from TwineScript, use an attribute directive, like `@title="$x"`.';
+        case "link":
+        case "image":
+            return "SugarCube won't run a macro inside link markup. Link text is evaluated as TwineScript, not markup. To build a link with macros, use `<<link>>`.";
+        case "url":
+            return partOf("URL");
+        case "variable":
+            return partOf("naked variable");
+        case "style":
+            return partOf("`@@` style");
+        case "italics":
+            return partOf("`//` italics");
+    }
+}
 
 /**
  * Tokenize a receiver as the target of an opaque assignment.
@@ -331,10 +424,11 @@ const macroInASetterRegex = new RegExp(
  * Only the path the receiver writes is marked written and opaque. Anything
  * else inside it, like an index variable in `$a[_i]`, stays a read.
  *
- * @param receiver Quoted receiver text (w/o the quotes).
+ * @param receiver Receiver text (w/o the quotes).
  * @param at Index of the receiver in the larger document (zero-based).
  * @param state Parsing state.
  * @param sugarcubeState SugarCube-specific parsing state.
+ * @param captureSemanticTokens Whether to capture the receiver's semantic tokens.
  * @returns Tokenized receiver, or undefined if it can't be an assignment target.
  */
 function tokenizeReceiverTarget(
@@ -342,6 +436,7 @@ function tokenizeReceiverTarget(
     at: number,
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
+    captureSemanticTokens = true,
 ): TokenizedJS | undefined {
     // Let the parser find the written path by assigning to the receiver.
     // The stand-in value adds no references, and its semantic tokens
@@ -358,13 +453,73 @@ function tokenizeReceiverTarget(
                 { isSetterContext: true, isProgram: false },
             ),
         (t, tokens) =>
-            tokens.error === undefined && t.at < end ? t : undefined,
+            captureSemanticTokens && tokens.error === undefined && t.at < end
+                ? t
+                : undefined,
     );
     if (tokens.error !== undefined) return undefined;
 
     // Receivers are opaque so we don't have to model each macro's value
     markTokenAssignmentsOpaque(tokens);
     return tokens;
+}
+
+/**
+ * Quote an unquoted receiver argument so it names the variable.
+ *
+ * SugarCube's receiver macros take only names that start with a sigil
+ * and treat it as TwineScript.
+ *
+ * @param receiver Receiver argument's text.
+ * @param at Index where the receiver occurs in the document (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ * @returns The text in double quotes, or single quotes if it contains a
+ * double quote, or undefined if quoting doesn't make a name or the text
+ * contains both kinds of quote.
+ */
+function quoteReceiver(
+    receiver: string,
+    at: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): string | undefined {
+    if (receiver[0] !== "$" && receiver[0] !== "_") return undefined;
+    if (
+        tokenizeReceiverTarget(receiver, at, state, sugarcubeState, false) ===
+        undefined
+    ) {
+        return undefined;
+    }
+    if (!receiver.includes('"')) return `"${receiver}"`;
+    if (!receiver.includes("'")) return `'${receiver}'`;
+    return undefined;
+}
+
+/**
+ * A bareword macro argument that SugarCube evaluates rather than treating
+ * as a literal (c.f. `parseArgs` in `src/markup/parserlib.js`).
+ */
+const evaluatedBarewordRegex = new RegExp(
+    `^(?:${SC2Patterns.twineScriptVariable}|(?:settings|setup)[.[])`,
+);
+
+/**
+ * Surround an unquoted receiver argument with back-ticks so that its value
+ * names the variable.
+ *
+ * @param receiver Receiver argument's text.
+ * @returns The text in back-ticks, or undefined if back-ticking changes
+ * what SugarCube does with it.
+ */
+function backTickReceiver(receiver: string): string | undefined {
+    if (receiver.includes("`")) return undefined;
+    // SugarCube evaluates a bareword argument only if it starts with a
+    // variable or with `setup` or `settings` property access. Other barewords
+    // are literals, so back-ticking them would change their value. A back-tick
+    // inside the text would end the back-ticked expression.
+    if (!evaluatedBarewordRegex.test(receiver)) return undefined;
+    return `\`${receiver}\``;
 }
 
 /**
@@ -387,11 +542,17 @@ function parseMacroArgs(
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
 ): void {
-    // If we have information about a macro and it has a custom parser function, call it
     if (macroInfo?.parseArgs !== undefined) {
+        // If we have information about a macro and it has a custom parser function, call it
         if (macroInfo.parseArgs(args, argsIndex, state, sugarcubeState)) {
             return; // A return of true means we're done parsing
         }
+    } else if (macroInfo?.twineScriptArguments !== undefined) {
+        // If it parses its args as TwineScript, then do that
+        parseArgsAsTwineScript(args, argsIndex, state, sugarcubeState, {
+            isSetterContext: macroInfo.twineScriptArguments === "setter",
+        });
+        return;
     }
 
     // If we have information about a macro and its arguments
@@ -537,13 +698,52 @@ function parseMacroArgs(
                         receiver = receiver.slice(1, -1);
                         receiverAt++;
                     } else {
-                        logDiagnosticFor(
-                            DiagnosticCodes.SugarCubeUnexpectedBareVariable,
+                        const quoted = quoteReceiver(
                             sc2Token.text,
                             sc2Token.at,
                             state,
-                            "Do you mean for this receiver value to be a bare variable? " +
-                                `If so, consider surrounding it with back-ticks: \`${sc2Token.text}\``,
+                            sugarcubeState,
+                        );
+                        const backTicked = backTickReceiver(sc2Token.text);
+                        const end = sc2Token.at + sc2Token.text.length;
+                        const asFix = (title: string, newText: string) => ({
+                            title,
+                            start: sc2Token.at,
+                            end,
+                            newText,
+                        });
+                        // Suggest only the fixes we offer
+                        logDiagnostic(
+                            DiagnosticCodes.SugarCubeUnquotedReceiver,
+                            sc2Token.at,
+                            end,
+                            state,
+                            `Receivers take a variable's name as a quoted string` +
+                                (quoted === undefined
+                                    ? ""
+                                    : `, like ${quoted}`) +
+                                (backTicked === undefined
+                                    ? ""
+                                    : `. If you mean for ${sc2Token.text}'s value to be the variable's name, ` +
+                                      `surround it with back-ticks: ${backTicked}`),
+                            {
+                                preferredFix:
+                                    quoted === undefined
+                                        ? undefined
+                                        : asFix(
+                                              `Quote as \`${quoted}\``,
+                                              quoted,
+                                          ),
+                                otherFixes:
+                                    backTicked === undefined
+                                        ? undefined
+                                        : [
+                                              asFix(
+                                                  `Wrap \`${sc2Token.text}\` in back-ticks`,
+                                                  backTicked,
+                                              ),
+                                          ],
+                            },
                         );
                     }
                     // The expression's value names the receiver at runtime,
@@ -762,6 +962,126 @@ function parseMacroArgs(
     }
 }
 
+// Barewords SugarCube reads as something other than a string: variables,
+// `settings`/`setup` accesses, and literals
+const nonStringBarewordRegex =
+    /^(?:[$_]|(?:settings|setup)[.[]|(?:null|undefined|true|false|NaN|Infinity)$|[-+]?(?:\d|\.\d))/;
+
+/**
+ * Get the text SugarCube reads as a string from a macro argument.
+ *
+ * @param token The argument.
+ * @returns The text and its offset in the document, or undefined if the
+ * argument isn't a literal string, or has escapes.
+ */
+function literalStringArgument(
+    token: ArgumentToken,
+): { text: string; at: number } | undefined {
+    // SugarCube reads a quoted string's contents or a bareword's text as a string
+    let text: string;
+    let at = token.at;
+    if (token.type === MacroParse.Item.Bareword) {
+        if (nonStringBarewordRegex.test(token.text)) return undefined;
+        text = token.text;
+    } else if (token.type === MacroParse.Item.String) {
+        const quote = token.text[0];
+        if (token.text.length < 2 || !token.text.endsWith(quote))
+            return undefined;
+        text = token.text.slice(1, -1);
+        at++;
+        if (text.includes("\\")) return undefined;
+    } else return undefined;
+    return { text, at };
+}
+
+/**
+ * Parse the audio IDs in a macro's first argument as `audioFirstArgument`
+ * gives them: a definition, a reference, or the IDs in an audio selector.
+ *
+ * @param macroName The macro's name.
+ * @param args Unparsed arguments.
+ * @param argsIndex Index of the unparsed arguments in the document.
+ * @param state Parsing state.
+ */
+function parseAudioIds(
+    macroName: string,
+    args: string | undefined,
+    argsIndex: number,
+    state: ParsingState,
+): void {
+    const audio = audioFirstArgument(macroName);
+    if (args === undefined || audio === undefined) return;
+    const token = tokenizeMacroArguments(args, argsIndex).at(0);
+    const literal =
+        token !== undefined ? literalStringArgument(token) : undefined;
+    if (literal === undefined) return;
+    const trimmed = trimAudioId(literal.text);
+    // Selector IDs follow the ID rules, except for reserved groups, which
+    // `audioSelectorIds` leaves out
+    const ids =
+        audio.kind === "selector"
+            ? audioSelectorIds(literal.text)
+            : isAudioId(audio.kind, trimmed.id)
+              ? [{ id: trimmed.id, kind: audio.kind, at: trimmed.at }]
+              : [];
+    for (const { id, kind, at } of ids) {
+        const symbol = createSymbolFor(
+            id,
+            literal.at + at,
+            audioIdSymbolKinds[kind],
+            state.textDocument,
+        );
+        if (definesAudioId(audio)) state.callbacks.onSymbolDefinition(symbol);
+        else state.callbacks.onSymbolReference(symbol);
+    }
+}
+
+/**
+ * Log a diagnostic if a macro is deprecated in the story format version.
+ *
+ * @param name Name of the macro.
+ * @param macroInfo Information about the macro.
+ * @param at Index of the macro's name in the document.
+ * @param state Parsing state.
+ */
+function logMacroDeprecation(
+    name: string,
+    macroInfo: MacroInfo,
+    at: number,
+    state: ParsingState,
+): void {
+    if (!MacroInfo.isDeprecated(macroInfo, state.storyFormat?.formatVersion))
+        return;
+    const asOf =
+        macroInfo.deprecated === true
+            ? ""
+            : ` as of SugarCube version ${macroInfo.deprecated}`;
+    const replacements = macroInfo.replacements ?? [];
+    const advice =
+        replacements.length > 0
+            ? `; use ${replacements.map((r) => `\`<<${r.name}>>\``).join(" or ")} instead`
+            : "";
+    const end = at + name.length;
+    const dropIn = replacements.find((r) => r.dropIn === true);
+    logDiagnostic(
+        DiagnosticCodes.Deprecated,
+        at,
+        end,
+        state,
+        `\`<<${name}>>\` is deprecated${asOf}${advice}`,
+        dropIn === undefined
+            ? undefined
+            : {
+                  preferredFix: {
+                      title: `Replace \`<<${name}>>\` with \`<<${dropIn.name}>>\``,
+                      start: at,
+                      end,
+                      newText: dropIn.name,
+                  },
+              },
+    );
+}
+
 /**
  * Capture a reference to and semantic tokens for a macro.
  *
@@ -797,16 +1117,38 @@ function captureMacroRefAndTokens(
 
     // Capture semantic tokens for the macro itself
     const deprecated =
-        macroInfo?.deprecated !== undefined &&
-        isVersionAtLeast(
-            state.storyFormat?.formatVersion,
-            macroInfo.deprecated,
+        macroInfo !== undefined &&
+        MacroInfo.isDeprecated(macroInfo, state.storyFormat?.formatVersion);
+    if (!deprecated) {
+        capturePreSemanticTokenFor(
+            macroNameWithEnd,
+            macroIndex,
+            ETokenType.function,
+            [],
+            sugarcubeState,
         );
+        return;
+    }
+    // Strike through only the name as coverd by the deprecation diagnostic,
+    // so a closing tag's "/" gets its own token
+    let nameIndex = macroIndex;
+    let name = macroNameWithEnd;
+    if (name.startsWith("/")) {
+        capturePreSemanticTokenFor(
+            "/",
+            macroIndex,
+            ETokenType.function,
+            [],
+            sugarcubeState,
+        );
+        nameIndex++;
+        name = name.slice(1);
+    }
     capturePreSemanticTokenFor(
-        macroNameWithEnd,
-        macroIndex,
+        name,
+        nameIndex,
         ETokenType.function,
-        deprecated ? [ETokenModifier.deprecated] : [],
+        [ETokenModifier.deprecated],
         sugarcubeState,
     );
 }
@@ -828,6 +1170,19 @@ function parseScriptMacro(
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
 ): void {
+    // The macro walk leaves a script body's comments in place
+    tokenize(contents, (isBlock, start, end) => {
+        if (isBlock) {
+            capturePreSemanticTokenFor(
+                contents.slice(start, end),
+                start + contentsIndex,
+                ETokenType.comment,
+                [],
+                sugarcubeState,
+            );
+        }
+    });
+
     if (isTwinescript) {
         createVariableAndPropertyReferences(
             tokenizeTwineScript(
@@ -867,23 +1222,18 @@ function checkMacroAvailability(
 ): void {
     // A missing or broken story format version reports nothing
     const storyFormatVersion = state.storyFormat?.formatVersion;
-    if (
-        macroInfo.since !== undefined &&
-        isVersionBefore(storyFormatVersion, macroInfo.since)
-    ) {
+    const availability = MacroInfo.availability(macroInfo, storyFormatVersion);
+    if (availability === "not-yet") {
         logDiagnosticFor(
-            DiagnosticCodes.SugarCubeMacroNotAvailable,
+            DiagnosticCodes.NotAvailableYet,
             macroText,
             macroIndex,
             state,
             `\`${macroInfo.name}\` isn't available until SugarCube version ${macroInfo.since} but your StoryFormat version is ${storyFormatVersion}`,
         );
-    } else if (
-        macroInfo.removed !== undefined &&
-        isVersionAtLeast(storyFormatVersion, macroInfo.removed)
-    ) {
+    } else if (availability === "removed") {
         logDiagnosticFor(
-            DiagnosticCodes.SugarCubeMacroRemoved,
+            DiagnosticCodes.Removed,
             macroText,
             macroIndex,
             state,
@@ -899,7 +1249,7 @@ function checkMacroAvailability(
  * @param textIndex Index of the text in the document (zero-based).
  * @param state Parsing state.
  * @param sugarcubeState SugarCube-specific parsing state.
- * @returns The passage text with macros removed.
+ * @returns The passage text with macros and unparsed text removed.
  */
 function parseAndRemoveMacros(
     passageText: string,
@@ -913,86 +1263,61 @@ function parseAndRemoveMacros(
     let lastIndex = 0;
     const knownMacros = sugarcubeState.api.allMacros();
 
-    // Warn on any macro that's inside of the setter portion of a link
-    for (const m of passageText.matchAll(macroInASetterRegex)) {
-        logDiagnosticFor(
-            DiagnosticCodes.SugarCubeLinkSetterIgnoresMacros,
-            m[2],
-            m.index + m[1].length + textIndex,
-            state,
-        );
-    }
-
-    let macroId = 0;
     // If we ever go away from linear parsing and add recursion, we'll need
     // to revisit how we're tracking unclosed macros.
     sugarcubeState.unclosedMacros = [];
+    const walk = new MacroWalk(knownMacros, sugarcubeState.unclosedMacros);
     const macroChildren: Record<number, MacroLocationInfo[]> = {}; // Map of parent macro ID to list of child macros
-    for (const m of passageText.matchAll(macroRegex)) {
+    for (const walked of walk.macros(passageText)) {
+        // A tag SugarCube never runs only counts for nesting
+        if (walked.inert) {
+            walk.update(walked);
+            continue;
+        }
+
+        const m = walked.match;
         const macroIndex = m.index + 2; // Index of the start of the macro (inside the <<)
 
         // macroEnd: "end" or "/" at the start of the macro (e.g. <</if>>) (group 1)
         // macroName: name of the macro (group 2)
-        // preMacroBodySpace: Optional spaces before the macro's body (group 3)
         // macroBody: the body of the macro (e.g. its arguments) (group 4)
-        const [, macroEnd, macroName, preMacroBodySpace, macroBody] = m;
-
-        const macroBodyIndex =
-            macroIndex +
-            (macroEnd?.length ?? 0) +
-            macroName.length +
-            preMacroBodySpace.length;
-
-        let isOpenMacro = true, // whether the macro is an opening one (i.e. not a close or self-closing one)
-            endVariant = false, // whether it's one that starts with "end"
-            name = macroName;
-
-        // Handle e.g. "<<endif>>" alternate ending macros
-        // n.b. we need to do special handling because some macros may start with the letters "end"
-        // and not be literally ending a container macro
-        if (macroEnd === "end") {
-            const defInList = knownMacros[macroName]; // Macro definition for the name without "end" (if known)
-            const endAddedName = macroEnd + macroName; // e.g. "endif"
-            if (defInList) {
-                // if it's a container, mark this macro as being an endVariant and mention that it's deprecated
-                if (defInList.container) {
-                    endVariant = true;
-                    logDiagnosticFor(
-                        DiagnosticCodes.SugarCubeEndmacroDeprecated,
-                        m[0],
-                        m.index + textIndex,
-                        state,
-                        `<<end${macroName}>> is deprecated; use <</${macroName}>> instead`,
-                    );
-                } else if (knownMacros[endAddedName] === undefined) {
-                    name = endAddedName; // double check there's no known macro with "end" at the start
-                }
-            } else {
-                name = endAddedName;
-            }
-        }
-
-        const macroInfo = knownMacros[name];
-
-        if (macroEnd === "/" || endVariant) isOpenMacro = false; // This is a closing macro
+        const [, macroEnd, macroName, , macroBody] = m;
+        const macroBodyIndex = walked.bodyIndex;
+        const isOpenMacro = walked.isOpen; // whether the macro is an opening one (i.e. not a close or self-closing one)
+        const name = walked.name;
+        const macroInfo = walked.info;
 
         // If we're inside a <<script>> macro and the new macro isn't a
-        // <</script>>, then don't actually capture the macro.
-        // (We don't have to go thru the full list of unclosed macros as the script macro
-        // will be at the end of the list.
-        const enclosingMacro =
-            sugarcubeState.unclosedMacros[
-                sugarcubeState.unclosedMacros.length - 1
-            ];
-        const inScriptMacro =
-            enclosingMacro && enclosingMacro.name === "script";
-        const isScriptClose = macroInfo?.name === "script" && !isOpenMacro;
-        if (inScriptMacro && !isScriptClose) continue;
+        // <</script>>, then don't actually capture the macro
+        if (walked.inScriptBody) continue;
+
+        // The macro's name as written w/any "/" or "end" prefix
+        const nameAsWritten = (macroEnd ?? "") + macroName;
+        // Mention that e.g. "<<endif>>" alternate ending macros are deprecated
+        if (walked.endVariant) {
+            logDiagnosticFor(
+                DiagnosticCodes.Deprecated,
+                nameAsWritten,
+                textIndex + macroIndex,
+                state,
+                `<<end${macroName}>> is deprecated; use <</${macroName}>> instead`,
+            );
+        } else if (macroInfo !== undefined) {
+            // The resolved name can include an "end" prefix so it's the
+            // tail of the name as written
+            const nameAsWritten = (macroEnd ?? "") + macroName;
+            logMacroDeprecation(
+                name,
+                macroInfo,
+                textIndex + macroIndex + nameAsWritten.length - name.length,
+                state,
+            );
+        }
 
         captureMacroRefAndTokens(
             isOpenMacro,
             name,
-            (macroEnd ?? "") + macroName,
+            nameAsWritten,
             textIndex + macroIndex,
             macroInfo,
             state,
@@ -1001,12 +1326,9 @@ function parseAndRemoveMacros(
 
         if (macroInfo !== undefined) {
             // Special case <</script>> to handle its contents
-            if (inScriptMacro && isScriptClose) {
-                const scriptMatch = scriptMacroRegex.exec(
-                    enclosingMacro.fullText,
-                );
+            if (walked.closesScript !== undefined) {
                 const isTwinescript =
-                    scriptMatch?.groups?.language.toLowerCase() ===
+                    scriptMacroLanguage(walked.closesScript.fullText) ===
                     "twinescript";
                 // lastIndex points at the text right after the opening <<script>> macro
                 const scriptContents = passageText.slice(lastIndex, m.index);
@@ -1035,50 +1357,26 @@ function parseAndRemoveMacros(
 
             // Handle open/close macros
             if (macroInfo.container) {
-                if (isOpenMacro) {
-                    sugarcubeState.unclosedMacros.push({
-                        name: macroInfo.name,
-                        at: m.index,
-                        fullText: m[0],
-                        id: macroId++,
-                    });
-                } else {
-                    let openingMacroAt: number | undefined = undefined;
-                    for (
-                        let i = sugarcubeState.unclosedMacros.length - 1;
-                        i >= 0;
-                        --i
-                    ) {
-                        if (
-                            sugarcubeState.unclosedMacros[i].name ===
-                            macroInfo.name
-                        ) {
-                            // If the macro has a container parser, pass it the kids.
-                            if (macroInfo.parseChildren !== undefined) {
-                                const children =
-                                    macroChildren[
-                                        sugarcubeState.unclosedMacros[i].id
-                                    ] ?? [];
-                                // Shift the kids' locations to be relative to
-                                // the document instead of the passage text
-                                for (const child of children) {
-                                    child.at += textIndex;
-                                }
-                                macroInfo.parseChildren(
-                                    children,
-                                    state,
-                                    sugarcubeState,
-                                );
-                            }
-                            delete macroChildren[
-                                sugarcubeState.unclosedMacros[i].id
-                            ];
-                            openingMacroAt =
-                                sugarcubeState.unclosedMacros[i].at;
-                            sugarcubeState.unclosedMacros.splice(i, 1);
-                            break;
+                const opening = walk.update(walked, (closing) => {
+                    // If the macro has a container parser, pass it the kids.
+                    if (macroInfo.parseChildren !== undefined) {
+                        const children = macroChildren[closing.id] ?? [];
+
+                        // Shift the kids' locations to be relative to
+                        // the document instead of the passage text
+                        for (const child of children) {
+                            child.at += textIndex;
                         }
+                        macroInfo.parseChildren(
+                            children,
+                            state,
+                            sugarcubeState,
+                        );
                     }
+                    delete macroChildren[closing.id];
+                });
+                if (!isOpenMacro) {
+                    const openingMacroAt = opening?.at;
                     if (openingMacroAt === undefined) {
                         logDiagnosticFor(
                             DiagnosticCodes.SugarCubeMissingOpenMacro,
@@ -1094,13 +1392,10 @@ function parseAndRemoveMacros(
                         (knownMacros["widget"]?.name || "widget")
                     ) {
                         sugarcubeState.widgetMacroRanges.push(
-                            Range.create(
-                                state.textDocument.positionAt(
-                                    openingMacroAt + textIndex,
-                                ),
-                                state.textDocument.positionAt(
-                                    m.index + textIndex,
-                                ),
+                            rangeOf(
+                                openingMacroAt + textIndex,
+                                m.index + textIndex,
+                                state.textDocument,
                             ),
                         );
                     }
@@ -1119,24 +1414,10 @@ function parseAndRemoveMacros(
             // Handle child macros
             if (macroInfo.parents) {
                 // Make sure we're within our parent
-                const parentNames = macroInfo.parents.map((p) =>
-                    MacroParent.is(p) ? p.name : p,
+                const parentNames = MacroParent.namesOf(macroInfo.parents);
+                const parentMacroInfo = walk.liveOpenMacros.findLast((m) =>
+                    parentNames.includes(m.name),
                 );
-                let parentMacroInfo: MacroLocationInfo | undefined;
-                for (
-                    let i = sugarcubeState.unclosedMacros.length - 1;
-                    i >= 0;
-                    --i
-                ) {
-                    if (
-                        parentNames.includes(
-                            sugarcubeState.unclosedMacros[i].name,
-                        )
-                    ) {
-                        parentMacroInfo = sugarcubeState.unclosedMacros[i];
-                        break;
-                    }
-                }
                 if (parentMacroInfo !== undefined) {
                     // Record the child and check the number of times it's appeared (if there's a limit)
                     if (macroChildren[parentMacroInfo.id] === undefined) {
@@ -1146,7 +1427,7 @@ function parseAndRemoveMacros(
                         name: macroInfo.name,
                         at: m.index,
                         fullText: m[0],
-                        id: macroId++,
+                        id: walk.newMacroId(),
                     });
                     const macroParent = macroInfo.parents.find(
                         (p) =>
@@ -1189,6 +1470,12 @@ function parseAndRemoveMacros(
         // Handle arguments, if any. (We call this even if there are no
         // arguments b/c the macro may expect arguments)
         if (isOpenMacro) {
+            parseAudioIds(
+                macroName,
+                macroBody,
+                macroBodyIndex + textIndex,
+                state,
+            );
             parseMacroArgs(
                 (macroEnd ?? "") + macroName,
                 macroIndex + textIndex,
@@ -1210,22 +1497,82 @@ function parseAndRemoveMacros(
 
         // Collect substrings with the macro erased so we don't double-parse its contents
         macrolessStrings.push(
-            passageText.slice(lastIndex, m.index),
+            walk.erasedText.slice(lastIndex, m.index),
             " ".repeat(m[0].length),
         );
         lastIndex = m.index + m[0].length;
     }
+    const erasedText = walk.erasedText;
+
+    // Comments get semantic tokens, and <style> blocks get CSS documents
+    for (const span of walk.unparsedSpans) {
+        if (span.kind === "comment") {
+            capturePreSemanticTokenFor(
+                span.text,
+                span.at + textIndex,
+                ETokenType.comment,
+                [],
+                sugarcubeState,
+            );
+        } else if (span.kind === "style") {
+            // The opening tag ends at the first `>`; the span ends with `</style>`
+            const cssAt = span.text.indexOf(">") + 1;
+            const css = parseStyleBlockImages(
+                span.text.slice(cssAt, -"</style>".length),
+                span.at + cssAt + textIndex,
+                state,
+                sugarcubeState,
+            );
+            state.callbacks.onEmbeddedDocument(
+                EmbeddedDocument.create(
+                    "stylesheet",
+                    "css",
+                    css,
+                    span.at + cssAt + textIndex,
+                    state.textDocument,
+                ),
+            );
+        }
+    }
+
+    // Warn on any macro that's inside of the setter portion of a link
+    const setterMacros: { at: number; end: number }[] = [];
+    for (const m of erasedText.matchAll(macroInASetterRegex)) {
+        const at = m.index + m[1].length;
+        setterMacros.push({ at, end: at + m[2].length });
+        logDiagnosticFor(
+            DiagnosticCodes.SugarCubeLinkSetterIgnoresMacros,
+            m[2],
+            at + textIndex,
+            state,
+        );
+    }
+
+    // Warn on macros that markup or an SVG block hides, unless the setter
+    // warning already covers them
+    for (const { match, markup } of walk.hiddenMacros()) {
+        if (
+            setterMacros.some((s) => s.at <= match.index && match.index < s.end)
+        )
+            continue;
+        logDiagnosticFor(
+            DiagnosticCodes.SugarCubeHiddenMacro,
+            match[0],
+            match.index + textIndex,
+            state,
+            hiddenMacroMessage(markup),
+        );
+    }
 
     // If we have any lingering open tags, they're missing their close tags
-    for (const openTag of sugarcubeState.unclosedMacros) {
+    for (const openTag of walk.liveOpenMacros) {
         // If it's a widget, capture the range as being from its opening to the passage's end
         if (openTag.name === (knownMacros["widget"]?.name || "widget")) {
             sugarcubeState.widgetMacroRanges.push(
-                Range.create(
-                    state.textDocument.positionAt(openTag.at + textIndex),
-                    state.textDocument.positionAt(
-                        passageText.length + textIndex,
-                    ),
+                rangeOf(
+                    openTag.at + textIndex,
+                    passageText.length + textIndex,
+                    state.textDocument,
                 ),
             );
         }
@@ -1240,18 +1587,80 @@ function parseAndRemoveMacros(
     sugarcubeState.unclosedMacros = [];
 
     // Include all text after the last macro
-    macrolessStrings.push(passageText.slice(lastIndex));
+    macrolessStrings.push(erasedText.slice(lastIndex));
 
     return macrolessStrings.join("");
+}
+
+/**
+ * Image markup in CSS.
+ *
+ * From `cssImage` in SugarCube's `patterns.js`.
+ */
+const cssImageRegex = /\[[<>]?[Ii][Mm][Gg]\[(?:\s|\S)*?\]\]+/g;
+
+/**
+ * Mask the image markup in CSS.
+ *
+ * @param css The CSS.
+ * @param onImage Called with each image markup that parses fully and its index in the CSS (zero-based).
+ * @returns The CSS with each parsed image markup replaced by a same-length `url()`.
+ */
+function maskCssImages(
+    css: string,
+    onImage?: (markupData: LinkMarkupData, at: number) => void,
+): string {
+    // SugarCube rewrites each image markup that parses fully to `url("…")`
+    // and leaves the rest alone. It evaluates the source as it does any image's.
+    return css.replace(cssImageRegex, (image: string, at: number) => {
+        const markupData = parseSquareBracketedMarkup(image, 0);
+        if (
+            markupData.error !== undefined ||
+            markupData.endPosition < image.length
+        ) {
+            return image;
+        }
+        onImage?.(markupData, at);
+        return `url(${" ".repeat(image.length - "url()".length)})`;
+    });
+}
+
+/**
+ * Parse image markup in a `<style>` block's CSS.
+ *
+ * SugarCube evaluates each image's source as it does any image's. It drops
+ * the link and setter.
+ *
+ * @param css The block's CSS.
+ * @param cssIndex Index of the CSS in the document (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ * @returns The CSS with each parsed image markup replaced by a same-length `url()`.
+ */
+function parseStyleBlockImages(
+    css: string,
+    cssIndex: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): string {
+    return maskCssImages(css, (markupData, at) =>
+        parseSugarCubeImageSource(
+            markupData,
+            cssIndex + at,
+            state,
+            sugarcubeState,
+        ),
+    );
 }
 
 const htmlTagRegex = new RegExp(SC2Patterns.htmlTag, "gm");
 const sc2AttrsAndDirectives = new RegExp(
     `(data-(?:passage|setter)|(@|sc-eval:)${SC2Patterns.htmlAttrName})\\s*=\\s*(${SC2Patterns.htmlAttrValue})`,
-    "g",
+    "gi",
 );
 const hrefAttr = new RegExp(
     `\\bhref(?:\\s*=\\s*${SC2Patterns.htmlAttrValue})?`,
+    "i",
 );
 
 /**
@@ -1275,6 +1684,7 @@ function parseHtmlAttributesAndDirectives(
         for (const m1 of tag.matchAll(sc2AttrsAndDirectives)) {
             const attrIndex = tagIndex + m1.index;
             const attrName = m1[1];
+            const lowerAttrName = attrName.toLowerCase();
             const evalDirective = m1[2];
             let attrContents = m1[3];
             let attrContentsIndex =
@@ -1286,7 +1696,7 @@ function parseHtmlAttributesAndDirectives(
 
             // data-passage can be a passage or TwineScript.
             // Everything else gets treated as TwineScript.
-            if (attrName === "data-passage") {
+            if (lowerAttrName === "data-passage") {
                 parseSugarCubePassageRefOrTwinescriptExpr(
                     attrContents,
                     textIndex + attrContentsIndex,
@@ -1303,7 +1713,7 @@ function parseHtmlAttributesAndDirectives(
                     );
                 }
             } else {
-                const isDataSetter = attrName.endsWith("data-setter");
+                const isDataSetter = lowerAttrName.endsWith("data-setter");
 
                 createVariableAndPropertyReferences(
                     tokenizeTwineScript(
@@ -1338,51 +1748,6 @@ function parseHtmlAttributesAndDirectives(
     return passageText;
 }
 
-const noParseRegex = new RegExp(
-    [SC2Patterns.noWikiBlock, SC2Patterns.htmlScriptStyleBlock].join("|"),
-    "gmi",
-);
-
-const commentRegex = new RegExp(SC2Patterns.commentBlock, "gmi");
-
-/**
- * Remove all text that we won't parse for SugarCube contents.
- *
- * This includes:
- *   - `"""remove"""`
- *   - `<nowiki>remove</nowiki>`
- *   - `{{{remove}}}`
- *   - `<style>remove</style>`
- *   - `<script>remove</script>`
- *   - `<html>remove</html>`
- *   - `/* remove * /`
- *   - `/% remove %/`
- *   - `<!-- remove -->`
- *
- * @param text Text to remove unparsed text from.
- * @returns The subsection with unparsed text blanked out.
- */
-function removeNonParsedText(
-    text: string,
-    textIndex: number,
-    sugarcubeState: SugarCubeParsingState,
-): string {
-    text = eraseMatches(text, noParseRegex);
-
-    // We need to produce semantic tokens for comments
-    return eraseMatches(text, commentRegex, (m) => {
-        if (m !== null) {
-            capturePreSemanticTokenFor(
-                m[0],
-                m.index + textIndex,
-                ETokenType.comment,
-                [],
-                sugarcubeState,
-            );
-        }
-    });
-}
-
 /**
  * Check for special passages and whether the special passage doesn't require additional processing.
  *
@@ -1390,47 +1755,30 @@ function removeNonParsedText(
  * @returns True if the passage shouldn't be further processed.
  */
 function checkForSpecialPassages(state: ParsingState): boolean {
+    const passageName = state.currentPassage?.name;
+    const formatVersion = state.storyFormat?.formatVersion;
+    const specialPassage = findSpecialPassage(passageName?.contents);
     if (
-        state.currentPassage !== undefined &&
-        state.storyFormat?.formatVersion !== undefined
+        passageName !== undefined &&
+        specialPassage !== undefined &&
+        formatVersion !== undefined
     ) {
-        if (
-            state.currentPassage.name.contents === "StoryDisplayTitle" &&
-            isVersionBefore(state.storyFormat.formatVersion, "2.31.0")
-        ) {
+        if (!isSupported(specialPassage, formatVersion)) {
             logRawDiagnostic(
                 createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeUnsupporedSpecialPassage,
-                    state.currentPassage.name.location.range,
-                    `StoryDisplayTitle isn't supported in SugarCube version ${state.storyFormat.formatVersion}`,
+                    DiagnosticCodes.IgnoredInThisVersion,
+                    passageName.location.range,
+                    `${specialPassage.name} isn't supported in SugarCube version ${formatVersion}`,
                 ),
                 state,
             );
         }
-
-        if (
-            state.currentPassage.name.contents === "StoryInterface" &&
-            isVersionBefore(state.storyFormat.formatVersion, "2.18.0")
-        ) {
+        if (isDeprecated(specialPassage, formatVersion)) {
             logRawDiagnostic(
                 createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeUnsupporedSpecialPassage,
-                    state.currentPassage.name.location.range,
-                    `StoryInterface isn't supported in SugarCube version ${state.storyFormat.formatVersion}`,
-                ),
-                state,
-            );
-        }
-
-        if (
-            state.currentPassage.name.contents === "StoryShare" &&
-            isVersionAtLeast(state.storyFormat.formatVersion, "2.37.0")
-        ) {
-            logRawDiagnostic(
-                createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeDeprecatedSpecialPassage,
-                    state.currentPassage.name.location.range,
-                    `StoryShare is deprecated as of SugarCube version 2.37.0`,
+                    DiagnosticCodes.Deprecated,
+                    passageName.location.range,
+                    `${specialPassage.name} is deprecated as of SugarCube version ${specialPassage.deprecated}`,
                 ),
                 state,
             );
@@ -1440,16 +1788,6 @@ function checkForSpecialPassages(state: ParsingState): boolean {
     // We do no additional parsing for StoryInterface passages, as it's treated as raw HTML
     return state.currentPassage?.name.contents === "StoryInterface";
 }
-
-/**
- * Passage tags that correspond to a media passage.
- */
-const mediaPassageTags = new Set([
-    "Twine.audio",
-    "Twine.image",
-    "Twine.video",
-    "Twine.vtt",
-]);
 
 /**
  * Check a passage's tags and generate any needed embedded documents
@@ -1470,7 +1808,7 @@ function checkPassageTags(
 
     const tags = state.currentPassage?.tags ?? [];
     const tagNames = tags.map((t) => t.contents);
-    const mediaTags = tags.filter((x) => mediaPassageTags.has(x.contents));
+    const mediaTags = tags.filter((x) => findSpecialTag(x.contents)?.isMedia);
     if (tagNames.includes("script")) {
         // We'll tokenize the contents as a program, but not capture variable and
         // property references
@@ -1482,29 +1820,17 @@ function checkPassageTags(
             sugarcubeState,
         );
         isHtmlPassage = false;
-    } else if (tagNames.includes("stylesheet")) {
-        state.callbacks.onEmbeddedDocument(
-            EmbeddedDocument.create(
-                "stylesheet",
-                "css",
-                passageText,
-                textIndex,
-                state.textDocument,
-            ),
-        );
-        isHtmlPassage = false;
     } else if (mediaTags.length === 1) {
         isHtmlPassage = false;
-        // Of the media tags, only Twine.image was originally in 2.0.0. The others
-        // were added in 2.24.0
+        const mediaTag = findSpecialTag(mediaTags[0].contents);
         if (
-            mediaTags[0].contents !== "Twine.image" &&
+            mediaTag !== undefined &&
             state.storyFormat?.formatVersion !== undefined &&
-            isVersionBefore(state.storyFormat.formatVersion, "2.24.0")
+            !isSupported(mediaTag, state.storyFormat.formatVersion)
         ) {
             logRawDiagnostic(
                 createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeUnsupporedMediaPassageTags,
+                    DiagnosticCodes.IgnoredInThisVersion,
                     mediaTags[0].location.range,
                     `${mediaTags[0].contents} isn't supported in SugarCube version ${state.storyFormat.formatVersion}`,
                 ),
@@ -1524,19 +1850,21 @@ function checkPassageTags(
             );
         }
     } else {
-        if (
-            tagNames.includes("bookmark") &&
-            isVersionAtLeast(state.storyFormat?.formatVersion, "2.37.0")
-        ) {
-            const ndx = tagNames.indexOf("bookmark");
-            logRawDiagnostic(
-                createDiagnosticFromRange(
-                    DiagnosticCodes.SugarCubeDeprecatedTag,
-                    tags[ndx].location.range,
-                    `bookmark is deprecated as of SugarCube version 2.37.0`,
-                ),
-                state,
-            );
+        for (const tag of tags) {
+            const specialTag = findSpecialTag(tag.contents);
+            if (
+                specialTag !== undefined &&
+                isDeprecated(specialTag, state.storyFormat?.formatVersion)
+            ) {
+                logRawDiagnostic(
+                    createDiagnosticFromRange(
+                        DiagnosticCodes.Deprecated,
+                        tag.location.range,
+                        `${specialTag.name} is deprecated as of SugarCube version ${specialTag.deprecated}`,
+                    ),
+                    state,
+                );
+            }
         }
     }
 
@@ -1555,6 +1883,32 @@ function checkPassageTags(
                 true,
             ),
         );
+}
+
+/**
+ * Parse the text of a SugarCube stylesheet passage.
+ *
+ * @param passageText Passage text to parse.
+ * @param textIndex Index of the text in the document (zero-based).
+ * @param state Parsing state.
+ */
+export function parseStylesheetPassage(
+    passageText: string,
+    textIndex: number,
+    state: ParsingState,
+): void {
+    // SugarCube's `StyleWrapper` (`stylewrapper.js`) rewrites image markup to
+    // `url()`. It uses the source as literal text, so the image markup has
+    // no references.
+    state.callbacks.onEmbeddedDocument(
+        EmbeddedDocument.create(
+            "stylesheet",
+            "css",
+            maskCssImages(passageText),
+            textIndex,
+            state.textDocument,
+        ),
+    );
 }
 
 /**
@@ -1582,6 +1936,7 @@ export function parsePassageText(
         formatVersion: state.storyFormat?.formatVersion,
         unclosedMacros: [],
         widgetMacroRanges: [],
+        widgetArgsReferences: [],
         api: api,
     };
 
@@ -1603,17 +1958,8 @@ export function parsePassageText(
 
         // This parsing order mostly matches that of the SC2 Wikifier Parser (`parserlib.js`)
 
-        passageText = findAndParseHtml(passageText, textIndex, state);
-
-        // The above gets rid of pure <style> tags; now take care
-        // of <script>, verbatim <html>, no-wiki text, and comments
-
-        passageText = removeNonParsedText(
-            passageText,
-            textIndex,
-            sugarcubeState,
-        );
-
+        // The macro walk erases <script>, <style>, verbatim <html>, no-wiki
+        // text, and comments.
         passageText = parseAndRemoveMacros(
             passageText,
             textIndex,
@@ -1637,7 +1983,11 @@ export function parsePassageText(
 
         parseCustomStyles(passageText, textIndex, state, sugarcubeState);
 
-        parseBareVariables(passageText, textIndex, state, sugarcubeState);
+        parseNakedVariables(passageText, textIndex, state, sugarcubeState);
+
+        parseTemplates(passageText, textIndex, state);
+
+        reportDeprecatedWidgetArgs(state, sugarcubeState);
     }
 
     // Submit semantic tokens in document order
