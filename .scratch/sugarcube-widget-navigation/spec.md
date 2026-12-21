@@ -16,7 +16,7 @@ The definition and its uses are indexed under different symbol kinds:
 
 - **Unify the kinds; don't split them the way variables are.** Variables have no single declaration, so reads (`Variable`) and writes (`VariableSet`) are both references, linked by `assignmentKinds` / `linkedTypes`. A widget has exactly one declaration, which the index already stores as a definition. Once definition and uses share a kind, the index's own definition/reference pairing does the work, and no link table is needed.
 - **Rename `UnknownMacro` to `Widget`.** It covers widget definitions plus every use of a macro missing from the built-in or configured list. `KnownMacro` then means only built-in or T3LT-configured macros. An *unknown macro* is a `Widget` reference with no `Widget` definition, which matches SugarCube's behavior.
-- F12 works from the opening tag only. Closing tags (`<</w>>`, `<<endw>>`) aren't recorded as references (`makeMacroRef` is `isOpenMacro`), and that stays as it is.
+- F12 works from the opening tag only. Closing tags (`<</w>>`, `<<endw>>`) aren't recorded as references (`makeMacroRef` is `isOpenMacro`), and that stays as it is for navigation. Ticket 02 later recorded `<</w>>` as a separate `WidgetClose` kind so rename can rewrite it; nothing defines that kind, so F12 and Find All References still do nothing from a closing tag.
 - When a widget is defined in more than one passage, F12 offers every definition.
 - Out of scope: a widget that shares a name with a T3LT-configured macro. Its uses are classified `KnownMacro`, so F12 won't reach the widget. This is rare and self-inflicted, so it gets no diagnostic.
 - No ADR: unifying the kind is easy to reverse.
