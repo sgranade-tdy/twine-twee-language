@@ -49,8 +49,15 @@ macros as they do widgets, because SugarCube throws when a widget or
 names (`no-multiple-widget-definitions`) so existing configurations keep
 working.
 
-Out of scope: a `Macro.add` macro that is also declared in a T3LT config file.
-The parser classifies its uses as configured (`KnownMacro`), so Go to
-Definition from a use doesn't reach the `Macro.add` call. T3LT users often
-declare their custom macros that way, so this is left for its own ticket.
+A story macro can also be declared in a T3LT config file, and T3LT users often
+do so. Decided 2026-12-21, for ticket 05 of `sugarcube-widget-navigation`: a use
+of any macro that isn't built-in is recorded as `StoryMacro`, declared in a
+config or not, and `KnownMacro` means built-in only. The index then pairs uses
+with definitions by itself, and the kind doesn't depend on a config that may
+change after a file is parsed. We rejected recording both kinds, because
+position lookups return only the first match, and linking the kinds at lookup
+time, because every navigation feature would need its own linking code. Renaming
+a macro that is both is refused: the config would still name the old macro, so
+its uses would lose their documentation and argument checks.
+
 T3LT-style metadata in the definition (`skipArgs`) changes nothing.
