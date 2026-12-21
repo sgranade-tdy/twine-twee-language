@@ -1,6 +1,6 @@
 # Trace MacroContext and Passage object roots
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** enhancement
 
 Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02).

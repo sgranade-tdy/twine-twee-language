@@ -1,6 +1,6 @@
 # Give SugarCube API completions the right kind
 
-**Status:** ready-for-agent
+**Status:** done
 **Category:** enhancement
 
 Split out of `../sugarcube-api-catalog/spec.md` (2026-12-02). Was blocked by that spec's ticket 04, now done.
