@@ -299,14 +299,19 @@ body hides it; or the closing tag that pairs with one. A hidden tag of any
 other name doesn't count at all. A hidden macro can also be inert.
 _Avoid_: "dead macro", "skipped macro".
 
+**Story macro**: a macro the project itself defines, either a widget or a
+`Macro.add` call in script code. A `Macro.add` macro whose definition has
+`tags` is a container, and the names in `tags` are its child tags. _Avoid_:
+"custom macro", which here means one declared in a T3LT config file.
+
 **Widget**: a macro the author defines in a passage tagged `widget` with
 `<<widget "name">>`, as opposed to a built-in macro or a custom macro
 declared in a T3LT config file. A widget is defined once and used by name
 like any other macro. _Avoid_: "known macro" or "custom macro" for widgets.
 
 **Unknown macro**: a macro tag whose name is neither a built-in macro, a
-custom macro declared in a T3LT config file, nor a widget defined anywhere in
-the project. SugarCube reports it as an error when the passage renders.
+custom macro declared in a T3LT config file, nor a story macro defined
+anywhere in the project. SugarCube reports it as an error when the passage renders.
 
 **Template**: a named piece of markup or a function a SugarCube project adds
 with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown

@@ -21,6 +21,7 @@ The definition and its uses are indexed under different symbol kinds:
 - Out of scope: a widget that shares a name with a T3LT-configured macro. Its uses are classified `KnownMacro`, so F12 won't reach the widget. This is rare and self-inflicted, so it gets no diagnostic.
 - No ADR: unifying the kind is easy to reverse.
 - GLOSSARY gains **Widget**. Don't call widgets "known macros."
+- Ticket 03 later renamed the kind `StoryMacro` (and `WidgetClose` to `StoryMacroClose`) when `Macro.add` calls started defining it too. See ADR-0011.
 
 ## Tickets
 
@@ -28,5 +29,6 @@ The definition and its uses are indexed under different symbol kinds:
 - `02` Rename widgets (blocked by 01)
 - `03` Index `Macro.add` macros defined in script code (blocked by 01). The user wants this gap closed.
 - `04` Don't report `<<endname>>` closing a container widget as an unknown macro (blocked by 02)
+- `05` Go to a `Macro.add` definition from a T3LT-configured macro's use (blocked by 03)
 
 ## Comments
