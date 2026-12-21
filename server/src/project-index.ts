@@ -353,16 +353,6 @@ export interface ProjectIndex {
     getScriptFileRole(uri: string): ScriptFileRole | undefined;
 
     /**
-     * Find the definition of an indexed symbol by that symbol's name and kind.
-     * @param name Symbol name.
-     * @param kind Kind of symbol.
-     * @returns Symbol's location, or undefined if not found.
-     */
-    getSymbolDefinitionByName(
-        name: string,
-        kind: TwineSymbolKind,
-    ): Location | undefined;
-    /**
      * Find every definition of an indexed symbol by that symbol's name and kind.
      *
      * A name defined more than once (such as a duplicated widget) has more
@@ -394,14 +384,14 @@ export interface ProjectIndex {
      */
     getAllReferencesAt(uri: string, position: Position): References | undefined;
     /**
-     * Get the location of a symbol's definition based on a symbol or single reference at a location in a document.
+     * Get the locations of a symbol's definitions based on a symbol or single reference at a location in a document.
+     *
+     * A name defined more than once has every definition returned.
      * @param uri Document URI.
      * @param position Position in the document where the symbol or symbol reference should be.
+     * @returns Locations of the definitions, or an empty list if there are none.
      */
-    getDefinitionBySymbolAt(
-        uri: string,
-        position: Position,
-    ): ProjSymbol | undefined;
+    getDefinitionsBySymbolAt(uri: string, position: Position): Location[];
     /**
      * Get all references to a symbol based on a symbol or single reference in a document.
      * @param uri Document URI.
@@ -649,12 +639,6 @@ export class Index implements ProjectIndex {
         return this._scriptFileRoles[uri];
     }
 
-    getSymbolDefinitionByName(
-        name: string,
-        kind: number,
-    ): Location | undefined {
-        return this.getSymbolDefinitionsByName(name, kind)[0];
-    }
     getSymbolDefinitionsByName(name: string, kind: number): Location[] {
         // Special case passages, since they're not stored as definitions
         if (kind === TwineSymbolKind.Passage) {
@@ -732,30 +716,21 @@ export class Index implements ProjectIndex {
         }
         return undefined;
     }
-    getDefinitionBySymbolAt(
-        uri: string,
-        position: Position,
-    ): ProjSymbol | undefined {
-        // Do we have a reference at the position?
+    getDefinitionsBySymbolAt(uri: string, position: Position): Location[] {
+        // Do we have a reference at the position with matching definitions?
         const ref = this.getAllReferencesAt(uri, position);
         if (ref !== undefined) {
-            // See if we have a matching symbol for this reference
-            const symbolLocation = this.getSymbolDefinitionByName(
+            const locations = this.getSymbolDefinitionsByName(
                 ref.contents,
                 ref.kind,
             );
-            if (symbolLocation !== undefined) {
-                return {
-                    contents: ref.contents,
-                    location: symbolLocation,
-                    kind: ref.kind,
-                };
-            }
+            if (locations.length > 0) return locations;
         }
 
-        // If we don't have a reference, do we have a symbol at the position?
+        // If not, do we have a symbol at the position?
         const symbol = this.getDefinitionAt(uri, position);
-        return symbol;
+        if (symbol === undefined) return [];
+        return this.getSymbolDefinitionsByName(symbol.contents, symbol.kind);
     }
     getReferencesToSymbolAt(
         uri: string,
