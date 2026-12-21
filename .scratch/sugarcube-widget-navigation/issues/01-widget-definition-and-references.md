@@ -27,4 +27,6 @@ Add rows to the existing parser, diagnostics, completions, definition and refere
 
 ## Comments
 
-Implemented 2026-12-21. Tests are rows in the "SugarCube templates and audio IDs across .tw and .js files" tables in `js-file-features.test.ts`. Gaps the spec review found: no row puts the widget in a second `.tw` file (the definition lookup is project-wide), no row covers a T3LT-configured macro, and widget hover is checked only by reading the code (hover acts only on `KnownMacro` references). Beyond the ticket: duplicate definitions of *any* kind are now all offered by F12 and included in Find All References (`ProjectIndex.getSymbolDefinitionsByName`), which also changes duplicated passage names. This is pending the user's OK; narrowing it to widgets is easy.
+Implemented 2026-12-21. Tests are rows in the "SugarCube templates, audio IDs, widgets and passages across files" tables in `js-file-features.test.ts`, plus tests for a widget defined in another `.tw` file and for references with the declaration left out. Not covered by tests, checked by reading the code: a T3LT-configured macro returns no definition, and a widget use gets no hover (hover acts only on `KnownMacro` references).
+
+Decided with the user after the review: duplicate definitions of *every* kind are offered by F12, included in Find All References and renamed together (`ProjectIndex.getDefinitionsBySymbolAt` / `getSymbolDefinitionsByName`). Before, the index picked one definition based on file order. CHANGELOG has a Changed entry for this.
