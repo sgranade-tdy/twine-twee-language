@@ -27,5 +27,6 @@ The definition and its uses are indexed under different symbol kinds:
 - `01` Go to definition and find references for widgets
 - `02` Rename widgets (blocked by 01)
 - `03` Index `Macro.add` macros defined in script code (blocked by 01). The user wants this gap closed.
+- `04` Don't report `<<endname>>` closing a container widget as an unknown macro (blocked by 02)
 
 ## Comments
