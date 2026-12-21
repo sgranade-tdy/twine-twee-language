@@ -28,6 +28,7 @@ Four big changes:
 - Story variables and properties that haven't been defined now create a warning across both story format code (Chapbook/SugarCube) and JavaScript sections.
 - Now auto-completes object properties from expressions like `var['prop'] = { prop1: 2 }`.
 - Go to definition now works on properties of story variables like `{player.hp}` or `$player.hp`.
+- Property auto-complete now works through copies of a story variable, including `clone()` and object spread: after `<<set _p to $player>>`, typing `_p.` offers `$player`'s properties.
 - When building a story, duplicated passages are replaced by the final defined version of those passages and a warning raised.
 - SugarCube: Story variables and properties in script passages and `<<script>>` macros are now indexed, including `State.variables.var` and `state.temporary.temp` variables.
 - SugarCube: A bunch of new additions to completions:

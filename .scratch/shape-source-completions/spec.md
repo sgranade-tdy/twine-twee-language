@@ -1,6 +1,6 @@
 # Property completion through shape sources
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Problem
 
