@@ -12,7 +12,7 @@ import {
 import { ProjectIndex } from "../../project-index";
 import { generateNeverAssignedToDiagnostics } from "../assignments";
 import { generateScriptLocalDeclarationDiagnostics } from "../script-local-declarations";
-import { allBuiltInMacros, allMacros, isBuiltInChildTag } from "./macros";
+import { allMacros, isBuiltInChildTag, isBuiltInMacro } from "./macros";
 import {
     builtinVars,
     builtInVarsAndProperties,
@@ -23,40 +23,36 @@ import { isChildTag, isStoryMacroEndTag } from "./sugarcube-story-macros";
 import { OSugarCubeSymbolKind } from "./types";
 
 /**
- * Generate diagnostics involving macros.
+ * Generate diagnostics for story macro definitions that SugarCube throws on.
  *
- * @param document Document to validate and generate diagnostics against.
+ * @param uri URI of the document to generate diagnostics for.
  * @param index Index of the Twine project.
- * @param text Text of the document.
  * @returns List of diagnostic messages.
  */
-function generateMacroDiagnostics(
-    document: TextDocument,
+export function generateMacroDefinitionDiagnostics(
+    uri: string,
     index: ProjectIndex,
 ): Diagnostic[] {
+    const macroDefs =
+        index.getDefinitions(uri, OSugarCubeSymbolKind.StoryMacro) ?? [];
+    if (macroDefs.length === 0) return [];
+
     const diagnostics: Diagnostic[] = [];
-    const macros = allMacros();
-    const builtInMacros = allBuiltInMacros();
     const storyMacroDefs = getSugarCubeDefinitions(
         OSugarCubeSymbolKind.StoryMacro,
         index,
     );
-    const storyMacroNames = storyMacroDefs.map((d) => d.contents);
 
-    // Check for bad story macro definitions
-    for (const macroDef of index.getDefinitions(
-        document.uri,
-        OSugarCubeSymbolKind.StoryMacro,
-    ) ?? []) {
+    for (const macroDef of macroDefs) {
         const { contents: name, location } = macroDef;
         // SugarCube allows the names of built-in child tags as child tags
         const clashesWithBuiltIn =
-            builtInMacros[name] !== undefined &&
+            isBuiltInMacro(name) &&
             !(isChildTag(macroDef) && isBuiltInChildTag(name));
         if (
             clashesWithBuiltIn &&
             !index.diagnosticIsDisabled(
-                document.uri,
+                uri,
                 DiagnosticCodes.SugarCubeNoMacroNamedAfterBuiltIn,
                 location.range,
             )
@@ -86,7 +82,7 @@ function generateMacroDiagnostics(
         if (
             other !== undefined &&
             !index.diagnosticIsDisabled(
-                document.uri,
+                uri,
                 DiagnosticCodes.SugarCubeNoMultipleMacroDefinitions,
                 location.range,
             )
@@ -104,6 +100,27 @@ function generateMacroDiagnostics(
             diagnostics.push(diagnostic);
         }
     }
+
+    return diagnostics;
+}
+
+/**
+ * Generate diagnostics involving macros.
+ *
+ * @param document Document to validate and generate diagnostics against.
+ * @param index Index of the Twine project.
+ * @returns List of diagnostic messages.
+ */
+function generateMacroDiagnostics(
+    document: TextDocument,
+    index: ProjectIndex,
+): Diagnostic[] {
+    const diagnostics = generateMacroDefinitionDiagnostics(document.uri, index);
+    const macros = allMacros();
+    const storyMacroNames = getSugarCubeDefinitions(
+        OSugarCubeSymbolKind.StoryMacro,
+        index,
+    ).map((d) => d.contents);
 
     // Unknown macros are story macro uses with no story macro definition
     for (const macroRef of index.getReferences(

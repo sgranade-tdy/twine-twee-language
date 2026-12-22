@@ -56,6 +56,18 @@ macros as they do widgets, because SugarCube throws when a widget or
 `no-multiple-macro-definitions` and `no-macro-named-after-built-in` to match;
 no release had shipped the old names, which said "widget".
 
+Those two diagnostics are also published on `.js` files, both story
+script files and included scripts. Decided
+2026-12-21, for ticket 07 of `sugarcube-widget-navigation`. This partly reopens
+`js-file-variables` user story 57, which kept diagnostics off `.js` files so
+that VS Code's JavaScript service stays the single source of JavaScript errors.
+The reasoning is the same as for the story format parse diagnostics already
+published there: these are SugarCube startup errors, which that service can't
+know about. The other project-wide checks, such as `variable-never-set`, stay
+off `.js` files. A clash depends on other files, so script files' diagnostics
+are re-published whenever a Twee or script file is re-indexed, but only sent
+when they've changed.
+
 A story macro can also be declared in a T3LT config file, and T3LT users often
 do so. Decided 2026-12-21, for ticket 05 of `sugarcube-widget-navigation`: a use
 of any macro that isn't built-in is recorded as `StoryMacro`, declared in a

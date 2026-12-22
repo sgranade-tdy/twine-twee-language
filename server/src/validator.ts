@@ -157,3 +157,22 @@ export async function generateDiagnostics(
 
     return diagnostics;
 }
+
+/**
+ * Generate a `.js` script file's diagnostics from what's in the index.
+ *
+ * @param uri URI of the script file.
+ * @param index Index of the Twine project.
+ * @returns List of diagnostic messages.
+ */
+export function generateScriptFileDiagnostics(
+    uri: string,
+    index: ProjectIndex,
+): Diagnostic[] {
+    return [
+        ...index.getParseErrors(uri),
+        ...(getStoryFormatParser(
+            index.getStoryData()?.storyFormat,
+        )?.generateScriptFileDiagnostics?.(uri, index) ?? []),
+    ];
+}

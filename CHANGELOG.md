@@ -59,7 +59,7 @@ Four big changes:
 - SugarCube: Go to Definition and Find All References now work on widgets. A widget defined more than once offers every definition.
 - SugarCube: Rename works on widgets, from the definition or any use, and rewrites a container widget's `<</name>>` and `<<endname>>` closing tags. It refuses names SugarCube won't accept for a widget, including built-in macros and existing widgets. Renaming a built-in macro is refused, as is renaming a macro that a T3LT config file declares.
 - SugarCube: Macros defined with `Macro.add("name", …)` in story JavaScript, `script` passages and `<<script>>` are recognized. Their uses no longer warn as unknown macros, including the closing tags and child tags of a container macro (`tags`), and Go to Definition, Find All References and Rename reach the name in the `Macro.add` call. An alias (`Macro.add("b", "a")`) is treated as a container, since the macro it copies may be one.
-- SugarCube: Widgets, `Macro.add` macros and child tags whose names clash are reported in Twee files, either with each other (`no-multiple-macro-definitions`) or with a built-in macro (`no-macro-named-after-built-in`), since SugarCube throws an error on them.
+- SugarCube: Widgets, `Macro.add` macros and child tags whose names clash are reported in Twee and `.js` files, either with each other (`no-multiple-macro-definitions`) or with a built-in macro (`no-macro-named-after-built-in`), since SugarCube throws an error on them.
 - SugarCube: Go to Definition and Find All References also work on widgets and `Macro.add` macros that a T3LT config file declares. To rename one, rename it in the config file first.
 
 ### Removed

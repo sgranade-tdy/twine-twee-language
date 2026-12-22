@@ -45,7 +45,7 @@ import { generateCompletions } from "./completions";
 import { getDefinitionAt } from "./definition";
 import { createDiagnosticFromRange } from "./diagnostics";
 import { generateHover } from "./hover";
-import { updateProjectIndex } from "./indexer";
+import { updateProjectIndex, updateScriptFileIndex } from "./indexer";
 import { IndexingQueue } from "./indexing-queue";
 import { ParseLevel } from "./parser-types";
 import { Index, ScriptFileRole } from "./project-index";
@@ -109,7 +109,10 @@ const indexingQueue: IndexingQueue = new IndexingQueue({
     findFiles: (glob) => connection.sendRequest(FindFilesRequest, glob),
     indexStoryData: (doc) =>
         updateProjectIndex(doc, ParseLevel.StoryData, projectIndex),
-    indexScriptFile,
+    // Don't publish diagnostics until indexing is complete, since they'd miss
+    // clashes with files that aren't indexed yet
+    indexScriptFile: (doc, role) =>
+        updateScriptFileIndex(doc, role, ParseLevel.Full, projectIndex),
     parseDocument: (doc, level, reindex) =>
         parseTextDocument(doc, level, reindex),
     validateDocument: (doc) => validateTextDocument(doc),
@@ -127,6 +130,7 @@ const indexingQueue: IndexingQueue = new IndexingQueue({
         void connection.sendNotification(CustomMessages.IndexingComplete);
         void scriptRegistrar?.update(projectIndex.getScriptFileUris());
         scriptDiagnostics.clearRemovedScriptDiagnostics();
+        scriptDiagnostics.publishAll();
     },
     logError: (message) => connection.console.error(message),
 });
@@ -307,6 +311,8 @@ documents.onDidChangeContent(async (change) => {
 
     // Parse w/re-indexing
     await parseTextDocument(change.document, ParseLevel.Full, true);
+    // The edit may have changed what script files' definitions clash with
+    scriptDiagnostics.publishAll();
     // Validate
     await validateTextDocument(change.document);
     // Update decoration ranges
@@ -625,9 +631,11 @@ async function processAllOpenDocuments() {
 }
 
 /**
- * Re-validate every open Twee document.
+ * Re-validate every open Twee document, and re-publish script files'
+ * diagnostics.
  */
 async function revalidateOpenTweeDocuments() {
+    scriptDiagnostics.publishAll();
     for (const doc of openTweeDocuments()) {
         await validateTextDocument(doc);
     }

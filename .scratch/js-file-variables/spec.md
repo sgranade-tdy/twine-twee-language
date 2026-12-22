@@ -104,6 +104,7 @@ The server claims only text sync, references, definition and rename, and only fo
 55. As an author, I want that warning to tell me that adding the file to `ignores` silences it, so that I can act on it.
 56. As an author, I want minified and vendor libraries indexed like any other file but to contribute nothing, so that I don't have to configure anything.
 57. As an author, I want no diagnostics reported on my `.js` files, so that VS Code's JS service stays the single source of JS errors.
+    - *Partly reopened:* `.js` files now report story format errors that VS Code's JS service can't know about: parse-time ones (`../js-file-diagnostics/spec.md`), and clashing or built-in SugarCube macro names (ADR-0011, `../sugarcube-widget-navigation/issues/07-js-story-macro-diagnostics.md`). JS syntax errors and `variable-never-set` stay unreported.
 
 ## Implementation Decisions
 
