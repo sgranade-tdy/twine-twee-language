@@ -81,4 +81,11 @@ its uses would lose their documentation and argument checks. A new name that
 only a config declares is allowed, so the config can be renamed first and the
 story code second. A built-in macro that a config redeclares is still built-in.
 
+Planned: ticket 08 of `sugarcube-widget-navigation` will replace that refusal.
+Decided 2026-12-21: renaming a macro that is both will also rename it in every
+config file that declares or lists it, in the same edit. It will still be
+refused when the config can't be edited safely, or when configs declare both
+the old and the new name. A custom macro with no story definition stays
+unrenamable, because its real definition isn't indexed.
+
 T3LT-style metadata in the definition (`skipArgs`) changes nothing.

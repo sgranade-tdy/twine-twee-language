@@ -33,7 +33,7 @@ The definition and its uses are indexed under different symbol kinds:
 - `05` Go to a `Macro.add` definition from a T3LT-configured macro's use (blocked by 03)
 - `06` Close ticket 03's known gaps: aliases, child-tag clashes, `<<endw>>` vs. a child tag, code renames (blocked by 03)
 - `07` Report story macro definition errors in `.js` files (blocked by 06)
-- `08` Rename a macro's T3LT config entry along with its story code (blocked by 05)
+- `08` Rename a macro's T3LT config entry along with its story code (blocked by 05, 09)
 - `09` Reparse story files when a T3LT config file changes
 - `10` Work out whether an alias is a container by looking up its target (blocked by 06)
 - `11` Rename a macro's aliases along with it
