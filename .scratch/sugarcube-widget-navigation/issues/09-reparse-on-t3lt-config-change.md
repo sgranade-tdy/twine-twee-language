@@ -83,5 +83,5 @@ The existing test "should reparse a changed macro config file" expects only the 
 
 Implemented 2026-12-21. Known gaps:
 
-- Deleting a folder removes the macros of the configs in it only if VS Code sends delete events for the contained files, which it doesn't promise. Deleted Twee files have the same limitation.
+- Deleting a folder removes the macros of the configs in it only if VS Code sends delete events for the contained files, which it doesn't promise. Deleted Twee files have the same limitation. Split out as ticket 13.
 - If a config changes while `StoryData`'s `format` is blank or missing, closed Twee files aren't reparsed, even once the same format is restored. Split out as ticket 12.
