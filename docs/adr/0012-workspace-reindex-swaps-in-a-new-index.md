@@ -31,4 +31,5 @@ that read other files' index entries would depend on the order they're parsed.
 - There are briefly two indexes in memory.
 - At startup there's no earlier index to keep, so the live index is still
   incomplete until the first workspace index is swapped in.
-- Custom macros aren't part of the index, so they change just before the swap.
+- Custom macros aren't part of the index. Parsing needs them, so they change
+  before the closed files are parsed, not at the swap.
