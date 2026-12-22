@@ -73,3 +73,5 @@ Implemented 2026-12-22. Tested with unit tests of the file-set resolver, file tr
 - An entry that's listed twice is named once in the warning.
 
 Known gap: a folder that exists but can't be listed, such as one without read permission, is still skipped silently and the run counts as a success. VS Code's `stat` works on it and `findFiles` returns nothing instead of failing (checked on Linux in both versions). Trying to list the folder when resolving the entry would catch it, but builds share that code, so they'd start showing an error for it too.
+
+Updated 2026-12-22: ticket 24 covers the known gap.
