@@ -8,7 +8,7 @@ The open questions are settled. The agent brief under Comments is the contract, 
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Comments
 
@@ -42,15 +42,15 @@ The parser records a use of any built-in or custom macro as `KnownMacro`. Defini
 - Argument checks and container nesting use the macro's info, not the symbol kind. The unknown-macro diagnostic already skips names the config declares. None of these should change.
 
 **Acceptance criteria:**
-- [ ] F12 on `<<m>>`, where `m` is a custom macro defined by `Macro.add`, lands on the name in the `Macro.add` string; the same works for a widget and for a child tag
-- [ ] Find All References returns every use and the definition, both from `<<m>>` and from the definition
-- [ ] Hover on `<<m>>` still shows the config's documentation
-- [ ] Rename is refused from `<<m>>` and from the definition, with a message naming the T3LT config, and `prepareRename` succeeds at both
-- [ ] `prepareRename` returns nothing on a built-in macro and on a custom macro with no story definition
-- [ ] A story macro `m` can be renamed to `zed` when only the config declares `zed`, and not when a story macro `zed` exists
-- [ ] F12 on `<<print>>` does nothing, even with a `Macro.add("print", …)` in the story
-- [ ] A custom macro with no story definition still gets no unknown-macro diagnostic, and argument diagnostics are unchanged
-- [ ] ADR-0011 matches the implementation; CHANGELOG entry
+- [x] F12 on `<<m>>`, where `m` is a custom macro defined by `Macro.add`, lands on the name in the `Macro.add` string; the same works for a widget and for a child tag
+- [x] Find All References returns every use and the definition, both from `<<m>>` and from the definition
+- [x] Hover on `<<m>>` still shows the config's documentation
+- [x] Rename is refused from `<<m>>` and from the definition, with a message naming the T3LT config, and `prepareRename` succeeds at both
+- [x] `prepareRename` returns nothing on a built-in macro and on a custom macro with no story definition
+- [x] A story macro `m` can be renamed to `zed` when only the config declares `zed`, and not when a story macro `zed` exists
+- [x] F12 on `<<print>>` does nothing, even with a `Macro.add("print", …)` in the story
+- [x] A custom macro with no story definition still gets no unknown-macro diagnostic, and argument diagnostics are unchanged
+- [x] ADR-0011 matches the implementation; CHANGELOG entry
 
 Add test rows to the existing tables where possible. Clear any custom macros a test registers, since they're global.
 
@@ -59,3 +59,7 @@ Add test rows to the existing tables where possible. Clear any custom macros a t
 - Reparsing story files when the config changes (ticket 09). Until then, `<<endm>>` closing tags in files parsed under the old config can be missed by a rename.
 - F12 to the config file's own entry
 - Ticket 06's changes. It edits the same rename code and ADR, so don't work on both at once.
+
+## Implementation notes
+
+Implemented 2026-12-21. Tests are rows in the "SugarCube templates, audio IDs, widgets and passages across files" tables in `js-file-features.test.ts`, which now registers custom macros for each test. A built-in macro that a config redeclares doesn't count as a custom macro, so a clashing `Macro.add("print", …)` can still be renamed away.
