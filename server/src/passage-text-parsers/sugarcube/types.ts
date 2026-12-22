@@ -110,6 +110,12 @@ export interface SugarCubeParsingState extends StoryFormatParsingState {
      */
     widgetArgsReferences: WidgetArgsReference[];
     api: SugarCubeParserAPI;
+    /**
+     * Is a macro built in to SugarCube? Unlike `api.allMacros()`, this leaves
+     * out custom macros. It's here because the macros' own parsing code needs
+     * it and can't import the macro list without a dependency cycle.
+     */
+    isBuiltInMacro: (name: string) => boolean;
 }
 
 /**

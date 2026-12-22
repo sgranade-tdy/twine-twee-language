@@ -311,9 +311,11 @@ _Avoid_: "custom macro" for a macro that no config file declares.
 declared in a T3LT config file. A widget is defined once and used by name
 like any other macro. _Avoid_: "known macro" or "custom macro" for widgets.
 
-**Unknown macro**: a macro tag whose name is neither a built-in macro, a
-custom macro declared in a T3LT config file, nor a story macro defined
-anywhere in the project. SugarCube reports it as an error when the passage renders.
+**Unknown macro**: a macro tag, or the target of an alias (the `"a"` in
+`Macro.add("b", "a")`), whose name is neither a built-in macro, a custom macro
+declared in a T3LT config file, nor a story macro defined anywhere in the
+project. SugarCube reports an unknown tag as an error when the passage renders,
+and throws on an unknown alias target at startup.
 
 **Template**: a named piece of markup or a function a SugarCube project adds
 with `Template.add` (2.29.0 on) and inserts in markup as `?name`. An unknown
