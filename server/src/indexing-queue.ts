@@ -102,6 +102,7 @@ export class IndexingQueue {
 
     private requestedFileIndexes: Set<string> = new Set(); // Files to index
     private workspaceIndexRequested = false; // Whether a full project indexing has been requested
+    private workspaceIndexRunning = false; // Whether a full project indexing is running
     private sugarcubeMacroIndexRequested = false; // Whether we're to index custom SugarCube macro files
     private build: WorkspaceBuild | undefined; // The running workspace index, once it's resolved the file sets
 
@@ -155,6 +156,13 @@ export class IndexingQueue {
     }
 
     /**
+     * Is a workspace index requested or running?
+     */
+    isWorkspaceIndexPending(): boolean {
+        return this.workspaceIndexRequested || this.workspaceIndexRunning;
+    }
+
+    /**
      * Get the story format that a running workspace index is parsing with, if
      * there is one.
      */
@@ -173,6 +181,7 @@ export class IndexingQueue {
             this.running = true;
             // Only do one of the following things during a single pass
             if (this.workspaceIndexRequested) {
+                this.workspaceIndexRunning = true;
                 await this.indexAllTweeFiles();
             } else if (this.requestedFileIndexes.size > 0) {
                 await this.indexRequestedFiles();
@@ -184,6 +193,7 @@ export class IndexingQueue {
         } finally {
             this.lastTime = Date.now();
             this.running = false;
+            this.workspaceIndexRunning = false;
         }
     }
 
