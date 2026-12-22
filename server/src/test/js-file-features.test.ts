@@ -1589,6 +1589,13 @@ describe(".js File Story Variable References", () => {
             ['Macro.add(name, "ghost");', ["ghost"]],
             ['Macro.add("b", "9x");', ["9x"]],
             ['Macro.add("b", "constructor");', ["constructor"]],
+            // `<<endm>>` and `<<endb>>` can close macros, but aren't macros
+            ['Macro.add("m", { tags: [] }); Macro.add("b", "endm");', ["endm"]],
+            ['Macro.add("b", "endb");', ["endb"]],
+            [
+                'Macro.add("m", { tags: [] }); Macro.add("endm", {}); Macro.add("b", "endm");',
+                [],
+            ],
             ['Macro.add("b", "if");', []],
             ['Macro.add("a", {}); Macro.add("b", "a");', []],
             ['Macro.add("b", "wid");', []],
@@ -1627,6 +1634,22 @@ describe(".js File Story Variable References", () => {
                 expect(found(inFile.script, fileResult)).to.eql(reports);
             });
         }
+
+        it("should report an alias's target but not a closing tag with the same name", async () => {
+            const { index, tw } = build(
+                "",
+                'Hi <<m>>x<<endm>>\n:: S [script]\nMacro.add("m", { tags: [] });\nMacro.add("b", "endm");',
+                options,
+            );
+
+            const result = await generateDiagnostics(tw, index);
+
+            expect(
+                result
+                    .filter((d) => d.code === "unknown-macro")
+                    .map((d) => d.range),
+            ).to.eql([Range.create(7, 16, 7, 20)]);
+        });
 
         it("should not report an alias's missing target in a passage that disables unknown-macro", async () => {
             const { index, tw } = build(

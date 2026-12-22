@@ -57,7 +57,10 @@ const roleSymbols: Partial<
         {
             kind: number | typeof macroUseKind;
             defines: boolean;
-            flags?: Pick<SugarCubeSymbol, "container" | "childTag">;
+            flags?: Pick<
+                SugarCubeSymbol,
+                "container" | "childTag" | "isAliasTarget"
+            >;
         }
     >
 > = {
@@ -86,6 +89,7 @@ const roleSymbols: Partial<
     "macro-alias-target": {
         kind: macroUseKind,
         defines: false,
+        flags: { isAliasTarget: true },
     },
     "macro-child-tag-definition": {
         kind: OSugarCubeSymbolKind.StoryMacro,

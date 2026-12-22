@@ -120,7 +120,8 @@ export function generateMacroDiagnostics(
     const diagnostics = generateMacroDefinitionDiagnostics(uri, index);
     const macros = allMacros();
 
-    // Unknown macros are story macro uses with no story macro definition
+    // Unknown macros are story macro uses with no story macro definition. A
+    // use can be a closing tag (`<<endname>>`), but an alias's target can't.
     for (const macroRef of index.getReferences(
         uri,
         OSugarCubeSymbolKind.StoryMacro,
@@ -128,7 +129,8 @@ export function generateMacroDiagnostics(
         if (
             macros[macroRef.contents] === undefined &&
             !storyMacroExists(macroRef.contents, index) &&
-            !isStoryMacroEndTag(macroRef.contents, index, macros)
+            (macroRef.isAliasTarget ||
+                !isStoryMacroEndTag(macroRef.contents, index, macros))
         ) {
             diagnostics.push(
                 ...referencesToDiagnostics(
