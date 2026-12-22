@@ -13,7 +13,7 @@ This comes from reading the code and hasn't been reproduced. `refreshDiagnostics
 - Which problems to cover: missing passages only, or also story variables that are never set, unknown macros and duplicate names?
 - Should other open Twee files be rechecked after an edit, or is that a separate ticket?
 
-Tickets 14 and 17 aren't prerequisites, but this would publish through the module that ticket 17 adds, and must respect ticket 14's hold during a workspace reindex.
+This would publish through `TweeDiagnosticsPublisher`, which ticket 17 added. Ticket 14 no longer plans to hold diagnostics during a reindex, so there's nothing to respect there, but ticket 20 holds them until the first index is ready.
 
 **Blocked by:** none
 
