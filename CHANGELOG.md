@@ -86,6 +86,7 @@ Four big changes:
 - Editing or renaming while the project is being reindexed no longer shows false warnings about missing passages and unset variables, or misses files when renaming. If a reindex fails, the extension keeps what it knew before.
 - When the extension starts, it no longer shows false warnings about missing passages and unset variables while it's first indexing the project. Renaming is refused until the project has been indexed, since it would miss files that aren't open.
 - If the extension can't find the project's files when it reindexes, it no longer forgets the passages, variables and story format in files that aren't open.
+- If the project couldn't be indexed, the extension now indexes all of it once it can find the project's files again after you save, close or create a file. Before, it indexed only that file, and renaming was refused until you reloaded the window.
 - SugarCube: Reindexing the project now drops the macros and enums of T3LT config files that no longer exist.
 - SugarCube: Creating, changing or deleting a T3LT config file (`*.twee-config.{json,yaml,yml}`) now updates diagnostics across the whole project. Deleting one removes its macros and enums, and fixing one clears its error.
 - SugarCube: Twee files that aren't open when the extension starts are now always checked against the project's T3LT config files.

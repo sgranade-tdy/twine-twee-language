@@ -103,6 +103,7 @@ export class IndexingQueue {
     private requestedFileIndexes: Set<string> = new Set(); // Files to index
     private workspaceIndexRequested = false; // Whether a full project indexing has been requested
     private workspaceIndexRunning = false; // Whether a full project indexing is running
+    private workspaceIndexFailed = false; // Whether the latest full project indexing left the live index as it was
     private sugarcubeMacroIndexRequested = false; // Whether we're to index custom SugarCube macro files
     private build: WorkspaceBuild | undefined; // The running workspace index, once it's resolved the file sets
 
@@ -137,6 +138,16 @@ export class IndexingQueue {
      */
     indexWorkspace(): void {
         this.workspaceIndexRequested = true;
+    }
+
+    /**
+     * Index the workspace again if the latest workspace index failed and none
+     * is requested or running.
+     */
+    retryFailedWorkspaceIndex(): void {
+        if (this.workspaceIndexFailed && !this.isWorkspaceIndexPending()) {
+            this.indexWorkspace();
+        }
     }
 
     /**
@@ -265,6 +276,7 @@ export class IndexingQueue {
         } catch (err) {
             deps.logError(`Workspace indexing stopped early: ${stackOf(err)}`);
         }
+        this.workspaceIndexFailed = !replaced;
         if (!replaced && deps.index.getStoryData()?.storyFormat === undefined) {
             deps.onStoryFormatMissing();
         }
