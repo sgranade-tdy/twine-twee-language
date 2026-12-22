@@ -60,13 +60,19 @@ neither are its aliases.
 reference is checked by the unknown-macro diagnostic, and `Macro.has("x")` for
 a macro that doesn't exist is a legitimate test.
 
-Planned: ticket 11 of `sugarcube-widget-navigation` will make an alias's target
-(the `"a"` in `Macro.add("b", "a")`) a reference. Decided 2026-12-21: unlike
+An alias's target (the `"a"` in `Macro.add("b", "a")`) is a reference. Decided
+2026-12-21, for ticket 11 of `sugarcube-widget-navigation`: unlike
 `Macro.has("x")`, an alias of a macro that doesn't exist is always an error,
 since SugarCube throws on it at startup. The reference is a `KnownMacro` if the
 target is built-in and a `StoryMacro` otherwise, like any use, and a missing
-target gets the unknown-macro diagnostic. That diagnostic will also be
-published on `.js` files, for the same reason as the definition errors below.
+target gets the unknown-macro diagnostic. That diagnostic is also published on
+`.js` files, for the same reason as the definition errors below. A call makes
+one reference however many names it defines, even if it defines none that can
+be read (`Macro.add(name, "a")`). `Macro.add(...names, "a")` makes none, since
+the string may not be the second argument. A target that isn't a valid macro
+name is still a reference, so it's reported, but an empty string isn't. A target
+named like a container's closing tag (`endbox`) isn't reported, though SugarCube
+throws on it, because the check is shared with uses, where `<<endbox>>` is valid.
 
 The duplicate-definition and built-in-name diagnostics cover `Macro.add`
 macros as they do widgets, because SugarCube throws when a widget or
