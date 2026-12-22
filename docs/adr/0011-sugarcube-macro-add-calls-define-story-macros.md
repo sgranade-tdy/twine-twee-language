@@ -93,17 +93,18 @@ config or not, and `KnownMacro` means built-in only. The index then pairs uses
 with definitions by itself, and the kind doesn't depend on a config that may
 change after a file is parsed. We rejected recording both kinds, because
 position lookups return only the first match, and linking the kinds at lookup
-time, because every navigation feature would need its own linking code. Renaming
-a macro that is both is refused: the config would still name the old macro, so
-its uses would lose their documentation and argument checks. A new name that
-only a config declares is allowed, so the config can be renamed first and the
-story code second. A built-in macro that a config redeclares is still built-in.
+time, because every navigation feature would need its own linking code. A
+built-in macro that a config redeclares is still built-in.
 
-Planned: ticket 08 of `sugarcube-widget-navigation` will replace that refusal.
-Decided 2026-12-21: renaming a macro that is both will also rename it in every
-config file that declares or lists it, in the same edit. It will still be
-refused when the config can't be edited safely, or when configs declare both
-the old and the new name. A custom macro with no story definition stays
-unrenamable, because its real definition isn't indexed.
+Renaming a macro that is both also renames it in every config file that declares
+or lists it, in the same edit. Otherwise its uses would lose their documentation
+and argument checks. Decided 2026-12-21, for ticket 08 of
+`sugarcube-widget-navigation`. The rename works from each config's text at that
+moment, unsaved edits included, and not from the custom macros loaded from disk.
+It's refused when a config can't be edited safely (it can't be read or parsed,
+the name is shared through a YAML merge or alias, or another entry already has
+the new name as its key), or when configs declare both the old and the new name.
+A new name that only a config declares is allowed. A custom macro with no story
+definition can't be renamed, because its real definition isn't indexed.
 
 T3LT-style metadata in the definition (`skipArgs`) changes nothing.
