@@ -14,18 +14,20 @@ Decided with the user (grilling, 2026-12-21):
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Two `Macro.add("m", …)` calls in `.js` files each get the duplicate diagnostic
-- [ ] `Macro.add("print", …)` in a `.js` file gets the built-in-name diagnostic
-- [ ] Adding `<<widget "m">>` in a `.tw` file makes a `.js` file's `Macro.add("m")` report the duplicate without editing the `.js` file, and removing the widget clears it
-- [ ] That holds while typing in an open `.tw` file, without saving it
-- [ ] Editing a `.js` file that has a definition error doesn't publish a set without that error in between
-- [ ] A script file whose diagnostics haven't changed isn't sent again
-- [ ] No `variable-never-set` or other index-level diagnostics appear on `.js` files
-- [ ] ADR-0011 and `js-file-variables/spec.md` note the reopened decision
-- [ ] CHANGELOG: under Unreleased, ticket 06's entry starting "SugarCube: Widgets, `Macro.add` macros and child tags whose names clash are reported in Twee files" says "in Twee files" only because of this gap. Change that to "in Twee and `.js` files" rather than adding an entry. If ticket 06 has already been released, leave its entry alone and add a new one.
+- [x] Two `Macro.add("m", …)` calls in `.js` files each get the duplicate diagnostic
+- [x] `Macro.add("print", …)` in a `.js` file gets the built-in-name diagnostic
+- [x] Adding `<<widget "m">>` in a `.tw` file makes a `.js` file's `Macro.add("m")` report the duplicate without editing the `.js` file, and removing the widget clears it
+- [x] That holds while typing in an open `.tw` file, without saving it
+- [x] Editing a `.js` file that has a definition error doesn't publish a set without that error in between
+- [x] A script file whose diagnostics haven't changed isn't sent again
+- [x] No `variable-never-set` or other index-level diagnostics appear on `.js` files
+- [x] ADR-0011 and `js-file-variables/spec.md` note the reopened decision
+- [x] CHANGELOG: under Unreleased, ticket 06's entry starting "SugarCube: Widgets, `Macro.add` macros and child tags whose names clash are reported in Twee files" says "in Twee files" only because of this gap. Change that to "in Twee and `.js` files" rather than adding an entry. If ticket 06 has already been released, leave its entry alone and add a new one.
 
 ## Comments
 
 2026-12-21: Triaged to `ready-for-agent`. The original freshness rule relied on `revalidateOpenTweeDocuments` alone, which missed edits to an open Twee file. The user agreed to the decisions on re-publishing after a Twee edit, sending only what changed, and publishing both sets together.
+
+Implemented 2026-12-21. Script files' diagnostics are also re-published when a workspace index finishes, because that doesn't run `revalidateOpenTweeDocuments`. The index itself publishes nothing for script files until then, so clashes don't disappear and come back partway through. The `server.ts` wiring has no automated test; it was checked by driving the bundled server over stdio.
