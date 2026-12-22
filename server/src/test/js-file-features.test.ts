@@ -1899,6 +1899,12 @@ describe(".js File Story Variable References", () => {
                 ["c0.twee-config.yaml", "syntax"],
             ],
             [
+                "a config declares the old name and one that can't be parsed has the new one",
+                ["{gadget: {}}", "{fresh: {"],
+                "fresh",
+                ["c1.twee-config.yaml", "may declare `fresh`", "syntax"],
+            ],
+            [
                 "the old name comes from a YAML merge",
                 ["{a: &a {children: [gadget]}, b: {<<: *a}}"],
                 "fresh",
@@ -1934,6 +1940,28 @@ describe(".js File Story Variable References", () => {
                 }
             });
         }
+
+        it("should rename when no config declares the old name and one that can't be parsed has the new one", () => {
+            const { index, tw } = build(js, passageText, options);
+
+            const edit = generateRenames(
+                tw.uri,
+                at(tw, "<gadget>>"),
+                "fresh",
+                index,
+                undefined,
+                undefined,
+                [
+                    {
+                        uri: "file:///c.twee-config.yaml",
+                        text: "sugarcube-2: {macros: {fresh: {",
+                        version: null,
+                    },
+                ],
+            ) as WorkspaceEdit;
+
+            expect(Object.keys(edit.changes ?? {})).to.eql([tw.uri]);
+        });
 
         for (const text of ["<print 1", "<bare>>"]) {
             it(`should not offer to rename ${JSON.stringify(text)}`, () => {

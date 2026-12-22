@@ -104,6 +104,7 @@ moment, unsaved edits included, and not from the custom macros loaded from disk.
 It's refused when a config can't be edited safely (it can't be read or parsed,
 the name is shared through a YAML merge or alias, or another entry already has
 the new name as its key), or when configs declare both the old and the new name.
+A config that can't be parsed counts as declaring the new name if its text has it.
 A new name that only a config declares is allowed. A custom macro with no story
 definition can't be renamed, because its real definition isn't indexed.
 

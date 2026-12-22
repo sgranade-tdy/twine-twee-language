@@ -86,11 +86,9 @@ Implemented 2026-12-21. Choices the brief left open:
 
 - A config that can't be read at all refuses every story macro rename, since there's no telling whether it has the old name.
 - A config that can't be parsed refuses the rename if the old name appears anywhere in its text as a whole word, even in a description.
+- If one config declares the old name, a config that can't be parsed also refuses the rename when the new name appears in its text the same way, since both names may be declared. Decided with the user.
 - A rename is also refused if it would give a config two macros with the same key (`foo: {}` and `bar: {name: baz}`, renaming `foo` to `bar`), which YAML rejects.
 - A name with a YAML anchor that something else aliases counts as reached through an alias, since changing it would change the other place too.
 - If the file the rename started from changes while the configs are being read, the rename is refused, since its position may be off.
 
-Known gaps:
-
-- The client's `ReadDocumentRequest` handler and `readMacroConfigs` in `server.ts` have no automated test, and the rename hasn't been tried in a running VS Code. Tests cover what the server does with the text and version they return.
-- If one config declares the old name and another that can't be parsed has only the new name, the rename goes ahead. Fixing the second config may then leave both declaring the new name.
+Known gap: the client's `ReadDocumentRequest` handler and `readMacroConfigs` in `server.ts` have no automated test, and the rename hasn't been tried in a running VS Code. Tests cover what the server does with the text and version they return.

@@ -123,6 +123,10 @@ function whyConfigsBlockRename(
                 return `${config} already has a macro with the key \`${newName}\``;
         }
     }
+    const mayDeclareNew = configs.find((c) => c.mayDeclareNew);
+    if (declaresOld.length > 0 && mayDeclareNew !== undefined) {
+        return `the T3LT config file ${configName(mayDeclareNew.uri)} may declare \`${newName}\`, but has a syntax error; fix it first`;
+    }
     return undefined;
 }
 

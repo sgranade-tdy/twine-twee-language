@@ -26,6 +26,8 @@ export interface MacroConfigRename {
     declaresOld: boolean;
     /** Whether the config declares a macro with the new name. */
     declaresNew: boolean;
+    /** Whether the config can't be parsed, but has the new name in its text. */
+    mayDeclareNew: boolean;
     /** Edits that rename the macro in the config. */
     edits: TextEdit[];
     /** Why the edits can't be used, if they can't. */
@@ -215,6 +217,7 @@ export function renameInMacroConfig(
     const ret: MacroConfigRename = {
         declaresOld: false,
         declaresNew: false,
+        mayDeclareNew: false,
         edits: [],
     };
     if (config.text === undefined) return { ...ret, problem: "unreadable" };
@@ -223,8 +226,10 @@ export function renameInMacroConfig(
     const doc = parseConfig(config.text, isYaml);
     if (doc === undefined) {
         // Macro names have only word characters and `-`
-        const hasOldName = config.text.split(/[^\w-]+/).includes(oldName);
-        return hasOldName ? { ...ret, problem: "unparsable" } : ret;
+        const words = config.text.split(/[^\w-]+/);
+        ret.mayDeclareNew = words.includes(newName);
+        if (words.includes(oldName)) ret.problem = "unparsable";
+        return ret;
     }
 
     const reader = new ConfigReader(doc);
