@@ -58,6 +58,8 @@ change after a file is parsed. We rejected recording both kinds, because
 position lookups return only the first match, and linking the kinds at lookup
 time, because every navigation feature would need its own linking code. Renaming
 a macro that is both is refused: the config would still name the old macro, so
-its uses would lose their documentation and argument checks.
+its uses would lose their documentation and argument checks. A new name that
+only a config declares is allowed, so the config can be renamed first and the
+story code second. A built-in macro that a config redeclares is still built-in.
 
 T3LT-style metadata in the definition (`skipArgs`) changes nothing.

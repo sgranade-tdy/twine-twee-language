@@ -1,6 +1,8 @@
 import { Location, Position } from "vscode-languageserver";
 
 import { ProjectIndex } from "../../project-index";
+import { isCustomMacro } from "./macros";
+import { storyMacroExists } from "./sugarcube-story-macros";
 import { OSugarCubeSymbolKind, scriptLocalKinds } from "./types";
 
 const linkedTypes = {
@@ -29,12 +31,20 @@ export function isRenamableAt(
     position: Position,
     index: ProjectIndex,
 ): boolean {
-    const kind = index.getAllReferencesAt(documentUri, position)?.kind;
-    // Built-in and configured macros aren't defined in the story
+    const refs = index.getAllReferencesAt(documentUri, position);
+    if (refs === undefined) return true;
+    // Built-in macros aren't defined in the story, and custom macros may not
+    // be. A custom macro that the story also defines counts as renamable, so
+    // that trying to rename it gets a refusal that explains why.
+    if (refs.kind === OSugarCubeSymbolKind.StoryMacro) {
+        return (
+            !isCustomMacro(refs.contents) ||
+            storyMacroExists(refs.contents, index)
+        );
+    }
     return (
-        kind === undefined ||
-        (!nonNavigableKinds.includes(kind) &&
-            kind !== OSugarCubeSymbolKind.KnownMacro)
+        !nonNavigableKinds.includes(refs.kind) &&
+        refs.kind !== OSugarCubeSymbolKind.KnownMacro
     );
 }
 
