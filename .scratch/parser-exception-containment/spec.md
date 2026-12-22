@@ -2,7 +2,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 If a parser throws on a file's contents, the damage isn't limited to that file:
 
@@ -62,17 +62,17 @@ Confirmed by injecting a parser exception into a bundle of the current branch an
 
 **Acceptance criteria:**
 
-- [ ] With one passage's parser throwing, that passage's name is indexed, and the passages before and after it are fully indexed
-- [ ] A link to the failing passage from another file isn't reported as a missing passage
-- [ ] An exception outside passage contents doesn't escape `updateProjectIndex`, and one from a `.js` file doesn't escape `updateScriptFileIndex`
-- [ ] After a failed parse, nothing from the file's previous parse is left in the index
-- [ ] Once the file is changed so that it parses, it's indexed and validated normally
-- [ ] If validating a file throws, its parse errors are still returned, for both Twee and `.js` files
-- [ ] Workspace indexing with one throwing file parses and validates all the others and completes
-- [ ] Each caught exception is logged with the file's URI, the passage name if any, and the stack
-- [ ] "Client couldn't find Twee files" is logged when finding files fails, and not when a file fails to parse or validate
-- [ ] The bundled server, driven over stdio with an injected parser exception, stays up when an open Twee file is edited, a closed one changes on disk, and an open `.js` file is edited
-- [ ] CHANGELOG entry
+- [x] With one passage's parser throwing, that passage's name is indexed, and the passages before and after it are fully indexed
+- [x] A link to the failing passage from another file isn't reported as a missing passage
+- [x] An exception outside passage contents doesn't escape `updateProjectIndex`, and one from a `.js` file doesn't escape `updateScriptFileIndex`
+- [x] After a failed parse, nothing from the file's previous parse is left in the index
+- [x] Once the file is changed so that it parses, it's indexed and validated normally
+- [x] If validating a file throws, its parse errors are still returned, for both Twee and `.js` files
+- [x] Workspace indexing with one throwing file parses and validates all the others and completes
+- [x] Each caught exception is logged with the file's URI, the passage name if any, and the stack
+- [x] "Client couldn't find Twee files" is logged when finding files fails, and not when a file fails to parse or validate
+- [x] The bundled server, driven over stdio with an injected parser exception, stays up when an open Twee file is edited, a closed one changes on disk, and an open `.js` file is edited
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
@@ -81,3 +81,10 @@ Confirmed by injecting a parser exception into a bundle of the current branch an
 - A process-wide `unhandledRejection` or `uncaughtException` handler
 - Avoiding "undefined variable" diagnostics elsewhere for variables the failing passage defines
 - Parser bugs themselves, such as `../chapbook-inherited-insert-properties/spec.md`
+
+Implemented 2026-12-21. The stdio criterion was checked by hand with faults injected into a scratch bundle, so it has no automated test. The same check confirmed that editing an open `.js` file exited the server before the fix.
+
+Two narrow cases fall short of the brief:
+
+- `StoryData` is parsed before the file's other passages, so an exception there is caught per file, not per passage. None of that file's passages are indexed. No input is known to trigger it.
+- SugarCube's parser submits a passage's semantic tokens only when it finishes, so a passage that fails loses its semantic highlighting.
