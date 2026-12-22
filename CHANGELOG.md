@@ -84,6 +84,7 @@ Four big changes:
 - A bug in the extension that makes it fail on one passage or file no longer crashes its language server or stops the rest of the project from being indexed.
 - Typing a new story format or version in `StoryData` no longer triggers a download prompt and reindex for every intermediate value.
 - Changing only the capitalization of a story format's name (e.g. `Sugarcube` to `SugarCube`) no longer re-downloads or reindexes.
+- Restoring a missing story format in `StoryData` now reindexes the project, so files that aren't open no longer lose their variables and macros or keep out-of-date diagnostics.
 - Extraneous text after an expression now raises an error.
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
 - SugarCube: Improved syntax highlighting of twee links.
