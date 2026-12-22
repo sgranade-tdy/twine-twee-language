@@ -16,6 +16,7 @@ type Tests = Record<string, () => Promise<void>>;
 const EXTENSION_ID = "StephenGranade.twine-twee-language";
 
 const errors: string[] = []; // Error messages the extension has shown
+const warnings: string[] = []; // Warning messages the extension has shown
 
 function projectFile(name: string): vscode.Uri {
     return vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, name);
@@ -212,6 +213,27 @@ const project: Tests = {
 
             assert.deepEqual(errors, []);
         },
+
+    "Reindex Project warns of include entries that don't exist": async () => {
+        const config = JSON.parse((await read(ConfigFilename))!);
+        config.build.includeSourcePaths = ["extras", "include/", "scirpts"];
+        warnings.length = 0;
+        await vscode.workspace.fs.writeFile(
+            projectFile(ConfigFilename),
+            Buffer.from(JSON.stringify(config)),
+        );
+        // Longer than it takes to reindex after the config file changes
+        await new Promise((r) => setTimeout(r, 2000));
+        assert.deepEqual(warnings, []);
+
+        assert.deepEqual(await runCommand(CustomCommands.ReindexProject), []);
+        await waitUntil("a warning is shown", async () => warnings.length > 0);
+
+        assert.deepEqual(warnings, [
+            "Reindexed the project, but these `includeSourcePaths` entries don't exist: `scirpts`",
+        ]);
+        assert.deepEqual(errors, []);
+    },
 };
 
 const noFolder: Tests = {
@@ -235,6 +257,10 @@ function report(result: string) {
 export async function run(): Promise<void> {
     vscode.window.showErrorMessage = async (message: string) => {
         errors.push(message);
+        return undefined;
+    };
+    vscode.window.showWarningMessage = async (message: string) => {
+        warnings.push(message);
         return undefined;
     };
     process.on("unhandledRejection", (e) => {
