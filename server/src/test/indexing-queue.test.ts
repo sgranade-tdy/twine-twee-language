@@ -19,6 +19,7 @@ function build(overrides: Partial<uut.IndexingQueueDeps> = {}) {
         index,
         getOpenDocument: () => undefined,
         getAllOpenDocuments: () => [],
+        mayBeInProject: () => true,
         readDocument: async (uri) => buildDocument({ uri }),
         findProjectFiles: async () => ({
             tweeFiles: ["file:///a.tw", "file:///b.tw"],
@@ -43,7 +44,8 @@ function build(overrides: Partial<uut.IndexingQueueDeps> = {}) {
         fileSetsResolved: () => {},
         refreshDiagnostics: async () => {},
         indexingStarted: () => void calls.push("started"),
-        indexingComplete: () => void calls.push("complete"),
+        indexingComplete: (current) =>
+            void calls.push(current ? "complete" : "complete:stale sets"),
         logError: (m) => void calls.push(`error:${m}`),
         ...overrides,
     };
@@ -98,13 +100,30 @@ describe("Indexing Queue", () => {
         expect(finding.calls).to.eql([
             "started",
             "error:Client couldn't find Twee files: Error: boom",
-            "complete",
+            "complete:stale sets",
         ]);
         expect(reading.calls).to.have.length(3);
         expect(reading.calls[1]).to.match(
             /^error:Workspace indexing stopped early: Error: boom\n\s+at /,
         );
         expect(reading.calls[2]).to.equal("complete");
+    });
+
+    it("should say the file sets are stale if another workspace index was requested meanwhile", async () => {
+        const { queue, calls } = build({
+            indexingStarted: () => {
+                if (calls.length === 0) queue.indexWorkspace();
+                calls.push("started");
+            },
+        });
+
+        queue.indexWorkspace();
+        await queue.run();
+        clock.tick(1000);
+        await queue.run();
+        const result = calls.filter((c) => c.startsWith("complete"));
+
+        expect(result).to.eql(["complete:stale sets", "complete"]);
     });
 
     it("should report a missing story format even if finding files fails", async () => {
