@@ -1,6 +1,6 @@
-# 25: Don't create project folders named after patterns or files
+# 25: Fix the offer to create project folders
 
-**What to build:** When the extension offers to create the project's folders, create only real folders. Today, accepting can create folders with names like `**` or `single.js`.
+**What to build:** When the extension offers to create the project's folders, create only real folders. Today, accepting can create folders with names like `**` or `single.js`. Also make the offer even if one of the paths can't be checked.
 
 The agent brief under Comments is the contract, including its acceptance criteria.
 
@@ -22,21 +22,31 @@ Found while triaging ticket 23 with the user, 2026-12-22. Reproduced in VS Code 
 | `sub/*/a.js` in `storySourceFiles` | `sub/*` |
 | `singel.js` in `includeSourcePaths` | a folder called `singel.js` |
 
+Updated 2026-12-22, while triaging ticket 24: some `includeSourcePaths` entries also stop the offer from being made at all. Reproduced in VS Code 1.151.1 on Linux, with another project folder missing:
+
+| Entry | Error |
+|---|---|
+| A folder without read permission | `NoPermissions` |
+| An existing file, `single.js` | `FileNotADirectory` |
+
+The user agreed to fix this here, since it's the same check.
+
 ## Agent Brief
 
 **Category:** bug
-**Summary:** Create only folders that the project's settings really name
+**Summary:** Create only folders that the project's settings really name, and don't let one bad path stop the offer
 
 **Current behavior:**
 At startup, if any folder in the settings is missing, `buildProjectDirectoriesIfNeeded` offers to create the missing ones. It works out the folders in `storySourceFiles` by removing `**/` and what follows it, then a last part that looks like a file name. Other wildcards are left in the folder's name. Every `includeSourcePaths` entry is treated as a folder, though an entry can be a file.
 
-From reading the code, and not reproduced: an `includeSourcePaths` entry that names an existing file makes the check throw, so the offer is never shown.
+If checking a path fails with anything but `FileNotFound`, the error is rethrown. The offer is never made, and the error is left as an unhandled rejection. An entry that names an existing file does this, as does a folder that can't be listed.
 
 **Desired behavior:**
 - A pattern's *fixed path* is the whole path segments before the first segment that contains a wildcard (`*`, `?`, `{` or `[`). For `src/ch*/**/*.tw` it's `src`; for `**/*.tw` it's empty, meaning the project's root. With no wildcard, it's the whole pattern.
 - For a `storySourceFiles` pattern with a wildcard, the folder is its fixed path. Without one, it's the pattern minus a last segment that looks like a file name, as now.
 - An `includeSourcePaths` entry that looks like a file name is neither checked nor created.
 - A last segment looks like a file name if it has a `.` anywhere but at its start: `single.js` does, `.assets` doesn't. A folder such as `v1.2` is therefore not created, which is acceptable, since builds still report it if it's missing.
+- If checking a folder fails with anything but `FileNotFound`, the error is logged, and the folder is neither created nor counted as missing. The other folders are still checked and offered.
 - The project's root is never created or counted as missing.
 - If no real folder is missing, no offer is made.
 
@@ -51,9 +61,12 @@ From reading the code, and not reproduced: an `includeSourcePaths` entry that na
 - [ ] `**/*.tw` creates nothing
 - [ ] A missing `singel.js` in `includeSourcePaths` is not created, and doesn't cause an offer by itself
 - [ ] An `includeSourcePaths` entry that names an existing file doesn't stop the offer from being made for other missing folders
+- [ ] A folder that can't be listed doesn't stop the offer either, isn't created, and has its error logged
+- [ ] Neither case leaves an unhandled rejection
 - [ ] Missing `includeSourcePaths`, `storyFormatPaths` and `outputPath` folders are still created
 - [ ] CHANGELOG entry
 
 **Out of scope:**
 - Naming the folders in the offer, and reporting patterns whose fixed path is missing (ticket 23)
+- Telling the author about folders that can't be listed, other than in the log (ticket 24 covers `includeSourcePaths`)
 - Removing nonsense folders that were already created
