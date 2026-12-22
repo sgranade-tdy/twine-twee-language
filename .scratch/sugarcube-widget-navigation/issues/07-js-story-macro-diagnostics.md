@@ -17,6 +17,7 @@ Decided with the user (grilling, 2026-12-21):
 - [ ] `Macro.add("print", …)` in a `.js` file gets the built-in-name diagnostic
 - [ ] Adding `<<widget "m">>` in a `.tw` file makes a `.js` file's `Macro.add("m")` report the duplicate without editing the `.js` file, and removing the widget clears it
 - [ ] No `variable-never-set` or other index-level diagnostics appear on `.js` files
-- [ ] ADR-0011 and `js-file-variables/spec.md` note the reopened decision; CHANGELOG entry
+- [ ] ADR-0011 and `js-file-variables/spec.md` note the reopened decision
+- [ ] CHANGELOG: under Unreleased, ticket 06's entry starting "SugarCube: Widgets, `Macro.add` macros and child tags whose names clash are reported in Twee files" says "in Twee files" only because of this gap. Change that to "in Twee and `.js` files" rather than adding an entry. If ticket 06 has already been released, leave its entry alone and add a new one.
 
 ## Comments
