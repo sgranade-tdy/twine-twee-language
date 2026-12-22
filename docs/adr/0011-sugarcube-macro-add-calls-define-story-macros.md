@@ -38,13 +38,23 @@ tags aren't offered as macro completions outside their parent. A child tag
 named `endw` doesn't stop `<<endw>>` from closing a container `w`, since
 SugarCube shares the tag.
 
-An alias, whose second argument is a string (`Macro.add("b", "a")`), is always
-treated as a container, like an unreadable `tags`: in SugarCube it inherits
-`a`'s definition, `tags` included, and `a` may be a built-in container. The
-cost is that `<<endb>>` for an alias of a non-container goes unreported, and
-completing its name adds a `<</b>>` that it doesn't need. Any
-other definition that isn't an object literal, such as a variable, isn't
-treated as a container.
+An alias, whose second argument is a string (`Macro.add("b", "a")`), is a
+container if `a` is: in SugarCube it inherits `a`'s definition, `tags`
+included. Decided 2026-12-21, for ticket 10 of `sugarcube-widget-navigation`:
+the alias's symbol records only `a`'s name, and `macroContainment` looks `a` up
+when the answer is needed, since `a` may be defined in another file or change
+without the alias being reparsed. The lookup follows an alias of an alias to
+the end of the chain. At each step, a macro is a container if any of its story
+definitions or a T3LT config says so; child tags don't count as definitions.
+The answer is unknown when `a`'s name can't be read, when nothing defines or
+declares `a`, and when the aliases form a cycle. When it's unknown, completing
+`b` adds no closing tag, but `<<endb>>` still counts as closing `b`, so it
+isn't reported. A config that redeclares a built-in container doesn't stop it
+being one. This replaces treating every alias as a container, which left
+`<<endb>>` for an alias of a non-container unreported and completed its name
+with a `<</b>>` that SugarCube never registers. Any other definition that isn't
+an object literal, such as a variable, isn't treated as a container, and
+neither are its aliases.
 
 `Macro.delete`, `has` and `get` names aren't references. Each story macro
 reference is checked by the unknown-macro diagnostic, and `Macro.has("x")` for

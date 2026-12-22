@@ -302,9 +302,9 @@ _Avoid_: "dead macro", "skipped macro".
 **Story macro**: a macro the project itself defines, either a widget or a
 `Macro.add` call in script code. A `Macro.add` macro whose definition has
 `tags` is a container, and the names in `tags` are its child tags. An alias
-(`Macro.add("b", "a")`) counts as a container, since `a` may be one. A story
-macro can also be declared in a T3LT config file, which makes it a custom macro
-too. _Avoid_: "custom macro" for a macro that no config file declares.
+(`Macro.add("b", "a")`) is a container if the macro it copies is. A story macro
+can also be declared in a T3LT config file, which makes it a custom macro too.
+_Avoid_: "custom macro" for a macro that no config file declares.
 
 **Widget**: a macro the author defines in a passage tagged `widget` with
 `<<widget "name">>`, as opposed to a built-in macro or a custom macro
