@@ -77,6 +77,8 @@ Four big changes:
 - When running a game in VS Code, error modals are now shown in VS Code instead of being silently swallowed.
 - Deconflicted language scope names with T3LT. (issue #10)
 - Renaming or deleting files now properly updates all diagnostics.
+- SugarCube: Creating, changing or deleting a T3LT config file (`*.twee-config.{json,yaml,yml}`) now updates diagnostics across the whole project. Deleting one removes its macros and enums, and fixing one clears its error.
+- SugarCube: Twee files that aren't open when the extension starts are now always checked against the project's T3LT config files.
 - SugarCube: `<<endname>>` closing a container widget is no longer reported as an unknown macro.
 - SugarCube: A macro named after a built-in JavaScript object property, like `<<constructor>>` or `<<toString>>`, no longer crashes the extension's language server.
 - A bug in the extension that makes it fail on one passage or file no longer crashes its language server or stops the rest of the project from being indexed.
