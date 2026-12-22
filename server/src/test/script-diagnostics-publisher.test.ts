@@ -125,9 +125,10 @@ describe("Script Diagnostics Publisher", () => {
         const duplicate = DiagnosticCodes.SugarCubeNoMultipleMacroDefinitions;
         const addM = 'Macro.add("m", {});';
         const widgetM = ':: W [widget]\n<<widget "m">><</widget>>\n';
+        const sugarCubeHarness = () => harness("SugarCube", "2.37.3");
 
         it("should report a macro defined in two .js files in both", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
             h.indexFile(addM);
             h.indexFile(addM, otherUri);
 
@@ -141,7 +142,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should report a macro named after a built-in one", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
 
             h.indexFile('Macro.add("print", {});');
             const result = h.shownCodes();
@@ -152,7 +153,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should report and clear a clash as a widget comes and goes", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
             h.indexFile(addM);
 
             h.indexTwee(widgetM);
@@ -167,7 +168,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should keep definition errors in every publish while editing", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
             h.indexTwee(widgetM);
             h.indexFile(addM);
 
@@ -180,7 +181,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should publish parse errors and definition errors together", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
             h.indexTwee(widgetM);
 
             h.indexFile(`${addM}\nStory.title;`);
@@ -192,7 +193,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should not re-send unchanged diagnostics", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
             h.indexTwee(widgetM);
             h.indexFile(addM);
             h.indexFile("", otherUri);
@@ -206,7 +207,7 @@ describe("Script Diagnostics Publisher", () => {
         });
 
         it("should not report variables that are never set", () => {
-            const h = harness("SugarCube", "2.37.3");
+            const h = sugarCubeHarness();
 
             h.indexFile("console.log(State.variables.neverSet);");
             h.publisher.publishAll();

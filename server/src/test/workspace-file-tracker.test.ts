@@ -48,7 +48,7 @@ function build(
         indexScriptFile: (doc) => void calls.push(`script:${doc.uri}`),
         readDocument: async (uri) => twee(uri, ""),
         scriptFilesChanged: (uris) => void calls.push(`files:${uris}`),
-        revalidateOpenTweeDocuments: async () => void calls.push("revalidate"),
+        refreshDiagnostics: async () => void calls.push("revalidate"),
         stat: async () => ({ size: 0 }),
         log: () => {},
         showWarning: () => {},
@@ -108,7 +108,7 @@ function harness(
     };
     const validate = async (doc: TextDocument) =>
         void diagnostics.set(doc.uri, await generateDiagnostics(doc, index));
-    const revalidateOpenTweeDocuments = async () => {
+    const refreshDiagnostics = async () => {
         for (const doc of openDocs.values()) await validate(doc);
         counts.revalidations++;
         missingPassageHistory.push(
@@ -147,7 +147,7 @@ function harness(
         parseMacroFile: async () => {},
         onMacroChanges: noop,
         fileSetsResolved: (sets) => tracker.setFileSets(sets),
-        revalidateOpenTweeDocuments,
+        refreshDiagnostics,
         indexingStarted: () => void counts.workspaceIndexes++,
         indexingComplete: noop,
         logError: noop,
@@ -165,7 +165,7 @@ function harness(
         readDocument,
         scriptFilesChanged: (uris) => void registrations.push(uris),
 
-        revalidateOpenTweeDocuments,
+        refreshDiagnostics,
         stat: async (uri) => ({
             size: sizes.get(uri) ?? files.get(uri)?.length ?? 0,
         }),
@@ -183,7 +183,7 @@ function harness(
     const start = async () => {
         queue.indexWorkspace();
         await drain();
-        await revalidateOpenTweeDocuments();
+        await refreshDiagnostics();
         counts.resolves = 0;
         counts.workspaceIndexes = 0;
         counts.revalidations = 0;
@@ -209,7 +209,7 @@ function harness(
         missingPassages,
         missingPassageHistory,
         neverSet,
-        revalidateOpenTweeDocuments,
+        refreshDiagnostics,
         scripts,
         registrations,
         sizes,
@@ -732,7 +732,7 @@ describe("Workspace File Tracker", () => {
                 ParseLevel.Full,
                 h.index,
             );
-            await h.revalidateOpenTweeDocuments();
+            await h.refreshDiagnostics();
             expect(h.neverSet(storyUri)).to.eql(1);
 
             await h.tracker.handleDocumentClosed(scriptUri);

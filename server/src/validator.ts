@@ -8,6 +8,7 @@ import { DiagnosticCodes } from "@tt3/shared";
 import { createDiagnosticFromRange } from "./diagnostics";
 import { doValidation } from "./embedded-languages";
 import { getStoryFormatParser } from "./passage-text-parsers";
+import { StoryFormatParser } from "./passage-text-parsers/types";
 import { ProjectIndex, TwineSymbolKind } from "./project-index";
 import { comparePositions, containingRange } from "./utilities";
 
@@ -114,6 +115,15 @@ function validatePassageReferences(
 }
 
 /**
+ * Get the parser for the project's story format, if there is one.
+ *
+ * @param index Index of the Twine project.
+ */
+function storyFormatParser(index: ProjectIndex): StoryFormatParser | undefined {
+    return getStoryFormatParser(index.getStoryData()?.storyFormat);
+}
+
+/**
  * Validate a text file and generate diagnostics against it.
  *
  * @param document Document to validate and generate diagnostics against.
@@ -150,9 +160,8 @@ export async function generateDiagnostics(
 
     // If we have a story format, let it generate its own diagnostics
     diagnostics.push(
-        ...(getStoryFormatParser(
-            index.getStoryData()?.storyFormat,
-        )?.generateDiagnostics(document, index) ?? []),
+        ...(storyFormatParser(index)?.generateDiagnostics(document, index) ??
+            []),
     );
 
     return diagnostics;
@@ -171,8 +180,9 @@ export function generateScriptFileDiagnostics(
 ): Diagnostic[] {
     return [
         ...index.getParseErrors(uri),
-        ...(getStoryFormatParser(
-            index.getStoryData()?.storyFormat,
-        )?.generateScriptFileDiagnostics?.(uri, index) ?? []),
+        ...(storyFormatParser(index)?.generateScriptFileDiagnostics?.(
+            uri,
+            index,
+        ) ?? []),
     ];
 }

@@ -123,7 +123,7 @@ const indexingQueue: IndexingQueue = new IndexingQueue({
     parseMacroFile: (uri) => parseT3LTMacroFile(uri),
     onMacroChanges: () => onSCMacroChanges(),
     fileSetsResolved: (files) => fileTracker.setFileSets(files),
-    revalidateOpenTweeDocuments: () => revalidateOpenTweeDocuments(),
+    refreshDiagnostics: () => refreshDiagnostics(),
     indexingStarted: () =>
         connection.sendNotification(CustomMessages.IndexingStarted),
     indexingComplete: () => {
@@ -148,7 +148,7 @@ const fileTracker: WorkspaceFileTracker = new WorkspaceFileTracker({
         void scriptRegistrar?.update(uris);
         scriptDiagnostics.clearRemovedScriptDiagnostics();
     },
-    revalidateOpenTweeDocuments: () => revalidateOpenTweeDocuments(),
+    refreshDiagnostics: () => refreshDiagnostics(),
     logError: (message) => connection.console.error(message),
     stat: (uri) => connection.sendRequest(StatFileRequest, { uri }),
     log: (message) => connection.console.log(message),
@@ -624,17 +624,16 @@ async function processAllOpenDocuments() {
         await parseTextDocument(doc, ParseLevel.Full, true);
     }
 
-    await revalidateOpenTweeDocuments();
+    await refreshDiagnostics();
 
     // Request that the client re-do diagnostics since we've re-processed
     connection.languages.diagnostics.refresh();
 }
 
 /**
- * Re-validate every open Twee document, and re-publish script files'
- * diagnostics.
+ * Re-publish diagnostics for open Twee documents and all script files.
  */
-async function revalidateOpenTweeDocuments() {
+async function refreshDiagnostics() {
     scriptDiagnostics.publishAll();
     for (const doc of openTweeDocuments()) {
         await validateTextDocument(doc);

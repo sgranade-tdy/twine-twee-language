@@ -19,7 +19,11 @@ import {
     storyDataObjects,
 } from "./sugarcube-api";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
-import { isChildTag, isStoryMacroEndTag } from "./sugarcube-story-macros";
+import {
+    isChildTag,
+    isStoryMacroEndTag,
+    storyMacroExists,
+} from "./sugarcube-story-macros";
 import { OSugarCubeSymbolKind } from "./types";
 
 /**
@@ -117,10 +121,6 @@ function generateMacroDiagnostics(
 ): Diagnostic[] {
     const diagnostics = generateMacroDefinitionDiagnostics(document.uri, index);
     const macros = allMacros();
-    const storyMacroNames = getSugarCubeDefinitions(
-        OSugarCubeSymbolKind.StoryMacro,
-        index,
-    ).map((d) => d.contents);
 
     // Unknown macros are story macro uses with no story macro definition
     for (const macroRef of index.getReferences(
@@ -129,7 +129,7 @@ function generateMacroDiagnostics(
     ) ?? []) {
         if (
             macros[macroRef.contents] === undefined &&
-            storyMacroNames.indexOf(macroRef.contents) === -1 &&
+            !storyMacroExists(macroRef.contents, index) &&
             !isStoryMacroEndTag(macroRef.contents, index)
         ) {
             diagnostics.push(
