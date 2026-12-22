@@ -79,6 +79,7 @@ Four big changes:
 - Renaming or deleting files now properly updates all diagnostics.
 - SugarCube: `<<endname>>` closing a container widget is no longer reported as an unknown macro.
 - SugarCube: A macro named after a built-in JavaScript object property, like `<<constructor>>` or `<<toString>>`, no longer crashes the extension's language server.
+- A bug in the extension that makes it fail on one passage or file no longer crashes its language server or stops the rest of the project from being indexed.
 - Typing a new story format or version in `StoryData` no longer triggers a download prompt and reindex for every intermediate value.
 - Changing only the capitalization of a story format's name (e.g. `Sugarcube` to `SugarCube`) no longer re-downloads or reindexes.
 - Extraneous text after an expression now raises an error.

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Diagnostic } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
+import { ExceptionReporter } from "./exceptions";
 import { updateScriptFileIndex } from "./indexer";
 import { ParseLevel } from "./parser-types";
 import { ProjectIndex, ScriptFileRole } from "./project-index";
@@ -13,6 +14,8 @@ import { generateScriptFileDiagnostics } from "./validator";
 export interface ScriptDiagnosticsPublisherDeps {
     index: ProjectIndex;
     sendDiagnostics(uri: string, diagnostics: Diagnostic[]): void;
+    /** Told about exceptions thrown while parsing or validating a file. */
+    reportException: ExceptionReporter;
 }
 
 /**
@@ -31,7 +34,14 @@ export class ScriptDiagnosticsPublisher {
      * @param role Role the script file plays in the project.
      */
     indexScriptFile(doc: TextDocument, role: ScriptFileRole): void {
-        updateScriptFileIndex(doc, role, ParseLevel.Full, this.deps.index);
+        updateScriptFileIndex(
+            doc,
+            role,
+            ParseLevel.Full,
+            this.deps.index,
+            undefined,
+            this.deps.reportException,
+        );
         this.publish(doc.uri);
     }
 
@@ -57,7 +67,14 @@ export class ScriptDiagnosticsPublisher {
     }
 
     private publish(uri: string): void {
-        this.send(uri, generateScriptFileDiagnostics(uri, this.deps.index));
+        this.send(
+            uri,
+            generateScriptFileDiagnostics(
+                uri,
+                this.deps.index,
+                this.deps.reportException,
+            ),
+        );
     }
 
     /**
