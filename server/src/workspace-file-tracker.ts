@@ -564,9 +564,8 @@ export class WorkspaceFileTracker {
         if (forgetWork.storyData) {
             // A workspace index re-resolves, re-registers and revalidates
             // everything so we don't care if there's other pending work. It
-            // also drops closed files that aren't in the project. It first
-            // resolves the file sets and so waits its turn behind the config
-            // changes.
+            // first resolves the file sets and so waits its turn behind the
+            // config changes.
             const configsApplied = this.serializeResolve(async () => {
                 if (await this.applyConfigChanges(configs)) {
                     this.reindexTweeFiles();
@@ -575,6 +574,9 @@ export class WorkspaceFileTracker {
                 // won't know until the workspace index resolves the file sets
                 if (created.length === 0) this.clearDiagnosticsUnlessFlushDue();
             });
+            // It also drops closed files that aren't in the project, but not if
+            // it can't resolve the file sets, so check them again next time
+            for (const uri of closed) this.pendingCloses.add(uri);
             this.deps.queue.indexWorkspace();
             return configsApplied;
         }

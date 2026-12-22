@@ -80,6 +80,7 @@ Four big changes:
 - Deleting, renaming, moving or adding a folder now updates everything the extension knows about the Twee, `.js` and T3LT config files in it.
 - Problems in a Twee file that isn't open no longer stay in the Problems panel after the file is deleted, renamed or excluded from the project.
 - Closing a Twee file that isn't part of the project now removes its passages, so links to them are reported as missing.
+- If the extension can't find the project's files when it reindexes, it no longer forgets the passages, variables and story format in files that aren't open.
 - SugarCube: Reindexing the project now drops the macros and enums of T3LT config files that no longer exist.
 - SugarCube: Creating, changing or deleting a T3LT config file (`*.twee-config.{json,yaml,yml}`) now updates diagnostics across the whole project. Deleting one removes its macros and enums, and fixing one clears its error.
 - SugarCube: Twee files that aren't open when the extension starts are now always checked against the project's T3LT config files.
