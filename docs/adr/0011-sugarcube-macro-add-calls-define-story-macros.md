@@ -28,16 +28,23 @@ any other value does, even one that can't be read (`{ tags }`), because then
 the macro may be a container. Each valid literal name in a literal `tags` array
 is a child tag. It's recorded as a story macro definition flagged `childTag`,
 so `<<opt>>` doesn't warn as unknown and navigates to its name. Parents can
-share child tags, and a child tag can share a built-in child macro's name
-(`case`), so child tags are exempt from the duplicate and built-in-name
-diagnostics, and aren't offered as macro completions outside their parent.
-The exemption is broader than SugarCube: it throws when a child tag is an
-existing macro's name (`tags: ["print"]`) or a later macro takes a child tag's
-name, and those clashes go unreported. A definition that isn't an object
-literal, such as a variable, isn't treated as a container. Neither is an alias
-(`Macro.add("b", "a")`), although in SugarCube an alias of a container
-inherits its `tags`; that's a known limitation, so `<<endb>>` warns as an
-unknown macro.
+share child tags, and a child tag can share a built-in child tag's name
+(`case`), so neither is reported. SugarCube throws when a child tag is an
+existing macro's name (`tags: ["print"]`) or a macro takes a child tag's name,
+so those clashes get the built-in-name and duplicate-definition diagnostics.
+`<<break>>`, `<<continue>>` and `<<stop>>` only work inside another macro, but
+SugarCube defines them as macros, so a child tag can't take their names. Child
+tags aren't offered as macro completions outside their parent. A child tag
+named `endw` doesn't stop `<<endw>>` from closing a container `w`, since
+SugarCube shares the tag.
+
+An alias, whose second argument is a string (`Macro.add("b", "a")`), is always
+treated as a container, like an unreadable `tags`: in SugarCube it inherits
+`a`'s definition, `tags` included, and `a` may be a built-in container. The
+cost is that `<<endb>>` for an alias of a non-container goes unreported, and
+completing its name adds a `<</b>>` that it doesn't need. Any
+other definition that isn't an object literal, such as a variable, isn't
+treated as a container.
 
 `Macro.delete`, `has` and `get` names aren't references. Each story macro
 reference is checked by the unknown-macro diagnostic, and `Macro.has("x")` for
@@ -45,9 +52,9 @@ a macro that doesn't exist is a legitimate test.
 
 The duplicate-definition and built-in-name diagnostics cover `Macro.add`
 macros as they do widgets, because SugarCube throws when a widget or
-`Macro.add` reuses an existing macro's name. Their codes keep "widget" in their
-names (`no-multiple-widget-definitions`) so existing configurations keep
-working.
+`Macro.add` reuses an existing macro's name. Their codes were renamed to
+`no-multiple-macro-definitions` and `no-macro-named-after-built-in` to match;
+no release had shipped the old names, which said "widget".
 
 A story macro can also be declared in a T3LT config file, and T3LT users often
 do so. Decided 2026-12-21, for ticket 05 of `sugarcube-widget-navigation`: a use
