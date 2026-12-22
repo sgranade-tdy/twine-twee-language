@@ -18,7 +18,7 @@ TypeError: 'caller', 'callee', and 'arguments' properties may not be accessed on
 
 The same lookup gives wrong diagnostics where it doesn't throw (reproduced for the same four names):
 
-- `<<widget "constructor">>` is reported as having a built-in macro's name (`no-widget-with-built-in-macro-name`; ticket 06 of `../sugarcube-widget-navigation/` renames the code).
+- `<<widget "constructor">>` is reported as having a built-in macro's name (`no-macro-named-after-built-in`).
 - `<</constructor>>` is reported as `macro-has-no-closing-macro`.
 
 By reading the code, the unknown-macro check in `sugarcube-diagnostics.ts` would also skip these names once the parser stops throwing.

@@ -20,14 +20,16 @@ Amend ADR-0011: the alias rule, the clash reporting (replacing the "known gap" s
 
 **Blocked by:** 03
 
-**Status:** open
+**Status:** resolved
 
-- [ ] `<<endb>>` after `Macro.add("b", "a")` gets no unknown-macro diagnostic
-- [ ] A child tag named after a built-in non-child macro gets the built-in-name diagnostic; `tags: ["case"]` doesn't
-- [ ] A child tag and a non-child story macro with the same name both get the duplicate diagnostic; two parents sharing a child tag don't
-- [ ] `<<endw>>` closes a container `w` when a child tag `endw` exists
-- [ ] Both codes and messages renamed, docs updated
-- [ ] Rename starting from the `Macro.add` string in a `.js` file works
-- [ ] ADR-0011 amended; CHANGELOG entries (the codes are in Unreleased, so edit those entries rather than adding Changed ones)
+- [x] `<<endb>>` after `Macro.add("b", "a")` gets no unknown-macro diagnostic
+- [x] A child tag named after a built-in non-child macro gets the built-in-name diagnostic; `tags: ["case"]` doesn't
+- [x] A child tag and a non-child story macro with the same name both get the duplicate diagnostic; two parents sharing a child tag don't
+- [x] `<<endw>>` closes a container `w` when a child tag `endw` exists
+- [x] Both codes and messages renamed, docs updated
+- [x] Rename starting from the `Macro.add` string in a `.js` file works
+- [x] ADR-0011 amended; CHANGELOG entries (the codes are in Unreleased, so edit those entries rather than adding Changed ones)
 
 ## Comments
+
+Implemented 2026-12-21. SugarCube v2.37.3 defines `<<break>>`, `<<continue>>` and `<<stop>>` as macros, though our macro list gives them parents, so a child tag with one of those names gets the built-in-name diagnostic.
