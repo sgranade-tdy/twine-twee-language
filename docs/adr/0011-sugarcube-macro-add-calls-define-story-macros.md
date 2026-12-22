@@ -70,9 +70,9 @@ target gets the unknown-macro diagnostic. That diagnostic is also published on
 one reference however many names it defines, even if it defines none that can
 be read (`Macro.add(name, "a")`). `Macro.add(...names, "a")` makes none, since
 the string may not be the second argument. A target that isn't a valid macro
-name is still a reference, so it's reported, but an empty string isn't. A target
-named like a container's closing tag (`endbox`) isn't reported, though SugarCube
-throws on it, because the check is shared with uses, where `<<endbox>>` is valid.
+name is still a reference, so it's reported, but an empty string isn't. The
+reference is flagged `isAliasTarget`, so a target named like a container's
+closing tag (`endbox`) is reported, unlike `<<endbox>>` in a passage.
 
 The duplicate-definition and built-in-name diagnostics cover `Macro.add`
 macros as they do widgets, because SugarCube throws when a widget or

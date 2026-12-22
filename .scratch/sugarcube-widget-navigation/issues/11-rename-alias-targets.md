@@ -75,5 +75,5 @@ Implemented 2026-12-21. Ticket 08 landed first, so renaming from a target that a
 Behaviors to know about:
 
 - `Macro.add(...names, "a")` records nothing, since the string may not be the second argument.
-- A target named like a container's end tag (`Macro.add("b", "endbox")`, where `box` is a container) isn't reported, though SugarCube throws on it. The check is shared with macro uses, where `<<endbox>>` is a valid closing tag, and the index doesn't say which kind of reference it is. The same goes for `"endb"` when it's unknown whether `b` is a container.
+- A target named like a container's end tag (`Macro.add("b", "endbox")`, where `box` is a container) is reported, though `<<endbox>>` isn't. The reference's `isAliasTarget` flag tells them apart. Renaming `box` still renames the string along with the closing tags.
 - A target written with an escape (`"\x61"`) isn't recorded, as for every other name we read from script code.
