@@ -312,6 +312,9 @@ describe("SugarCube Completions", () => {
             ["<<= temporary().|", ["tmpOther"]],
             ["<<= SugarCube.State.variables.go|", ["gold"]],
             ["<<= window.SugarCube.State.variables.go|", ["gold"]],
+            ["<<= State.active.variables.go|", ["gold"]],
+            ["<<= SugarCube.State.active.variables.go|", ["gold"]],
+            ["<<= State.active.temporary.|", []],
             ["<<= SugarCube.setup.d|", ["difficulty"]],
             ["<<= setup.d|", ["difficulty"]],
             // Not a state root

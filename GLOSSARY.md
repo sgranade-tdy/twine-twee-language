@@ -78,7 +78,7 @@ root-level declaration in Story JavaScript binds it. Whether it counts can chang
 when other files change, without the name itself changing. _Avoid_: "candidate".
 
 **State root**: an expression the story format provides that reaches story state
-from script code or SugarCube TwineScript: SugarCube `State.variables`, `State.temporary`, `variables()`,
+from script code or SugarCube TwineScript: SugarCube `State.variables`, `State.active.variables`, `State.temporary`, `variables()`,
 `temporary()`, `SugarCube.State.*`, `getVar`/`setVar`, and Chapbook
 `engine.state`. A binding that is initialized to a state root and never
 reassigned is also a state root. _Avoid_: "accessor", "prefix".
