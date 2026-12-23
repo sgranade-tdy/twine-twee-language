@@ -1,6 +1,6 @@
 # In SugarCube script code, `setup` is a root for setup properties
 
-Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008; literal `Object.assign` rule widened 2026-11-26
+Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008; literal `Object.assign` rule widened 2026-11-26; its non-literal rule reversed 2026-12-23
 
 SugarCube authors put constants and helpers on `setup` in Story JavaScript and
 read them from passages (`<<set $hp to setup.maxHp>>`). ADR-0006 indexes
@@ -20,10 +20,10 @@ so rename and find-references span `.tw` and `.js` files.
 
 Setup properties follow the same rules as story properties. Only a write the
 parser can name counts as setting one, and only a named write of a value with
-unknown shape (`setup.items = loadItems()`) makes a path opaque. A write with a
-computed key (`setup.items[k] = …`), `Object.assign` with a non-literal
-source, and passing `setup` to a call set nothing, so reads with no matching
-named write still warn. `Object.assign(setup.items, { a: 1 })` with an object
+unknown shape (`setup.items = loadItems()`), or an `Object.assign` of one
+(amended 2026-12-23, see Consequences), makes a path opaque. A write with a
+computed key (`setup.items[k] = …`) and passing `setup` to a call set nothing,
+so reads with no matching named write still warn. `Object.assign(setup.items, { a: 1 })` with an object
 literal counts as writes of its keys (`setup.items.a`). A never-reassigned
 alias (`const s = setup`) is followed, as aliases of state roots are.
 
@@ -50,9 +50,18 @@ alias (`const s = setup`) is followed, as aliases of state roots are.
   `Object.assign(engine.state.get('inv'), { sword: 1 })` all set `inv.sword`.
   A target that a member write wouldn't index (a Chapbook bare name in script
   code, which is only a conditional reference per ADR-0005) still sets
-  nothing, and non-literal sources still set nothing. A source that could be
-  a literal (`c ? { a: 1 } : {}`, `c && { a: 1 }`) counts as one: a key is set
-  if any branch has it (amended 2026-12-23).
+  nothing. A source that could be a literal (`c ? { a: 1 } : {}`,
+  `c && { a: 1 }`) counts as one: a key is set if any branch has it (amended
+  2026-12-23).
+- Non-literal `Object.assign` sources used to set nothing. Now (amended
+  2026-12-23) every source is judged like an assigned value, because we know as
+  little about the target's properties after `Object.assign($inv, data)` as
+  after `$inv = data`. A story path is a shape source of the target, and any
+  other unknown value makes the target opaque, including all of `setup` for
+  `Object.assign(setup, data)`. The target still doesn't count as set. The
+  exception is a state root (`Object.assign(State.variables, data)`), which
+  sets and silences nothing, since silencing it would turn the warning off for
+  the whole story.
 
 - Bare JavaScript globals stay unindexed in TwineScript (ADR-0006). The same
   spike showed SugarCube resolves them as ordinary JS globals and never puts

@@ -13,10 +13,12 @@ const linkedTypes = {
 };
 
 // Kinds that can't be navigated from or renamed: ones recorded only for the
-// script-local declaration check, and story macro closing tags
+// script-local declaration check, story macro closing tags, and the shapes of
+// `Object.assign` targets
 const nonNavigableKinds: readonly number[] = [
     ...Object.values(scriptLocalKinds),
     OSugarCubeSymbolKind.StoryMacroClose,
+    OSugarCubeSymbolKind.ObjectAssignTarget,
 ];
 
 /**

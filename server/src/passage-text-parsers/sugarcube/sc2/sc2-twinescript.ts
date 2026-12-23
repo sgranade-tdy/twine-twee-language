@@ -343,8 +343,10 @@ export function isTwineScriptExpression(expression: string): boolean {
 }
 
 /**
- * Restore the sigils in tokenized labels' shape sources from the the
- * desugared expression.
+ * Restore the sigils in tokenized labels' shape sources, and in the paths of
+ * `Object.assign` targets, from the desugared expression.
+ *
+ * Targets that aren't story state are removed.
  *
  * @param jsTokens Tokenized labels to update in place.
  * @param desugared Desugared expression.
@@ -367,32 +369,38 @@ function resugarShapeSources(
         );
     }
 
+    // Get a path w/its sigil, or undefined if its root had none and so isn't
+    // story state
+    const resugar = (path: string): string | undefined => {
+        const [root, ...rest] = path.split(".");
+        // A state root's path is already sigiled, since desugaring
+        // leaves no sigil at the start of a name; the setup and
+        // settings objects need no de-sugaring
+        if (
+            root.startsWith("$") ||
+            root.startsWith("_") ||
+            isStoryDataObject(root)
+        )
+            return path;
+        const sugaredRoot = sugaredNames.get(root);
+        return sugaredRoot && [sugaredRoot, ...rest].join(".");
+    };
+
+    jsTokens.variables = jsTokens.variables.filter((v) => {
+        if (v.role !== "object-assign-target") return true;
+        const path = resugar(v.contents);
+        if (path !== undefined) v.contents = path;
+        return path !== undefined;
+    });
     for (const label of [...jsTokens.variables, ...jsTokens.properties]) {
         if (label.shapeSources === undefined) continue;
-        const sources: string[] = [];
-        for (const source of label.shapeSources) {
-            const [root, ...rest] = source.split(".");
-            // A state root's path is already sigiled, since desugaring
-            // leaves no sigil at the start of a name; the setup and
-            // settings objects need no de-sugaring
-            if (
-                root.startsWith("$") ||
-                root.startsWith("_") ||
-                isStoryDataObject(root)
-            ) {
-                sources.push(source);
-                continue;
-            }
-            const sugaredRoot = sugaredNames.get(root);
-            // A shape source whose root had no sigil isn't story state
-            if (sugaredRoot === undefined) {
-                label.opaque = true;
-                delete label.shapeSources;
-                break;
-            }
-            sources.push([sugaredRoot, ...rest].join("."));
+        const sources = label.shapeSources.map(resugar);
+        if (sources.every((s) => s !== undefined)) {
+            label.shapeSources = sources;
+        } else {
+            label.opaque = true;
+            delete label.shapeSources;
         }
-        if (label.shapeSources !== undefined) label.shapeSources = sources;
     }
 }
 
@@ -492,6 +500,16 @@ export function tokenizeTwineScript(
             positionMapping,
         );
 
+        // Its path is resugared along with the shape sources
+        if ("role" in v && v.role === "object-assign-target") {
+            v.location = createLocationFor(
+                "",
+                offset + sugaredPosition,
+                textDocument,
+            );
+            continue;
+        }
+
         if ("role" in v && v.role === "unbound-name") {
             if (
                 twinescript.slice(
@@ -563,7 +581,8 @@ export function tokenizeTwineScript(
     jsTokens.variables = jsTokens.variables.filter((v) =>
         v.role === "unbound-name"
             ? writtenUnboundNames.has(v)
-            : startIsVarRegexp.test(v.contents),
+            : v.role === "object-assign-target" ||
+              startIsVarRegexp.test(v.contents),
     );
     jsTokens.properties = jsTokens.properties.filter(
         (p) =>

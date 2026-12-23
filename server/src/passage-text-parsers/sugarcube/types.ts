@@ -31,6 +31,9 @@ export const OSugarCubeSymbolKind = {
     // container story macro can rewrite it. No definitions pair with it, so
     // it's not a place to navigate from.
     StoryMacroClose: TwineSymbolKind._end + 14,
+    // Path that `Object.assign` copies sources into, recorded for the shape
+    // they give it. It's not a write of the path, or a place to navigate from.
+    ObjectAssignTarget: TwineSymbolKind._end + 15,
 };
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
