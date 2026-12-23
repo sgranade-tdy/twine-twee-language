@@ -83,6 +83,7 @@ Four big changes:
 - Renaming or deleting files now properly updates all diagnostics.
 - Builds now show an error if a folder in `includeSourcePaths` can't be read, such as one without read permission, instead of leaving out its files without saying so.
 - `includeSourcePaths` entries that are symbolic links to folders now work, instead of having their files left out of builds without any message. Broken links are now reported as missing.
+- The Watch tasks now rebuild the story when a `.tw` file changes, not just a `.twee` file.
 - Accepting the offer to create the project's folders no longer creates folders named after the wildcards in `storySourceFiles` (like `**`) or the files in `includeSourcePaths` (like `single.js`), and the offer is now made even if one of the paths in `tt3.config.json` can't be checked.
 - Deleting, renaming, moving or adding a folder now updates everything the extension knows about the Twee, `.js` and T3LT config files in it.
 - Problems in a Twee file that isn't open no longer stay in the Problems panel after the file is deleted, renamed or excluded from the project.
