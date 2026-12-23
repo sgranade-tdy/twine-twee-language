@@ -34,6 +34,7 @@ Four big changes:
 - Property auto-complete now works through copies of a story variable, including `clone()` and object spread: after `<<set _p to $player>>`, typing `_p.` offers `$player`'s properties.
 - When building a story, duplicated passages are replaced by the final defined version of those passages and a warning raised.
 - SugarCube: Story variables and properties in script passages and `<<script>>` macros are now indexed, including `State.variables.var` and `state.temporary.temp` variables.
+- SugarCube: Renaming a story variable's property now also renames it where it's a key in an object literal, like `sword` in `<<set $inv to { sword: 1 }>>`.
 - SugarCube: A bunch of new additions to completions:
     - API methods and objects.
     - The `setup` and `settings` objects.
