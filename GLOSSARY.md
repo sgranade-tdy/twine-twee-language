@@ -197,8 +197,9 @@ indexed separately, so diagnostics can treat them differently.
 something every JavaScript value of some type already has, so a never-set
 warning would be a false positive. Two kinds: **instance properties**
 (`length`, `constructor`), exempt in any position; and **method names**
-(`push`, `map`, `keys`), exempt only on a callee. Names an author would
-naturally choose for their own data (`name`, `description`, `size`) are
+(`push`, `map`, `keys`), exempt only on a callee. A story format can add method
+names of its own, as SugarCube does (`first`, `pushUnique`). Names an author
+would naturally choose for their own data (`name`, `description`, `size`) are
 deliberately left out, even though built-ins have them. Distinct from a host
 global or story-format built-in, which are bare names, not properties.
 
