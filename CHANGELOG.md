@@ -111,6 +111,7 @@ Four big changes:
 - Changing only the capitalization of a story format's name (e.g. `Sugarcube` to `SugarCube`) no longer re-downloads or reindexes.
 - Restoring a missing story format in `StoryData` now reindexes the project, so files that aren't open no longer lose their variables and macros or keep out-of-date diagnostics.
 - Extraneous text after an expression now raises an error.
+- A JavaScript syntax error inside brackets that are closed properly, like `foo(a b)`, is no longer reported as a missing closing bracket. The error is now on the code that's wrong.
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
 - SugarCube: Improved syntax highlighting of twee links.
 - SugarCube: Fixed parsing of special variables in `<<script>>` macros.
