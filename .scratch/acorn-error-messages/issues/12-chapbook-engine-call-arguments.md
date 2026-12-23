@@ -1,7 +1,7 @@
 # 12: Find the end of Chapbook `engine.*` calls by token
 
 Type: task
-Status: ready-for-agent
+Status: closed
 Category: bug
 Blocked by: 11
 
@@ -34,10 +34,18 @@ What to do when a lexing fault comes before the `)`, so the call has no closer. 
 
 ## Acceptance criteria
 
-- [ ] In each row above the insert is found and no JavaScript error is reported
-- [ ] The same holds for a custom modifier
-- [ ] `engine.state.set()` is tested with a parenthesis in a string and in a comment in its value, and fixed if it's wrong
-- [ ] A syntax error elsewhere in the passage doesn't hide an insert that's found today
-- [ ] CHANGELOG entry
+- [x] In each row above the insert is found and no JavaScript error is reported
+- [x] The same holds for a custom modifier
+- [x] `engine.state.set()` is tested with a parenthesis in a string and in a comment in its value, and fixed if it's wrong
+- [x] A syntax error elsewhere in the passage doesn't hide an insert that's found today
+- [x] CHANGELOG entry
 
 ## Comments
+
+`createCallArgumentsExtractor()` in `chapbook-parser.ts` finds the `)`. Notes:
+
+- If the tokens give a call no closer, or one that leaves arguments that don't parse, the old character scan is used instead. For `engine.extend()`, whose end only limits where to look for inserts, the later of the two ends is used. A syntax error can make the tokens close a call too early: typing `/*` above an insert that contains a `/* */` comment closed `engine.extend()` there and hid the inserts after it. The parse only picks between the two ends, so a syntax error still doesn't hide an insert.
+- In broken code, a parenthesis in a string can still hide an insert, as it did before.
+- Only parentheses go to `pairDelimiters()`. With braces too, a stray `}` before an insert, as in `foo(});`, would end the `engine.extend()` call early and lose the insert.
+- When only passage names are parsed, the text includes prose, so tokenizing starts at a call's own `(`.
+- `engine.state.set()` was wrong for a `(` in a string or comment in its value: when only passage names were parsed, the variable wasn't recorded. A `)` did no harm, since only the name is read.

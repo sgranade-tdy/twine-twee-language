@@ -136,6 +136,7 @@ Four big changes:
     - Member-less API objects now show up in completions, as do properties on the `SugarCube` object.
     - Only offers closing macros after `<</`.
 - Chapbook: Passage names and tags with special characters like `$` now complete properly.
+- Chapbook: Custom inserts and modifiers with a parenthesis in a string, comment or regular expression, like `render: () => 'a :) x'`, are now recognized and no longer cause a false JavaScript error. Variables set by `engine.state.set()` calls with one are now recognized too.
 
 ## [1.1.5] - 2026 04 12
 
