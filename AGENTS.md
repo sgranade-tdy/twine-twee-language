@@ -12,6 +12,10 @@ Default triage label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`
 
 This repository uses a single-context domain documentation layout. See `docs/agents/domain.md`.
 
+### Symbol pipeline
+
+How story variables and properties get from code to the index, stage by stage. Read before changing what an extractor records, or adding a symbol kind, role or flag. See `docs/agents/symbol-pipeline.md`.
+
 ### Running tests
 
 `npm test` runs the whole suite. `.mocharc.json` lists every test file under `spec`, so `npx mocha --require tsx <file>` also runs all of them. To run one file, bypass the config: `npx mocha --no-config --extension ts --require tsx server/src/test/<file>.test.ts` (`--import=tsx` fails on tests that import `validator.ts`).
