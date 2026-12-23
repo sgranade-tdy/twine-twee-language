@@ -79,7 +79,7 @@ Implemented 2026-12-22. Unit tests cover which folders are found, using a fake f
 - Errors are logged with `console.error`, which goes to VS Code's extension host log. The "Twine (Twee 3)" output belongs to the language client, which may not have started yet.
 - A path that ends in a slash always names a folder, so `v1.2/` is created though `v1.2` isn't.
 
-Known gaps:
+Known gaps, now covered by tickets 27 and 26 in that order:
 
 - `includeSourcePaths` entries aren't patterns, so `assets/**` there is still taken literally and creates a folder with that name.
 - If creating a folder fails after the author accepts, the error is still an unhandled rejection and the remaining folders aren't created, as before.

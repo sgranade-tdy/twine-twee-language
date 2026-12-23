@@ -6,7 +6,7 @@ Today, some mistyped paths in `tt3.config.json` are never reported, so the game 
 
 The agent brief under Comments is the contract, including its acceptance criteria.
 
-**Blocked by:** 25
+**Blocked by:** 25, 26, 27
 
 **Category:** enhancement
 
@@ -42,6 +42,8 @@ Decisions:
 - No diagnostic in `tt3.config.json`, since it would have to be kept up to date as folders come and go.
 - The offer to create folders lists them. It's the author's last chance to spot a typo, as the path exists once the empty folder is created.
 - Creating folders with names like `**` is a separate bug, ticket 25.
+
+Updated 2026-12-22: also blocked by ticket 26, which changes the offer to create folders, and ticket 27, which lets `includeSourcePaths` entries be patterns. An `includeSourcePaths` pattern is reported as written, under ticket 27's rules, not by its fixed path.
 
 ## Agent Brief
 
