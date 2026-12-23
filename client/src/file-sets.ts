@@ -46,6 +46,14 @@ export function isFileNotFound(error: unknown): boolean {
     return (error as { code?: unknown })?.code === "FileNotFound";
 }
 
+/**
+ * Whether a path's type is that of a symbolic link to something that doesn't exist.
+ */
+function isBrokenLink(type: FileType): boolean {
+    // The type is a bitmask, so links that work also have their target's type
+    return type === FileType.SymbolicLink;
+}
+
 /** Matches the characters that make a path a glob pattern. */
 const wildcard = /[*?{[]/;
 
@@ -166,8 +174,7 @@ export async function resolveIncludeEntry(
     // The type is a bitmask, since a folder can also be a symbolic link
     const { type } = await workspaceProvider.fs.stat(sourceUri);
     const isFolder = (type & FileType.Directory) !== 0;
-    const isBrokenLink = type === FileType.SymbolicLink;
-    if (isFolder || isBrokenLink || isPattern(entry)) {
+    if (isFolder || isBrokenLink(type) || isPattern(entry)) {
         // This also fails if a pattern's fixed path isn't a folder.
         // `findFiles` finds nothing in a folder it can't list or a broken link,
         // instead of failing. This fails, with `FileNotFound` for a broken link.
@@ -261,13 +268,57 @@ export function includeCopies(
 }
 
 /**
+ * Find the fixed paths of `storySourceFiles` patterns that don't exist.
+ *
+ * @param patterns Patterns from `storySourceFiles`.
+ * @param workspaceProvider Workspace provider.
+ * @param logError Called with each path that can't be checked. It isn't counted as missing.
+ * @returns The missing paths, each listed once.
+ */
+async function findMissingSourcePaths(
+    patterns: string[],
+    workspaceProvider: WorkspaceProvider,
+    logError: (path: string, error: unknown) => void,
+): Promise<string[]> {
+    const rootUri = workspaceProvider.rootWorkspaceUri() ?? URI.file(".");
+    const toKey = (uri: URI) => removeEndingSlash(uri.toString());
+    // Compare URIs, not paths, so that `./src` is the same as `src`
+    const seen = new Set([toKey(rootUri)]); // The root is never missing
+    const missing: string[] = [];
+    for (const pattern of patterns) {
+        // Trimmed since that's how it's used to find files
+        const path = removeEndingSlash(fixedPath(pattern.trim()));
+        const uri = UriUtils.joinPath(rootUri, path);
+        if (seen.has(toKey(uri))) continue;
+        seen.add(toKey(uri));
+        try {
+            const { type } = await workspaceProvider.fs.stat(uri);
+            if (isBrokenLink(type)) {
+                // This fails, with `FileNotFound`
+                await workspaceProvider.fs.readDirectory(uri);
+            }
+        } catch (error) {
+            if (isFileNotFound(error)) missing.push(path);
+            else logError(path, error);
+        }
+    }
+    return missing;
+}
+
+/**
  * Resolve the project's Twee files, story script files, and included scripts.
  * @param config Project config.
  * @param workspaceProvider Workspace provider.
+ * @param logError Called with each `storySourceFiles` path that can't be checked.
  */
 export async function resolveFileSets(
     config: FileSetConfig,
     workspaceProvider: WorkspaceProvider,
+    logError = (path: string, error: unknown): void =>
+        console.error(
+            `Couldn't check the storySourceFiles path ${path}:`,
+            error,
+        ),
 ): Promise<FileSets> {
     const storySourceFiles = await getFilesFromSources(
         config.build.storySourceFiles,
@@ -311,6 +362,11 @@ export async function resolveFileSets(
         includedScripts: [...includedScripts.values()],
         storySourceFiles,
         includeEntries,
+        missingSourcePaths: await findMissingSourcePaths(
+            config.build.storySourceFiles,
+            workspaceProvider,
+            logError,
+        ),
     };
 }
 
@@ -337,5 +393,6 @@ export function toProjectFiles(fileSets: FileSets): ProjectFiles {
                   ]
                 : [],
         ),
+        missingSourcePaths: fileSets.missingSourcePaths,
     };
 }

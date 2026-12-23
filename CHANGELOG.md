@@ -20,7 +20,8 @@ Four big changes:
 
 - `tt3.config.json` to set story build configuration.
 - `includeSourcePaths` entries in `tt3.config.json` can be glob patterns, such as `assets/**/*.png`. Matching files keep their folder structure below the part of the path before the first wildcard.
-- A `Reindex Project` command that rereads `tt3.config.json` and indexes the project again, in case the extension missed a file change. It warns you about `includeSourcePaths` entries that don't exist, and shows an error if any can't be read.
+- A `Reindex Project` command that rereads `tt3.config.json` and indexes the project again, in case the extension missed a file change. It warns you about paths in `storySourceFiles` and `includeSourcePaths` that don't exist, and shows an error if an `includeSourcePaths` entry can't be read.
+- Builds now warn you if a file in `storySourceFiles`, or the folder that a pattern there starts from, doesn't exist, such as `scirpts` for `scirpts/**/*.js`. They warn about each path once, until you change `tt3.config.json` or reload the window.
 - JavaScript files are now parsed and story variables within them indexed so you can find and rename them.
 - JavaScript diagnostics (warnings and errors) in Twee files are now reported.
 - Diagnostics can now be disabled in a passage by adding `tt3-disable` followed by comma-separated list of diagnostics to the passage's tags: `[tt3-disable <diagnostic-code-1>,<diagnostic-code-2>]`.
@@ -71,7 +72,7 @@ Four big changes:
 ### Changed
 
 - The extension now needs VS Code 1.91 or later.
-- The extension now offers to set up the workspace's directories when the extension starts instead of waiting until a `.twee` file is opened.
+- The extension now offers to set up the workspace's directories when the extension starts instead of waiting until a `.twee` file is opened, and names the folders it would create.
 - The "Run Twine game" button doesn't appear until after a game is built.
 - Building stops if `tt3.config.json` has an error in it, instead of using the last settings that worked.
 - Run Game no longer tries to open `story.html` when it doesn't know the game's filename. It opens the last game you built or, if you haven't built one, asks you to build the game or open a Twee file.

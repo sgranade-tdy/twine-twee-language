@@ -17,6 +17,7 @@ const EXTENSION_ID = "StephenGranade.twine-twee-language";
 
 const errors: string[] = []; // Error messages the extension has shown
 const warnings: string[] = []; // Warning messages the extension has shown
+const offers: string[] = []; // Offers the extension has made in suites that accept them
 
 function projectFile(name: string): vscode.Uri {
     return vscode.Uri.joinPath(vscode.workspace.workspaceFolders![0].uri, name);
@@ -293,10 +294,80 @@ const project: Tests = {
         await waitUntil("a warning is shown", async () => warnings.length > 0);
 
         assert.deepEqual(warnings, [
-            "Reindexed the project, but these `includeSourcePaths` entries don't exist: `scirpts`",
+            "Reindexed the project, but these paths in `tt3.config.json` don't exist: `scirpts`",
         ]);
         assert.deepEqual(errors, []);
     },
+
+    "builds warn once of source paths that don't exist, and Reindex Project always does":
+        async () => {
+            const { build: original } = JSON.parse(
+                (await read(ConfigFilename))!,
+            );
+            const buildWarnings = async (
+                command = CustomCommands.BuildGame,
+            ) => {
+                warnings.length = 0;
+                assert.deepEqual(await runCommand(command), []);
+                return [...warnings];
+            };
+            const storySourceFiles = [
+                "story/*.twee", // Not the duplicate passage in `unwatched`
+                "story/**/*.nope",
+                "scirpts/**/*.js",
+                "extra-story/*.tw",
+            ];
+            await vscode.workspace.fs.createDirectory(
+                projectFile("extra-story"),
+            );
+            warnings.length = 0;
+            await changeBuildSettings({
+                storySourceFiles,
+                includeSourcePaths: ["extras", "extrs"],
+                outputPath: "typo-out",
+            });
+            assert.deepEqual(warnings, []);
+
+            await runCommand(CustomCommands.ReindexProject);
+            await waitUntil(
+                "a warning is shown",
+                async () => warnings.length > 0,
+            );
+            assert.deepEqual(warnings, [
+                "Reindexed the project, but these paths in `tt3.config.json` don't exist: `scirpts`, `extrs`",
+            ]);
+
+            await changeBuildSettings({ includeSourcePaths: ["extras"] });
+            const scirpts =
+                "These paths in `storySourceFiles` don't exist: `scirpts`";
+            assert.deepEqual(await buildWarnings(), [scirpts]);
+            assert.match(
+                (await read("typo-out/Test-Story.html")) ?? "",
+                /Hello\./,
+            );
+            assert.deepEqual(await buildWarnings(), []);
+            assert.deepEqual(
+                await buildWarnings(CustomCommands.BuildGameTest),
+                [],
+            );
+            warnings.length = 0;
+            await runBuildTask();
+            assert.deepEqual(warnings, []);
+
+            await vscode.workspace.fs.delete(projectFile("extra-story"), {
+                recursive: true,
+            });
+            assert.deepEqual(await buildWarnings(), [
+                "These paths in `storySourceFiles` don't exist: `extra-story`",
+            ]);
+
+            // It's shown even if there's nothing to build
+            await changeBuildSettings({
+                storySourceFiles: ["scirpts/**/*.js"],
+            });
+            assert.deepEqual(await buildWarnings(), [scirpts]);
+            await changeBuildSettings(original);
+        },
 
     "include entries can be links to folders, and broken links are missing":
         async () => {
@@ -328,7 +399,7 @@ const project: Tests = {
                 async () => warnings.length > 0,
             );
             assert.deepEqual(warnings, [
-                "Reindexed the project, but these `includeSourcePaths` entries don't exist: `broken`",
+                "Reindexed the project, but these paths in `tt3.config.json` don't exist: `broken`",
             ]);
             assert.deepEqual(errors, []);
         },
@@ -390,7 +461,7 @@ const project: Tests = {
         await runCommand(CustomCommands.ReindexProject);
         await waitUntil("a warning is shown", async () => warnings.length > 0);
         assert.deepEqual(warnings, [
-            "Reindexed the project, but these `includeSourcePaths` entries don't exist: `scirpts/**/*.js`",
+            "Reindexed the project, but these paths in `tt3.config.json` don't exist: `scirpts/**/*.js`",
         ]);
     },
 
@@ -485,6 +556,9 @@ const folders: Tests = {
                 "sub",
                 ConfigFilename,
             ]);
+            assert.deepEqual(offers, [
+                "Create these project folders? `formats`, `art`, `sub`, `src`, `extras`, `assets`, `out`",
+            ]);
             for (const folder of ["art", "assets", "src", "sub"]) {
                 assert.deepEqual(await list(folder), [], folder);
             }
@@ -547,7 +621,10 @@ export async function run(): Promise<void> {
     };
     if (["folders", "read-only-folder"].includes(process.env.TT3_SUITE!)) {
         // Accept the offer to create the project's folders
-        vscode.window.showInformationMessage = async () => "Yes" as never;
+        vscode.window.showInformationMessage = async (message: string) => {
+            offers.push(message);
+            return "Yes" as never;
+        };
     }
     process.on("unhandledRejection", (e) => {
         errors.push(`Unhandled rejection: ${e}`);
