@@ -1,6 +1,6 @@
 # In TwineScript, story variables are sigiled names or reached through state roots
 
-Status: accepted; bare names recorded for the script-local declaration check, amended 2026-11-26
+Status: accepted; bare names recorded for the script-local declaration check, amended 2026-11-26; aliases followed, amended 2026-12-23
 
 ADR-0003 treats a name unbound within its snippet as a story variable in
 expression code. For SugarCube's TwineScript (macro arguments, `<<set>>`,
@@ -20,8 +20,9 @@ In TwineScript, therefore, a story variable is one of:
 - a sigiled name (`$x`, `_x`)
 - an occurrence reached through a state root, as ADR-0005 defines for SugarCube
 
-Properties count when they're rooted in one of those, or in SugarCube's
-`settings` or `setup` objects. Other bare names and their properties are plain
+Properties count when they're rooted in one of those, in SugarCube's
+`settings` or `setup` objects, or in an alias of any of these (`p.hp` after
+`const p = $player`; amended 2026-12-23, see ADR-0005). Other bare names and their properties are plain
 JavaScript and aren't indexed. Macro arguments that are barewords already
 followed this rule.
 

@@ -83,6 +83,14 @@ from script code or SugarCube TwineScript: SugarCube `State.variables`, `State.a
 `engine.state`. A binding that is initialized to a state root and never
 reassigned is also a state root. _Avoid_: "accessor", "prefix".
 
+**Alias**: a never-reassigned local binding that stands for the state root,
+SugarCube story variable, story property, `setup` or `settings` object, or
+property of those that it's initialized with (`const p = State.variables.player`,
+`const { shop } = setup`). Its properties are the original's, so `p.hp` is a
+reference to `$player.hp` and find-references and rename include it. Its own
+name isn't a reference, so renaming `$player` doesn't change `p`. A copy
+(`clone($player)`) isn't an alias, since it's another object.
+
 **Host global**: a global the browser or a bundled library provides (`document`,
 `location`, `$`), as opposed to JavaScript's own globals (`Math`, `parseInt`).
 The JavaScript parser always excludes JavaScript's globals from story variables.
@@ -247,7 +255,7 @@ object spread (`{...$base, a: 1}`), or `Object.assign`
 property beneath it counts as set if any source sets it, and the path is opaque if any source is.
 It affects never-set warnings and property completion, but doesn't make the two
 paths the same symbol, so find-references, go-to-definition and rename never
-follow it. _Avoid_: "alias", which already names a binding to a state root.
+follow it. _Avoid_: "alias", which is a local binding to the same object.
 
 ## SugarCube markup
 

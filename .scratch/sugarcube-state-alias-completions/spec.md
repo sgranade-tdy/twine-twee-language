@@ -27,8 +27,14 @@ In script passages and `<<script>>`, these complete nothing, though the indexer 
 ## Out of scope
 
 - `.js` files: `../sugarcube-js-file-completions/spec.md`
-- Aliases of a variable (`const p = State.variables.player; p.|`): `../sugarcube-variable-aliases/spec.md`
+- Aliases of a variable (`const p = State.variables.player; p.|`): `../sugarcube-variable-aliases/spec.md` (see Comments)
 - TwineScript (`<<run>>`, `<<script TwineScript>>`)
 - Opening the list when `.` is typed in Twee files. In prose, ending a sentence with `$player.` could open a list of properties, and Enter would insert one
 
 ## Comments
+
+2026-12-23: `../sugarcube-variable-aliases/spec.md` was done first. It indexes
+`p.hp` after `const p = State.variables.player`, but `p.|` still completes
+nothing. So completing an alias of a variable is still needed, wherever
+`v.player.|` completes. `statePathOf` and `storyDataPathOf` now follow these
+aliases and destructured names, so a lookup that uses them gets this for free.
