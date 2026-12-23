@@ -46,6 +46,9 @@ Implemented 2026-12-23.
 - Where a shorthand key and a variable share a position, a rename that starts
   there renames the variable in a vars section or modifier, and the property in
   script code. That's the existing lookup order.
+- Review found that the reserved-word and name-clash refusals were skipped
+  where a bare name in script code shares its position with a property, as in
+  `engine.state.set('inv', { sword })`. Fixed.
 - CHANGELOG: 1.1.5 never indexed a shorthand value, so renaming the variable
   missed it. That has an entry. 1.1.5 never renamed Chapbook literal keys, so
   the property bug has none.
