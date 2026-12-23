@@ -175,25 +175,24 @@ describe(".js File Story Variable References", () => {
                 ["gold"],
             ],
             ['const s = "<<set ";\nState.variables.go|', ["gold"]],
-            // Nothing from Twee
-            ["// [[|", undefined],
-            ["const a = [[|]];", undefined],
+            // Nothing from Twee. Every API is offered where no name is typed.
+            ["// [[|", "every API"],
+            ["const a = [[|]];", "every API"],
             ["const a = '<<pri|", []],
-            ["const a = '<</|", undefined],
-            ["const a = '?|", undefined],
+            ["const a = '<</|", "every API"],
+            ["const a = '?|", "every API"],
             [":: Star|", []],
             [":: Start [sc|]", []],
             ["$go|", []],
-        ] as [string, string[] | undefined][]) {
-            it(`should ${expected === undefined ? "offer nothing from Twee" : `offer ${JSON.stringify(expected)}`} at ${JSON.stringify(js)} in a SugarCube project`, async () => {
+        ] as [string, string[] | "every API"][]) {
+            it(`should ${expected === "every API" ? "offer APIs and nothing from Twee" : `offer ${JSON.stringify(expected)}`} at ${JSON.stringify(js)} in a SugarCube project`, async () => {
                 const { labels } = await labelsAt(js, {
                     formatVersion: "2.37.0",
                 });
 
-                if (expected !== undefined) {
+                if (expected !== "every API") {
                     expect(labels).to.have.members(expected);
                 } else {
-                    // Every API is offered where nothing's typed
                     expect(labels).to.include("Save");
                     expect(labels).to.not.include("Start");
                     expect(labels).to.not.include("set");

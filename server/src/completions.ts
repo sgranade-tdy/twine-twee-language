@@ -486,6 +486,12 @@ export async function generateCompletions(
             ? api.getStoryFormatParser(storyFormat)
             : undefined;
 
+    // Fit a completion list to what the client supports
+    const forClient = (list: CompletionList) =>
+        hasCompletionListItemDefaults
+            ? list
+            : removeCompletionListItemDefaults(list);
+
     // Script files have no Twee in them, so only the story format completes there
     if (index.isScriptFile(document.uri)) {
         const completionList =
@@ -494,9 +500,7 @@ export async function generateCompletions(
                 position,
                 index,
             ) ?? null;
-        return completionList === null || hasCompletionListItemDefaults
-            ? completionList
-            : removeCompletionListItemDefaults(completionList);
+        return completionList === null ? null : forClient(completionList);
     }
 
     const completionOffset = document.offsetAt(position);
@@ -551,27 +555,18 @@ export async function generateCompletions(
             parser?.getSpecialPassageTags?.(index) ?? [],
         );
     if (generated !== undefined) {
-        const completionList = buildCompletionList(generated);
-        return hasCompletionListItemDefaults
-            ? completionList
-            : removeCompletionListItemDefaults(completionList);
+        return forClient(buildCompletionList(generated));
     }
 
     // If there's a story format, let its parser provide optional completions
     if (parser !== undefined) {
-        let completionList = parser.generateCompletions(
+        const completionList = parser.generateCompletions(
             document,
             position,
             deferredEmbeddedDocuments,
             index,
         );
-        if (completionList !== null) {
-            if (!hasCompletionListItemDefaults) {
-                completionList =
-                    removeCompletionListItemDefaults(completionList);
-            }
-            return completionList;
-        }
+        if (completionList !== null) return forClient(completionList);
     }
 
     // Finally, let any passage-wide document produce completions

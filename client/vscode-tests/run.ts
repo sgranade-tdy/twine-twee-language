@@ -32,6 +32,10 @@ async function resolveVersion(which: string): Promise<string> {
     return match[1];
 }
 
+/** A script that ends with an alias whose members VS Code also knows */
+const aliasScript =
+    "/** @type {{ fromJsDoc: number }} */\nconst v = State.variables;\nv";
+
 /** Files in each suite's project. A suite that isn't here opens no folder. */
 const projects: Record<string, Record<string, string>> = {
     // The settings all differ from the defaults
@@ -65,10 +69,8 @@ const projects: Record<string, Record<string, string>> = {
         }),
         "story/story.twee":
             ':: StoryTitle\nTest Story\n\n:: StoryData\n{"ifid": "11111111-DEFA-4F70-B7A2-27742230C0FC", "format": "SugarCube", "format-version": "2.37.3", "start": "Start"}\n\n:: Start\n<<set $gold to 1>>\n',
-        "story/script.js":
-            "/** @type {{ fromJsDoc: number }} */\nconst v = State.variables;\nv",
-        "elsewhere/other.js":
-            "/** @type {{ fromJsDoc: number }} */\nconst v = State.variables;\nv",
+        "story/script.js": aliasScript,
+        "elsewhere/other.js": aliasScript,
         // Keeps the extension from offering to download it
         "formats/sugarcube-2-37-3/format.js": "",
     },

@@ -45,7 +45,7 @@ Four big changes:
     - Templates.
     - Members of the custom macro's `this` object and passage objects from `Story.get()` or `Story.find()`.
     - Story variables, `setup` properties and settings through a local name in script passages and `<<script>>`: after `const v = State.variables`, typing `v.` offers your story variables.
-    - All of the above that apply to script passages in the story's `.js` files, too, alongside VS Code's own JavaScript completions.
+    - All of the above that apply to script passages in the project's `.js` files, too, alongside VS Code's own JavaScript completions.
     - Widget special variables (`$args` (before 2.36.0), and `_args` and `_contents` (after 2.36.0)).
 - SugarCube: New quick fixes:
     - Unquoted variable names in receivers.
