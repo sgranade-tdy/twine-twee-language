@@ -92,6 +92,7 @@ Four big changes:
 - If one of the project's folders can't be created after you accept the offer to create them, the others now still are, and an error says which failed and why.
 - Deleting, renaming, moving or adding a folder now updates everything the extension knows about the Twee, `.js` and T3LT config files in it.
 - Problems in a Twee file that isn't open no longer stay in the Problems panel after the file is deleted, renamed or excluded from the project.
+- Problems in a Twee file now update when a change to another file causes or fixes them, even if neither file is open. For example, renaming or deleting a passage reports every broken link to it, and adding it back clears them. This happens about a second after the change.
 - Closing a Twee file that isn't part of the project now removes its passages, so links to them are reported as missing.
 - Editing or renaming while the project is being reindexed no longer shows false warnings about missing passages and unset variables, or misses files when renaming. If a reindex fails, the extension keeps what it knew before.
 - When the extension starts, it no longer shows false warnings about missing passages and unset variables while it's first indexing the project. Renaming is refused until the project has been indexed, since it would miss files that aren't open.
