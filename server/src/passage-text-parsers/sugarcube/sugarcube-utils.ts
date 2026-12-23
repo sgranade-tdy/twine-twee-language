@@ -44,7 +44,7 @@ export function macroUseKind(
         : OSugarCubeSymbolKind.StoryMacro;
 }
 
-// Symbol kinds for script-code names that aren't story variables
+// Symbol kinds for occurrences in code that aren't story variables themselves
 const roleKinds: Partial<Record<ScriptOccurrenceRole, number>> = {
     ...scriptLocalKinds,
     "object-assign-target": OSugarCubeSymbolKind.ObjectAssignTarget,

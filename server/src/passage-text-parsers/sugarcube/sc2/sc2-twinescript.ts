@@ -352,7 +352,7 @@ export function isTwineScriptExpression(expression: string): boolean {
  * @param desugared Desugared expression.
  * @param positionMapping Mapping from the desugared expression to the original one.
  */
-function resugarShapeSources(
+function resugarShapePaths(
     jsTokens: TokenizedJS,
     desugared: string,
     positionMapping: PositionMapping[],
@@ -386,11 +386,10 @@ function resugarShapeSources(
         return sugaredRoot && [sugaredRoot, ...rest].join(".");
     };
 
-    jsTokens.variables = jsTokens.variables.filter((v) => {
-        if (v.role !== "object-assign-target") return true;
-        const path = resugar(v.contents);
-        if (path !== undefined) v.contents = path;
-        return path !== undefined;
+    jsTokens.variables = jsTokens.variables.flatMap((v) => {
+        if (v.role !== "object-assign-target") return [v];
+        const contents = resugar(v.contents);
+        return contents === undefined ? [] : [{ ...v, contents }];
     });
     for (const label of [...jsTokens.variables, ...jsTokens.properties]) {
         if (label.shapeSources === undefined) continue;
@@ -574,7 +573,7 @@ export function tokenizeTwineScript(
         );
     }
 
-    resugarShapeSources(jsTokens, desugared, positionMapping);
+    resugarShapePaths(jsTokens, desugared, positionMapping);
 
     // Other bare names are plain JavaScript, not story variables
     // Keep 'em to check against script-local declarations

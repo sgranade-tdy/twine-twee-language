@@ -935,6 +935,16 @@ describe(".js File Story Variable References", () => {
                 "<<run Object.assign($inv, $inv)>><<print $inv.sword>>",
             ],
             [
+                "a variable assigned to itself through a state root in <<run>>",
+                "",
+                "<<set $inv to {}>><<run Object.assign($inv, State.variables.inv); Object.assign(State.getVar('$inv'), $inv)>><<print $inv.sword>>",
+            ],
+            [
+                "a variable defaulted to itself through a state root in <<set>>",
+                "",
+                "<<set $inv to State.variables.inv || {}>><<print $inv.sword>>",
+            ],
+            [
                 "a non-literal source assigned to State.variables in <<run>>",
                 "",
                 "<<set $inv to {}>><<run Object.assign(State.variables, fn())>><<print $inv.sword>>",
