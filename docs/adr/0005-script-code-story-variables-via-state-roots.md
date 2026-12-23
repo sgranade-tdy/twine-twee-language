@@ -19,10 +19,12 @@ story variables.
 
 In script code, therefore, a story variable is an occurrence reached through a
 **state root**. The SugarCube state roots are `State.variables`/`State.temporary`,
+`State.active.variables` (the same object as `State.variables`),
 `variables()`/`temporary()`, `SugarCube.State.*` and `getVar`/`setVar` with a
 string literal. Chapbook's are `engine.state.get`/`set`/`setDefault` with a
 string literal. A state root also includes any never-reassigned binding whose
-initializer is one of those.
+initializer is one of those. `State.active` can be bound the same way:
+after `const m = State.active`, `m.variables` is a state root.
 
 Chapbook has one exception. A bare unbound name is a reference, never an
 assignment, when the project defines that variable elsewhere and no root-level
