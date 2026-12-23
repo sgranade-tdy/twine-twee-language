@@ -122,9 +122,10 @@ members are never indexed. _Avoid_: bare "passage" for the object.
 as a `script`-tagged passage that happens to live in its own file. _Avoid_:
 "external JS", "local JS".
 
-**Included script**: a `.js` file under the project's `includeSourcePaths` (and
-not matched by `ignores`), copied alongside the built story. It runs only if
-something loads it at runtime, such as SugarCube's `importScripts()`. _Avoid_:
+**Included script**: a `.js` file that an `includeSourcePaths` entry names, holds
+(if it's a folder) or matches (if it's a glob pattern), and that isn't matched by
+`ignores` or in the build folder. It's copied alongside the built story, and runs
+only if something loads it at runtime, such as SugarCube's `importScripts()`. _Avoid_:
 "external JS", "local JS".
 
 **Script-local declaration**: a root-level declaration (`var`, `let`, `const`,
