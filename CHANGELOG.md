@@ -112,6 +112,7 @@ Four big changes:
 - Restoring a missing story format in `StoryData` now reindexes the project, so files that aren't open no longer lose their variables and macros or keep out-of-date diagnostics.
 - Extraneous text after an expression now raises an error.
 - A JavaScript syntax error inside brackets that are closed properly, like `foo(a b)`, is no longer reported as a missing closing bracket. The error is now on the code that's wrong.
+- JavaScript syntax errors whose message has a parenthesis in it are no longer cut short, like the one for the regular expression `/(a/`.
 - A template literal with a `${…}` in it no longer hides a missing or mismatched bracket around it, as in ``if (x) { y = `${a}`;``.
 - Checks for deprecated and not-yet-available functions/macros/inserts now works properly.
 - SugarCube: Improved syntax highlighting of twee links.
