@@ -62,10 +62,13 @@ Implemented 2026-12-23 in `f144612`, with review fixes in `32a099d`.
   1.1.5 didn't rename object literal keys at all, so the shorthand bug was
   never released.
 
-Follow-ups found in review, not done here:
+Follow-ups found in review, decided with the maintainer on 2026-12-23:
 
-- Renaming a Chapbook property still turns a shorthand `{ sword }` into
-  `{ blade }`.
-- Writes through `State.active.variables` aren't counted, either as members or
-  with `Object.assign`.
-- `window.Object.assign(…)` isn't recognized, for state roots or `setup`.
+- Chapbook's shorthand rename: `../chapbook-shorthand-property-rename/spec.md`
+- `State.active.variables`: `../sugarcube-state-active-variables/spec.md`
+- Conditional sources, which turned out to affect plain assignment too:
+  `../object-literals-in-branches/spec.md`
+- Non-literal sources: `../object-assign-unknown-sources/spec.md`, and for
+  state roots `../object-assign-local-defaults/spec.md`
+- `window.Object.assign(…)` and `$.extend(…)`: won't do unless someone reports
+  it.
