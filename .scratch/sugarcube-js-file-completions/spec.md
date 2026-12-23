@@ -27,7 +27,7 @@ Story `.js` files are a likely place for `State.variables.gold` and `const v = S
 
 ## Cost of parsing
 
-Each lookup after a `.` parses the whole script. We accept that. Median of nine runs of `rootTypedPathBefore`, 2026-12-23:
+Each lookup after a `.` parses the whole script. We accept that. Median of nine runs of `rootTypedPathBefore` (now `accessedObjectBefore`), 2026-12-23:
 
 | Script | Half-typed (`p.`) | Valid (`p.ta;`) |
 | --- | --- | --- |
