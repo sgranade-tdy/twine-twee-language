@@ -236,8 +236,9 @@ the path a known shape. Literals, arithmetic, comparisons and string building
 are not opaque, so `$x.foo` after `$x = 5` still warns. A branch that is the
 assigned path itself (`$inv = $inv || {}`) is ignored. `Object.assign` judges
 its sources the same way, so `Object.assign($inv, fn())` makes `$inv` opaque,
-though it doesn't count as setting `$inv`. A state root is never opaque, even as
-its target. _Avoid_: "untyped", "any", which imply a type system the parser doesn't have.
+though it doesn't count as setting `$inv`. A state root never becomes
+opaque, even as the target of `Object.assign`. _Avoid_: "untyped", "any", which
+imply a type system the parser doesn't have.
 
 **Shape source**: a story variable, story property or setup property whose
 shape another path copies, by plain assignment (`_p = $player`), `clone()`,

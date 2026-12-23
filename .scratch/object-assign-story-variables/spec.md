@@ -119,3 +119,6 @@ Follow-ups found in review, not done here:
 - `Object.assign(State.getVar('$inv'), { sword: 1 })` sets `inv.sword`, but the
   member write `State.getVar('$inv').sword = 1` in script code still warns.
   The member-write gap predates this change.
+
+2026-12-23: the rule here that non-literal sources set nothing was reversed by
+`../object-assign-unknown-sources/spec.md`.
