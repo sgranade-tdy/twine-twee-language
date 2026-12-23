@@ -1263,8 +1263,8 @@ function extractStoryDataObjectAndAssignedProperties(
                     );
                     break;
                 }
-                // A literal source's keys are written to any target with a
-                // story, setup or settings path
+                // The keys of a source that is, or could be, a literal are
+                // written to any target with a story, setup or settings path
                 const assign = objectAssignCall(node);
                 const path = assign && pathOf(assign.target);
                 if (!assign || !path) break;
@@ -1503,8 +1503,9 @@ function extractStateRootSymbols(
             }
 
             case "CallExpression": {
-                // A literal source's keys are variables if they're written to
-                // a state root. A target w/a path is handled elsewhere.
+                // The keys of a source that is, or could be, a literal are
+                // variables, not properties, if they're written to a state
+                // root. A target w/a path is handled elsewhere.
                 const assign = objectAssignCall(node);
                 const targetSigil = assign && rootSigil(assign.target);
                 if (assign && targetSigil) {

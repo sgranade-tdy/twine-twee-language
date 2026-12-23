@@ -133,7 +133,8 @@ export function createChapbookScriptExtractor({
 
         acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
             const node = rawNode as acorn.AnyNode;
-            // A literal source's keys are written to a target w/a story path.
+            // The keys of a source that is, or could be, a literal are written
+            // to a target w/a story path.
             // A bare name has none since it's only a conditional reference.
             const assign =
                 node.type === "CallExpression"

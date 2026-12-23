@@ -12,7 +12,7 @@ Renaming a Chapbook property that's a shorthand key in an object literal breaks 
 
 Found in review of `../sugarcube-missed-state-writes/spec.md`, which fixed the same bug for SugarCube (`f144612`, `32a099d`). Reproduced 2026-12-23.
 
-**Cause:** `objectLiteralProperties` in `js-parser.ts` now marks shorthand keys, but `chapbook-parser.ts` drops the flag when it makes references (it passes on `calleeFlag` and not `shorthandFlag`). `generateRenames` in `chapbook-renames.ts` then leaves every property to the default rename.
+**Cause:** `literalKeyProperties` in `js-parser.ts` now marks shorthand keys, but `chapbook-parser.ts` drops the flag when it makes references (it passes on `calleeFlag` and not `shorthandFlag`). `generateRenames` in `chapbook-renames.ts` then leaves every property to the default rename.
 
 **Suggested fix:** pass the flag on, and have Chapbook property renames use the same edit builder as SugarCube's. That's `renameOccurrences` and `renamedKey` in `sugarcube-renames.ts`, which would move somewhere both formats can use.
 
@@ -26,3 +26,7 @@ Found in review of `../sugarcube-missed-state-writes/spec.md`, which fixed the s
 - [ ] CHANGELOG entry only if 1.1.5 has the bug. It didn't rename SugarCube object literal keys at all, so check Chapbook's
 
 ## Comments
+
+2026-12-23: this now also affects shorthand keys inside `||`, `??`, `&&` and
+`? :` (`inv: c ? {gold} : {}`), which weren't indexed before
+`../object-literals-in-branches/spec.md`.

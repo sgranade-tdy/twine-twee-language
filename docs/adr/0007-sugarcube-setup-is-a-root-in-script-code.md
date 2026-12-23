@@ -50,7 +50,9 @@ alias (`const s = setup`) is followed, as aliases of state roots are.
   `Object.assign(engine.state.get('inv'), { sword: 1 })` all set `inv.sword`.
   A target that a member write wouldn't index (a Chapbook bare name in script
   code, which is only a conditional reference per ADR-0005) still sets
-  nothing, and non-literal sources still set nothing.
+  nothing, and non-literal sources still set nothing. A source that could be
+  a literal (`c ? { a: 1 } : {}`, `c && { a: 1 }`) counts as one: a key is set
+  if any branch has it (amended 2026-12-23).
 
 - Bare JavaScript globals stay unindexed in TwineScript (ADR-0006). The same
   spike showed SugarCube resolves them as ordinary JS globals and never puts

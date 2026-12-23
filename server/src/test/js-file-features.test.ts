@@ -822,19 +822,19 @@ describe(".js File Story Variable References", () => {
                 "typo",
             ],
             [
-                "a literal after && assigned to State.variables",
+                "an Object.assign source after && to State.variables",
                 "State.variables.inv = {};\nObject.assign(State.variables, c && {inv: c ? {gold: 1} : {}});\n",
                 "<<print $inv.gold + $inv.typo>>",
                 "typo",
             ],
             [
-                "a conditional literal assigned to setup",
+                "a literal after || assigned to setup",
                 "setup.inv = setup.inv || {gold: 1};\n",
                 "<<print setup.inv.gold + setup.inv.typo>>",
                 "typo",
             ],
             [
-                "a conditional literal assigned to setup in <<run>>",
+                "a literal after || assigned to setup in <<run>>",
                 "",
                 "<<run setup.inv = setup.inv || {gold: 1}>><<print setup.inv.gold + setup.inv.typo>>",
                 "typo",
@@ -1091,6 +1091,26 @@ describe(".js File Story Variable References", () => {
                     ).to.eql(["typo"]);
                 });
             }
+
+            it("should find and rename a key in every branch of a vars-section value", () => {
+                const passageText =
+                    "c: true\ninv: c ? {sword: 1} : {'sword': 2}\n--\n{inv.sword}";
+                const { index, tw } = build("", passageText, chapbook);
+                const at = tw.positionAt(tw.getText().indexOf("sword"));
+
+                const refs = getReferencesToSymbolAt(tw.uri, at, index, true);
+                const edit = generateRenames(
+                    tw.uri,
+                    at,
+                    "blade",
+                    index,
+                ) as WorkspaceEdit;
+
+                expect(refs).to.have.length(3);
+                expect(
+                    TextDocument.applyEdits(tw, edit.changes?.[tw.uri] ?? []),
+                ).to.equal(tw.getText().replaceAll("sword", "blade"));
+            });
         });
     });
 

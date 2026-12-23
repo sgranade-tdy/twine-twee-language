@@ -1786,8 +1786,8 @@ export function extractSymbols(
                 break;
             }
 
-            // Object.assign(target, { ... }). A literal source's keys are
-            // always written to the target's path
+            // Object.assign(target, { ... }). The keys of a source that is,
+            // or could be, a literal are always written to the target's path
             case "CallExpression": {
                 const assign = objectAssignCall(node);
                 const path = assign && pathOf(assign.target);

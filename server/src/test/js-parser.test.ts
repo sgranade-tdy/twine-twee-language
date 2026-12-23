@@ -1626,6 +1626,15 @@ describe("JS Parser", () => {
                 properties: ["x.a="],
             },
             {
+                description:
+                    "obj += {a: 1}, isAssignmentContext // obj doesn't take on the literal",
+                input: "obj += {a: 1}",
+                isProgram: true,
+                isAssignmentContext: true,
+                variables: ["obj="],
+                properties: [],
+            },
+            {
                 description: "var obj = {a: 1}",
                 input: "var obj = {a: 1}",
                 isProgram: true,
