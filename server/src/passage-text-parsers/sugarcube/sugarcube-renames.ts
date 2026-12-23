@@ -5,7 +5,12 @@ import {
     TextEdit,
 } from "vscode-languageserver";
 
-import { ProjectIndex } from "../../project-index";
+import {
+    ProjectIndex,
+    ProjSymbol,
+    References,
+    Shorthand,
+} from "../../project-index";
 import { isIdentifierName } from "../../script-analysis";
 import {
     ConfigFileText,
@@ -262,48 +267,68 @@ export function renameNeedsConfigs(
 }
 
 /**
- * Rename a property that's a shorthand key somewhere, keeping the key's value
- * (`{ old }` -> `{ new: old }`).
+ * Rename every occurrence of a variable or property.
  *
- * @param path The property's full path (e.g. `$inv.sword`).
+ * @param symbol Symbol being renamed.
  * @param documentUri Document URI.
  * @param position Cursor position.
- * @param newName New name for the property.
  * @param index Project index.
- * @returns Generated renames, or null to let the regular logic handle a property that's never a shorthand key.
+ * @param kinds Kinds of the symbol's references.
+ * @param replacementFor Gets an occurrence's new text, given its reference (if any).
+ * @returns Generated renames, or undefined if renames aren't possible.
  */
-function renameShorthandProperty(
-    path: string,
+function renameOccurrences(
+    symbol: ProjSymbol,
     documentUri: string,
     position: Position,
-    newName: string,
     index: ProjectIndex,
-): { [uri: DocumentUri]: TextEdit[] } | null {
-    const shorthandKeys = new Set(
-        index
-            .getProjectReferences(propertyKinds)
-            .filter((ref) => ref.shorthand && ref.contents === path)
-            .flatMap((ref) => ref.locations),
-    );
-    if (shorthandKeys.size === 0) return null;
-    const oldName = path.slice(path.lastIndexOf(".") + 1);
-    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
-    for (const location of getReferencesToSymbolAt(
+    kinds: readonly number[],
+    replacementFor: (reference: References | undefined) => string,
+): { [uri: DocumentUri]: TextEdit[] } | undefined {
+    const locations = getReferencesToSymbolAt(
         documentUri,
         position,
         index,
         true,
-    ) ?? []) {
+    );
+    if (locations === undefined) return undefined;
+
+    // Match by start and not `getReferenceAt()`, which can return an adjacent
+    // symbol that ends where this one starts
+    const referenceAt = ({ uri, range: { start } }: Location) =>
+        kinds
+            .flatMap((kind) => index.getReferences(uri, kind) ?? [])
+            .find(
+                (ref) =>
+                    ref.contents === symbol.contents &&
+                    ref.locations.some(
+                        ({ range }) =>
+                            range.start.line === start.line &&
+                            range.start.character === start.character,
+                    ),
+            );
+    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
+    for (const location of locations) {
         (changes[location.uri] ??= []).push(
             TextEdit.replace(
                 location.range,
-                shorthandKeys.has(location)
-                    ? `${newName}: ${oldName}`
-                    : newName,
+                replacementFor(referenceAt(location)),
             ),
         );
     }
     return changes;
+}
+
+/**
+ * Get a renamed key's text, keeping a shorthand key's local binding or value
+ * (`{ old }` -> `{ new: old }`).
+ */
+function renamedKey(
+    oldName: string,
+    newName: string,
+    reference: Shorthand | undefined,
+): string {
+    return reference?.shorthand ? `${newName}: ${oldName}` : newName;
 }
 
 /**
@@ -378,17 +403,24 @@ export function generateRenames(
               );
     }
     if (propertyKinds.includes(symbol.kind)) {
-        // Let regular rename logic take care of it as long as the new name's
-        // valid and no shorthand key needs its value kept
-        return (
-            refuseInvalidPropertyName(symbol.contents, newName) ??
-            renameShorthandProperty(
-                symbol.contents,
-                documentUri,
-                position,
-                newName,
-                index,
-            )
+        const refusal = refuseInvalidPropertyName(symbol.contents, newName);
+        if (refusal !== undefined) return refusal;
+        // Let regular rename logic take care of it unless it's a shorthand
+        // key somewhere
+        const isShorthandKey = index
+            .getProjectReferences(propertyKinds)
+            .some((ref) => ref.shorthand && ref.contents === symbol.contents);
+        if (!isShorthandKey) return null;
+        const oldName = symbol.contents.slice(
+            symbol.contents.lastIndexOf(".") + 1,
+        );
+        return renameOccurrences(
+            symbol,
+            documentUri,
+            position,
+            index,
+            propertyKinds,
+            (ref) => renamedKey(oldName, newName, ref),
         );
     }
     if (!variableKinds.includes(symbol.kind)) {
@@ -417,33 +449,14 @@ export function generateRenames(
         );
     }
 
-    // Get locations of symbols to change
-    const locationsToChange = getReferencesToSymbolAt(
+    return renameOccurrences(
+        symbol,
         documentUri,
         position,
         index,
-        true,
+        variableKinds,
+        (ref) =>
+            (ref?.sigilOutsideRange ? "" : sigil) +
+            renamedKey(origContents.slice(1), name, ref),
     );
-    if (locationsToChange === undefined) {
-        return undefined;
-    }
-
-    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
-    const symbolAt = (location: Location) =>
-        index.getReferenceAt(location.uri, location.range.start) ??
-        index.getDefinitionAt(location.uri, location.range.start);
-
-    for (const location of locationsToChange) {
-        const symbol = symbolAt(location);
-        let replacement = symbol?.sigilOutsideRange ? name : sigil + name;
-        // Keep a shorthand key's local binding or value (e.g. `{ old }` -> `{ new: old }`)
-        if (symbol?.shorthand) replacement += `: ${origContents.slice(1)}`;
-        const change = TextEdit.replace(location.range, replacement);
-        if (!changes[location.uri]) {
-            changes[location.uri] = [];
-        }
-        changes[location.uri].push(change);
-    }
-
-    return changes;
 }

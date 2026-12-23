@@ -700,69 +700,70 @@ describe(".js File Story Variable References", () => {
             ).to.eql(["typo"]);
         });
 
-        for (const [desc, js, passageText] of [
+        for (const [desc, js, passageText, expected] of [
             [
-                "State.variables in a .js",
+                "a literal assigned to State.variables in a .js",
                 "Object.assign(State.variables, { gold: 1 }, { 'hp': 2 });\n",
                 "<<print $gold + $hp + $typo>>",
+                "$typo",
             ],
             [
-                "State.variables in <<script>>",
+                "a literal assigned to State.variables in <<script>>",
                 "",
                 "<<script>>Object.assign(State.variables, { gold: 1 });<</script>><<print $gold + $typo>>",
+                "$typo",
             ],
             [
-                "State.variables in <<run>>",
+                "a literal assigned to State.variables in <<run>>",
                 "",
                 "<<run Object.assign(State.variables, { gold: 1 })>><<print $gold + $typo>>",
+                "$typo",
             ],
             [
-                "variables()",
+                "a literal assigned to variables()",
                 "Object.assign(variables(), { gold: 1 });\n",
                 "<<print $gold + $typo>>",
+                "$typo",
             ],
             [
-                "a state-root alias",
+                "a literal assigned to a state-root alias",
                 "const v = State.variables;\nObject.assign(v, { gold: 1 });\n",
                 "<<print $gold + $typo>>",
+                "$typo",
             ],
             [
-                "State.temporary",
+                "a literal assigned to State.temporary",
                 "Object.assign(State.temporary, { gold: 1 });\n",
                 "<<print _gold + _typo>>",
+                "_typo",
             ],
-        ]) {
-            it(`should count a literal's keys assigned to ${desc} as variables`, async () => {
-                expect(await neverSetTexts(js, passageText)).to.eql([
-                    passageText.includes("_typo") ? "_typo" : "$typo",
-                ]);
-            });
-        }
-
-        for (const [desc, js, passageText] of [
             [
                 "a nested literal assigned to State.variables",
                 "Object.assign(State.variables, { inv: { sword: 1 } });\n",
                 "<<print $inv.sword + $inv.typo>>",
+                "typo",
             ],
             [
                 "a member write through State.getVar",
                 "State.variables.inv = {};\nState.getVar('$inv').sword = 1;\n",
                 "<<print $inv.sword + $inv.typo>>",
+                "typo",
             ],
             [
                 "a literal written to a member through State.getVar",
                 "State.variables.inv = {};\nState.getVar('$inv').bag = { gem: 1 };\n",
                 "<<print $inv.bag.gem + $inv.bag.typo>>",
+                "typo",
             ],
             [
                 "a member write through State.getVar in <<run>>",
                 "",
                 "<<set $inv to {}>><<run State.getVar('$inv').sword = 1>><<print $inv.sword + $inv.typo>>",
+                "typo",
             ],
         ]) {
-            it(`should count the properties set by ${desc}`, async () => {
-                expect(await neverSetTexts(js, passageText)).to.eql(["typo"]);
+            it(`should count only what's set by ${desc}`, async () => {
+                expect(await neverSetTexts(js, passageText)).to.eql([expected]);
             });
         }
 

@@ -136,7 +136,7 @@ export interface TextReplacement {
 /**
  * Label for a parsed javascript property.
  */
-export interface JSPropertyLabel extends Label, ValueShape {
+export interface JSPropertyLabel extends Label, Shorthand, ValueShape {
     /**
      * The property's prefix, if known. A reference for `subprop` from `var.prop.subprop` will
      * have a prefix of `var.prop`.
@@ -150,10 +150,6 @@ export interface JSPropertyLabel extends Label, ValueShape {
      * Whether the property is the callee of a call or `new` (e.g. `push` in `arr.push(x)`)
      */
     isCallee?: boolean;
-    /**
-     * Whether the property is a shorthand object literal key (e.g. `sword` in `$inv = { sword }`)
-     */
-    shorthand?: boolean;
 }
 
 export namespace JSPropertyLabel {
@@ -236,14 +232,12 @@ export interface ScriptVariableOccurrence extends ValueShape {
 /**
  * A story-property occurrence found by a format-specific script extractor.
  */
-export interface ScriptPropertyOccurrence extends ValueShape {
+export interface ScriptPropertyOccurrence extends Shorthand, ValueShape {
     text: string;
     at: number;
     scope: string;
     assigned: boolean;
     isCallee: boolean;
-    /** Whether the occurrence is a shorthand object literal key (`{ sword }`). */
-    shorthand?: boolean;
 }
 
 /**
@@ -634,9 +628,9 @@ function copiedPath(
  * @param value Expression being assigned.
  * @param selfPath Path being assigned (if static).
  * @param pathOf Predicate that gets an expression's path to compare with `selfPath`.
- * @returns True if assigning the value is an opaque assignment.
+ * @returns The value's shape.
  */
-function shapeOfAssignedValue(
+export function shapeOfAssignedValue(
     value: acorn.AnyNode,
     selfPath: string | undefined,
     pathOf: StaticPathOf,

@@ -15,6 +15,7 @@ import {
     parentOf,
     parseJS,
     roleOccurrences,
+    shapeOfAssignedValue,
     ScriptDiagnosticOccurrence,
     ScriptOccurrenceRole,
     ScriptPropertyOccurrence,
@@ -1430,6 +1431,22 @@ function extractStateRootSymbols(
         });
     };
 
+    // Add a write of a variable and of the properties that an object literal
+    // assigned to it sets
+    const addWrittenVariable = (
+        sigil: Sigil,
+        name: StaticName,
+        value: acorn.AnyNode | undefined,
+        options: Omit<Parameters<typeof addVariable>[2], "assigned">,
+    ) => {
+        addVariable(sigil, name, { ...options, assigned: true });
+        properties.push(
+            ...objectLiteralProperties(value, sigil + name.name, pathOf, {
+                assigned: true,
+            }),
+        );
+    };
+
     acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
         const node = rawNode as acorn.AnyNode;
         switch (node.type) {
@@ -1439,27 +1456,27 @@ function extractStateRootSymbols(
                 const name = memberName(node);
                 if (!name) break;
 
-                const written = isWriteTarget(node, ancestors, true);
-                addVariable(sigil, name, {
-                    assigned: written,
-                    removed: isDeleteOperand(node, ancestors),
-                    temporaryForm:
-                        sigil === "$"
-                            ? directRootTemporaryForm(node.object)
-                            : undefined,
-                    shape: written
-                        ? assignmentShape(node, ancestors, pathOf)
-                        : {},
-                });
-                if (written) {
-                    properties.push(
-                        ...objectLiteralProperties(
-                            assignedValue(node, ancestors),
-                            sigil + name.name,
-                            pathOf,
-                            { assigned: true },
-                        ),
+                const temporaryForm =
+                    sigil === "$"
+                        ? directRootTemporaryForm(node.object)
+                        : undefined;
+                if (isWriteTarget(node, ancestors, true)) {
+                    addWrittenVariable(
+                        sigil,
+                        name,
+                        assignedValue(node, ancestors),
+                        {
+                            removed: isDeleteOperand(node, ancestors),
+                            temporaryForm,
+                            shape: assignmentShape(node, ancestors, pathOf),
+                        },
                     );
+                } else {
+                    addVariable(sigil, name, {
+                        assigned: false,
+                        removed: isDeleteOperand(node, ancestors),
+                        temporaryForm,
+                    });
                 }
 
                 properties.push(
@@ -1503,31 +1520,34 @@ function extractStateRootSymbols(
                 const literal = call.key;
                 const sigil = literal.name[0];
                 if (!isSigil(sigil)) break;
-                const isSet = call.method === "setVar";
-                addVariable(
-                    sigil,
-                    { name: literal.name.slice(1), start: literal.start + 1 },
-                    {
-                        assigned: isSet,
-                        temporaryForm:
-                            sigil === "$"
-                                ? {
-                                      start: literal.start,
-                                      end: literal.start + 1,
-                                      newText: "_",
-                                  }
-                                : undefined,
-                        shape: isSet
-                            ? storyVarSetArgumentShape(
-                                  node.arguments[1],
-                                  literal.name,
-                                  pathOf,
-                              )
-                            : {},
-                    },
-                );
-                if (!isIdentifierName(literal.name.slice(1))) break;
-                if (!isSet) {
+                const name = {
+                    name: literal.name.slice(1),
+                    start: literal.start + 1,
+                };
+                if (!isIdentifierName(name.name)) break;
+                const temporaryForm =
+                    sigil === "$"
+                        ? {
+                              start: literal.start,
+                              end: literal.start + 1,
+                              newText: "_",
+                          }
+                        : undefined;
+                if (call.method === "setVar") {
+                    const value = node.arguments[1];
+                    addWrittenVariable(sigil, name, value, {
+                        temporaryForm,
+                        shape: storyVarSetArgumentShape(
+                            value,
+                            literal.name,
+                            pathOf,
+                        ),
+                    });
+                } else {
+                    addVariable(sigil, name, {
+                        assigned: false,
+                        temporaryForm,
+                    });
                     properties.push(
                         ...memberChainProperties(
                             node,
@@ -1535,15 +1555,6 @@ function extractStateRootSymbols(
                             ancestors,
                             memberName,
                             pathOf,
-                        ),
-                    );
-                } else {
-                    properties.push(
-                        ...objectLiteralProperties(
-                            node.arguments[1],
-                            literal.name,
-                            pathOf,
-                            { assigned: true },
                         ),
                     );
                 }
@@ -1560,16 +1571,10 @@ function extractStateRootSymbols(
             const name = staticKeyName(prop.key, prop.computed);
             if (!name || !isIdentifierName(name.name)) continue;
             const path = sigil + name.name;
-            addVariable(sigil, name, {
-                assigned: true,
+            addWrittenVariable(sigil, name, prop.value, {
                 shorthand: prop.shorthand,
-                shape: storyVarSetArgumentShape(prop.value, path, pathOf),
+                shape: shapeOfAssignedValue(prop.value, path, pathOf),
             });
-            properties.push(
-                ...objectLiteralProperties(prop.value, path, pathOf, {
-                    assigned: true,
-                }),
-            );
         }
     }
 
