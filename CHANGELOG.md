@@ -95,6 +95,7 @@ Four big changes:
 - Problems in a Twee file now update when a change to another file causes or fixes them, even if neither file is open. For example, renaming or deleting a passage reports every broken link to it, and adding it back clears them. This happens about a second after the change.
 - Closing a Twee file that isn't part of the project now removes its passages, so links to them are reported as missing.
 - Editing or renaming while the project is being reindexed no longer shows false warnings about missing passages and unset variables, or misses files when renaming. If a reindex fails, the extension keeps what it knew before.
+- Opening a Twee or `.js` file just as the extension is reading it from disk no longer makes the extension use the text on disk instead of what's in the editor. That caused false warnings about missing passages and unset variables, and made renaming edit the wrong text.
 - When the extension starts, it no longer shows false warnings about missing passages and unset variables while it's first indexing the project. Renaming is refused until the project has been indexed, since it would miss files that aren't open.
 - If the extension can't find the project's files when it reindexes, it no longer forgets the passages, variables and story format in files that aren't open.
 - If the project couldn't be indexed, the extension now indexes all of it once it can find the project's files again after you save, close or create a file. Before, it indexed only that file, and renaming was refused until you reloaded the window.
