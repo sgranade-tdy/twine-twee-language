@@ -59,6 +59,6 @@ These came up along the way. They cover indexing, diagnostics, project files and
 - `28` Include files from symlinked folders
 - `29` Rebuild on `.tw` saves in the Watch tasks
 - `30` Don't index text from disk over a file that's just been opened
-- `31` Don't let an older read of a `.js` file replace a newer one (after 30)
+- `31` Ignore reads of `.js` files that are out of date when they finish (after 30)
 
 ## Comments
