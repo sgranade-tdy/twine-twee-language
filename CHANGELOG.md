@@ -111,6 +111,7 @@ Four big changes:
 - Changing only the capitalization of a story format's name (e.g. `Sugarcube` to `SugarCube`) no longer re-downloads or reindexes.
 - Restoring a missing story format in `StoryData` now reindexes the project, so files that aren't open no longer lose their variables and macros or keep out-of-date diagnostics.
 - Extraneous text after an expression now raises an error.
+- Chapbook: Renaming a variable no longer misses it in an object literal that uses it as both key and value. Renaming `sword` to `blade` turns `inv: { sword }` into `inv: { sword: blade }`, which keeps the property's name.
 - A JavaScript syntax error inside brackets that are closed properly, like `foo(a b)`, is no longer reported as a missing closing bracket. The error is now on the code that's wrong.
 - JavaScript syntax errors whose message has a parenthesis in it are no longer cut short, like the one for the regular expression `/(a/`.
 - A template literal with a `${…}` in it no longer hides a missing or mismatched bracket around it, as in ``if (x) { y = `${a}`;``.
