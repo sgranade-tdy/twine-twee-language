@@ -19,6 +19,7 @@ Four big changes:
 ### Added
 
 - `tt3.config.json` to set story build configuration.
+- `includeSourcePaths` entries in `tt3.config.json` can be glob patterns, such as `assets/**/*.png`. Matching files keep their folder structure below the part of the path before the first wildcard.
 - A `Reindex Project` command that rereads `tt3.config.json` and indexes the project again, in case the extension missed a file change. It warns you about `includeSourcePaths` entries that don't exist, and shows an error if any can't be read.
 - JavaScript files are now parsed and story variables within them indexed so you can find and rename them.
 - JavaScript diagnostics (warnings and errors) in Twee files are now reported.
@@ -83,8 +84,10 @@ Four big changes:
 - Renaming or deleting files now properly updates all diagnostics.
 - Builds now show an error if a folder in `includeSourcePaths` can't be read, such as one without read permission, instead of leaving out its files without saying so.
 - `includeSourcePaths` entries that are symbolic links to folders now work, instead of having their files left out of builds without any message. Broken links are now reported as missing.
+- Builds no longer include files from the build folder, so an `includeSourcePaths` folder that contains it doesn't copy the last build's output into the next one.
+- `ignores` now works when it has several patterns and any of them contains a group like `{png,jpg}`. Before, it could exclude nothing, or leave every file out.
 - The Watch tasks now rebuild the story when a `.tw` file changes, not just a `.twee` file.
-- Accepting the offer to create the project's folders no longer creates folders named after the wildcards in `storySourceFiles` (like `**`) or the files in `includeSourcePaths` (like `single.js`), and the offer is now made even if one of the paths in `tt3.config.json` can't be checked.
+- Accepting the offer to create the project's folders no longer creates folders named after wildcards (like `**`) or the files in `includeSourcePaths` (like `single.js`), and the offer is now made even if one of the paths in `tt3.config.json` can't be checked.
 - If one of the project's folders can't be created after you accept the offer to create them, the others now still are, and an error says which failed and why.
 - Deleting, renaming, moving or adding a folder now updates everything the extension knows about the Twee, `.js` and T3LT config files in it.
 - Problems in a Twee file that isn't open no longer stay in the Problems panel after the file is deleted, renamed or excluded from the project.
