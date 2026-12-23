@@ -82,4 +82,4 @@ For a folder that exists but can't be listed, `stat` works and `findFiles` retur
 
 Implemented 2026-12-22. `resolveIncludeEntry` now lists a folder before searching it. Tested with unit tests of the file-set resolver, and with a startup test in VS Code 1.151.1 and 1.91.0 (Linux) that builds and reindexes with a `chmod 000` folder. The startup test passes without checking anything on Windows or as root, since the folder can be listed there.
 
-Possible gap, from reading the code and not tried: `resolveIncludeEntry` compares the type to `FileType.Directory` exactly, but VS Code's `stat` adds `SymbolicLink` for a symlink. An entry that's a symlink to a folder would then be treated as a file, so this check would skip it and its files might not be found at all. That comparison is older than this ticket.
+Known gap: an entry that's a symlink to a folder is treated as a file, so this check skips it and its files aren't found even if the folder can be listed. That's older than this ticket. Ticket 28 covers it.

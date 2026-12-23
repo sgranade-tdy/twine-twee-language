@@ -4,7 +4,7 @@
 
 The agent brief under Comments is the contract, including its acceptance criteria.
 
-**Blocked by:** 24
+**Blocked by:** 24, 28
 
 **Category:** enhancement
 
