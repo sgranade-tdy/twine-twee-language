@@ -1384,7 +1384,13 @@ function directRootTemporaryForm(
  */
 function extractStateRootSymbols(
     ast: acorn.Node,
-    { rootSigil, stateVarCall, staticKeyName, memberName }: RootTracer,
+    {
+        rootSigil,
+        stateVarCall,
+        staticKeyName,
+        memberName,
+        objectAssignCall,
+    }: RootTracer,
     pathOf: StaticPathOf,
 ): {
     variables: ScriptVariableOccurrence[];
@@ -1483,6 +1489,15 @@ function extractStateRootSymbols(
             }
 
             case "CallExpression": {
+                // A literal source's keys are variables if they're written to
+                // a state root. A target w/a path is handled elsewhere.
+                const assign = objectAssignCall(node);
+                const targetSigil = assign && rootSigil(assign.target);
+                if (assign && targetSigil) {
+                    for (const source of assign.sources)
+                        captureLiteralKeys(source, targetSigil);
+                    break;
+                }
                 const call = stateVarCall(node);
                 if (!call) break;
                 const literal = call.key;
@@ -1511,7 +1526,18 @@ function extractStateRootSymbols(
                             : {},
                     },
                 );
-                if (isSet && isIdentifierName(literal.name.slice(1))) {
+                if (!isIdentifierName(literal.name.slice(1))) break;
+                if (!isSet) {
+                    properties.push(
+                        ...memberChainProperties(
+                            node,
+                            literal.name,
+                            ancestors,
+                            memberName,
+                            pathOf,
+                        ),
+                    );
+                } else {
                     properties.push(
                         ...objectLiteralProperties(
                             node.arguments[1],
@@ -1525,6 +1551,27 @@ function extractStateRootSymbols(
             }
         }
     });
+
+    // Writes of the variables that an object literal's keys name
+    function captureLiteralKeys(source: acorn.AnyNode, sigil: Sigil) {
+        if (source.type !== "ObjectExpression") return;
+        for (const prop of source.properties) {
+            if (prop.type !== "Property") continue;
+            const name = staticKeyName(prop.key, prop.computed);
+            if (!name || !isIdentifierName(name.name)) continue;
+            const path = sigil + name.name;
+            addVariable(sigil, name, {
+                assigned: true,
+                shorthand: prop.shorthand,
+                shape: storyVarSetArgumentShape(prop.value, path, pathOf),
+            });
+            properties.push(
+                ...objectLiteralProperties(prop.value, path, pathOf, {
+                    assigned: true,
+                }),
+            );
+        }
+    }
 
     function captureDestructuring(pattern: acorn.ObjectPattern, sigil: Sigil) {
         for (const prop of pattern.properties) {

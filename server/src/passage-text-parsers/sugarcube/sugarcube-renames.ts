@@ -262,6 +262,51 @@ export function renameNeedsConfigs(
 }
 
 /**
+ * Rename a property that's a shorthand key somewhere, keeping the key's value
+ * (`{ old }` -> `{ new: old }`).
+ *
+ * @param path The property's full path (e.g. `$inv.sword`).
+ * @param documentUri Document URI.
+ * @param position Cursor position.
+ * @param newName New name for the property.
+ * @param index Project index.
+ * @returns Generated renames, or null to let the regular logic handle a property that's never a shorthand key.
+ */
+function renameShorthandProperty(
+    path: string,
+    documentUri: string,
+    position: Position,
+    newName: string,
+    index: ProjectIndex,
+): { [uri: DocumentUri]: TextEdit[] } | null {
+    const shorthandKeys = new Set(
+        index
+            .getProjectReferences(propertyKinds)
+            .filter((ref) => ref.shorthand && ref.contents === path)
+            .flatMap((ref) => ref.locations),
+    );
+    if (shorthandKeys.size === 0) return null;
+    const oldName = path.slice(path.lastIndexOf(".") + 1);
+    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
+    for (const location of getReferencesToSymbolAt(
+        documentUri,
+        position,
+        index,
+        true,
+    ) ?? []) {
+        (changes[location.uri] ??= []).push(
+            TextEdit.replace(
+                location.range,
+                shorthandKeys.has(location)
+                    ? `${newName}: ${oldName}`
+                    : newName,
+            ),
+        );
+    }
+    return changes;
+}
+
+/**
  * Generate renames for a SugarCube symbol.
  *
  * @param documentUri Document URI.
@@ -333,8 +378,18 @@ export function generateRenames(
               );
     }
     if (propertyKinds.includes(symbol.kind)) {
-        // Let regular rename logic take care of it as long as the new name's valid
-        return refuseInvalidPropertyName(symbol.contents, newName) ?? null;
+        // Let regular rename logic take care of it as long as the new name's
+        // valid and no shorthand key needs its value kept
+        return (
+            refuseInvalidPropertyName(symbol.contents, newName) ??
+            renameShorthandProperty(
+                symbol.contents,
+                documentUri,
+                position,
+                newName,
+                index,
+            )
+        );
     }
     if (!variableKinds.includes(symbol.kind)) {
         return null; // This isn't a variable, so we don't need to mess w/ it
@@ -381,7 +436,7 @@ export function generateRenames(
     for (const location of locationsToChange) {
         const symbol = symbolAt(location);
         let replacement = symbol?.sigilOutsideRange ? name : sigil + name;
-        // Keep a shorthand destructuring's local binding (e.g. `{ old }` -> `{ new: old }`)
+        // Keep a shorthand key's local binding or value (e.g. `{ old }` -> `{ new: old }`)
         if (symbol?.shorthand) replacement += `: ${origContents.slice(1)}`;
         const change = TextEdit.replace(location.range, replacement);
         if (!changes[location.uri]) {

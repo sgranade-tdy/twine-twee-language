@@ -150,6 +150,10 @@ export interface JSPropertyLabel extends Label, ValueShape {
      * Whether the property is the callee of a call or `new` (e.g. `push` in `arr.push(x)`)
      */
     isCallee?: boolean;
+    /**
+     * Whether the property is a shorthand object literal key (e.g. `sword` in `$inv = { sword }`)
+     */
+    shorthand?: boolean;
 }
 
 export namespace JSPropertyLabel {
@@ -238,6 +242,8 @@ export interface ScriptPropertyOccurrence extends ValueShape {
     scope: string;
     assigned: boolean;
     isCallee: boolean;
+    /** Whether the occurrence is a shorthand object literal key (`{ sword }`). */
+    shorthand?: boolean;
 }
 
 /**
@@ -1273,6 +1279,7 @@ export function objectLiteralProperties(
                 scope: path,
                 assigned,
                 isCallee: false,
+                ...shorthandFlag(prop),
                 ...shapeFlags(
                     assigned
                         ? shapeOfAssignedValue(prop.value, keyPath, pathOf)
@@ -1976,6 +1983,7 @@ function toPropertyLabel(
         prefix: property.scope,
         assigned: property.assigned,
         ...calleeFlag(property),
+        ...shorthandFlag(property),
         ...shapeFlags(property),
     };
 }
