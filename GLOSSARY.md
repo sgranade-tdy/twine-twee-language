@@ -234,13 +234,16 @@ assigned path as **opaque**: never-set warnings are suppressed for every story
 property beneath it, project-wide, even if a literal assignment elsewhere gives
 the path a known shape. Literals, arithmetic, comparisons and string building
 are not opaque, so `$x.foo` after `$x = 5` still warns. A branch that is the
-assigned path itself (`$inv = $inv || {}`) is ignored. _Avoid_: "untyped",
-"any", which imply a type system the parser doesn't have.
+assigned path itself (`$inv = $inv || {}`) is ignored. `Object.assign` judges
+its sources the same way, so `Object.assign($inv, fn())` makes `$inv` opaque,
+though it doesn't count as setting `$inv`. A state root is never opaque, even as
+its target. _Avoid_: "untyped", "any", which imply a type system the parser doesn't have.
 
 **Shape source**: a story variable, story property or setup property whose
-shape another path copies, by plain assignment (`_p = $player`), `clone()`, or
-object spread (`{...$base, a: 1}`). A path can have several shape sources; a property beneath
-it counts as set if any source sets it, and the path is opaque if any source is.
+shape another path copies, by plain assignment (`_p = $player`), `clone()`,
+object spread (`{...$base, a: 1}`), or `Object.assign`
+(`Object.assign($inv, $base)`). A path can have several shape sources; a
+property beneath it counts as set if any source sets it, and the path is opaque if any source is.
 It affects never-set warnings and property completion, but doesn't make the two
 paths the same symbol, so find-references, go-to-definition and rename never
 follow it. _Avoid_: "alias", which already names a binding to a state root.
