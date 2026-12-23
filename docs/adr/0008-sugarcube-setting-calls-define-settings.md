@@ -1,6 +1,6 @@
 # In SugarCube script code, `Setting` calls define settings
 
-Status: accepted; extends ADR-0007
+Status: accepted; extends ADR-0007; aliases of settings followed, amended 2026-12-23
 
 ADR-0006 indexes `settings.*` in TwineScript, but nothing recorded where a
 setting is created. SugarCube authors don't write `settings.music = …`. They
@@ -32,7 +32,8 @@ lacks fails at runtime, and reporting that is a separate concern
 `settings` is also a root in script code, as `setup` is (ADR-0007), with the
 same spellings: bare `settings`, `SugarCube.settings`,
 `window.SugarCube.settings` and never-reassigned aliases, but not
-`window.settings`. Reads and writes through it are indexed, so a direct
+`window.settings`. An alias of a setting is followed too (amended 2026-12-23),
+by ADR-0005's rules. Reads and writes through it are indexed, so a direct
 `settings.music = true` counts as a write. A copy of `settings` is a shape
 source, as a copy of `setup` is.
 

@@ -1,6 +1,6 @@
 # In script code, story variables are reached through state roots, not by being unbound
 
-Status: accepted; ADR-0006 extends its SugarCube state roots to TwineScript; ADR-0007 adds SugarCube's `setup` as a root for setup properties; Chapbook global exports exempt from never-set, amended 2026-11-26
+Status: accepted; ADR-0006 extends its SugarCube state roots to TwineScript; ADR-0007 adds SugarCube's `setup` as a root for setup properties; Chapbook global exports exempt from never-set, amended 2026-11-26; aliases of SugarCube variables followed, amended 2026-12-23
 
 ADR-0003 treats any identifier left unbound in its snippet as a story variable.
 That is right for expression code, such as SugarCube macro arguments and
@@ -25,6 +25,17 @@ string literal. Chapbook's are `engine.state.get`/`set`/`setDefault` with a
 string literal. A state root also includes any never-reassigned binding whose
 initializer is one of those. `State.active` can be bound the same way:
 after `const m = State.active`, `m.variables` is a state root.
+
+In SugarCube, a never-reassigned binding initialized with a story variable or
+one of its properties is an **alias** of it (amended 2026-12-23). After
+`const p = State.variables.player`, `p.hp` is a reference to `$player.hp`. The
+alias's own name isn't a reference to `$player`, so renaming `$player` leaves
+`p` alone, and assigning to `p` sets nothing.
+
+In both formats, a destructured name is initialized with what it unpacks
+(amended 2026-12-23): `const { player } = State.variables` binds an alias of
+`$player`, and `const { state } = engine` a state root. A name with a default
+isn't followed, since it could be the default instead.
 
 Chapbook has one exception. A bare unbound name is a reference, never an
 assignment, when the project defines that variable elsewhere and no root-level

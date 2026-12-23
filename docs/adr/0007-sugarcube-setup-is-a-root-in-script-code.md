@@ -1,6 +1,6 @@
 # In SugarCube script code, `setup` is a root for setup properties
 
-Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008; literal `Object.assign` rule widened 2026-11-26; its non-literal rule reversed 2026-12-23
+Status: accepted; amends ADR-0005 for SugarCube; extended by ADR-0008; literal `Object.assign` rule widened 2026-11-26; its non-literal rule reversed 2026-12-23; aliases of setup properties followed, amended 2026-12-23
 
 SugarCube authors put constants and helpers on `setup` in Story JavaScript and
 read them from passages (`<<set $hp to setup.maxHp>>`). ADR-0006 indexes
@@ -25,7 +25,10 @@ unknown shape (`setup.items = loadItems()`), or an `Object.assign` of one
 computed key (`setup.items[k] = …`) and passing `setup` to a call set nothing,
 so reads with no matching named write still warn. `Object.assign(setup.items, { a: 1 })` with an object
 literal counts as writes of its keys (`setup.items.a`). A never-reassigned
-alias (`const s = setup`) is followed, as aliases of state roots are.
+alias (`const s = setup`) is followed, as aliases of state roots are. So is an
+alias of a setup property (amended 2026-12-23): after `const s = setup.shop`,
+`s.hp` is `setup.shop.hp`. The rules are those for aliases of story variables
+in ADR-0005.
 
 ## Considered options
 
