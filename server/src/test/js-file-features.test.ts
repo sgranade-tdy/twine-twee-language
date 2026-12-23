@@ -1373,6 +1373,32 @@ describe(".js File Story Variable References", () => {
                 ).to.equal(tw.getText().replaceAll("sword", "blade"));
             });
 
+            for (const [newName, js] of [
+                ["class", "engine.state.set('inv', { sword });\n"],
+                ["window", "engine.state.set('inv', { sword });\n"],
+                [
+                    "blade",
+                    "const blade = 2;\nengine.state.set('inv', { sword });\n",
+                ],
+            ]) {
+                it(`should refuse to rename a variable to ${newName} when it's a set literal's shorthand value in a .js`, () => {
+                    const { index, tw } = build(
+                        js,
+                        "sword: 1\n--\n{sword}",
+                        chapbook,
+                    );
+
+                    const result = generateRenames(
+                        tw.uri,
+                        tw.positionAt(tw.getText().indexOf("sword")),
+                        newName,
+                        index,
+                    );
+
+                    expect(result).to.be.instanceOf(ResponseError);
+                });
+            }
+
             // Each row is [what, .js, passage, renamed .js, renamed passage],
             // where `sword` becomes `blade` and `^` marks where the rename starts
             for (const [desc, js, passageText, jsAfter, passageAfter] of [
