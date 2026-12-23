@@ -480,6 +480,25 @@ export async function generateCompletions(
     hasCompletionListItemDefaults: boolean,
     api: CompletionGenerationAPI = defaultCompletionGenerationAPI,
 ): Promise<CompletionList | null> {
+    const storyFormat = index.getStoryData()?.storyFormat;
+    const parser =
+        storyFormat !== undefined
+            ? api.getStoryFormatParser(storyFormat)
+            : undefined;
+
+    // Script files have no Twee in them, so only the story format completes there
+    if (index.isScriptFile(document.uri)) {
+        const completionList =
+            parser?.generateScriptFileCompletions?.(
+                document,
+                position,
+                index,
+            ) ?? null;
+        return completionList === null || hasCompletionListItemDefaults
+            ? completionList
+            : removeCompletionListItemDefaults(completionList);
+    }
+
     const completionOffset = document.offsetAt(position);
     let passageDocument: EmbeddedDocument | undefined;
     const deferredEmbeddedDocuments: EmbeddedDocument[] = [];
@@ -506,12 +525,6 @@ export async function generateCompletions(
             }
         }
     }
-
-    const storyFormat = index.getStoryData()?.storyFormat;
-    const parser =
-        storyFormat !== undefined
-            ? api.getStoryFormatParser(storyFormat)
-            : undefined;
 
     // Check for built-in completions first: a Twine link, a passage header's
     // name, or a passage's tags

@@ -273,6 +273,7 @@ connection.onInitialize((params: InitializeParams) => {
         capabilities.textDocument.publishDiagnostics.relatedInformation
     );
     const canRegisterScriptFeatures = !!(
+        capabilities.textDocument?.completion?.dynamicRegistration &&
         capabilities.textDocument?.references?.dynamicRegistration &&
         capabilities.textDocument?.definition?.dynamicRegistration &&
         capabilities.textDocument?.rename?.dynamicRegistration &&
