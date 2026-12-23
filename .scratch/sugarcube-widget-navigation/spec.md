@@ -1,6 +1,6 @@
 # Go to definition, find references and rename for SugarCube widgets
 
-**Status:** open
+**Status:** resolved
 
 Pressing F12 on a widget use (`<<setinitvars>>`) doesn't jump to its `<<widget "setinitvars">>` definition. Find All References fails the same way.
 
@@ -37,5 +37,27 @@ The definition and its uses are indexed under different symbol kinds:
 - `09` Reparse story files when a T3LT config file changes
 - `10` Work out whether an alias is a container by looking up its target (blocked by 06)
 - `11` Rename a macro's aliases along with it
+
+These came up along the way. They cover indexing, diagnostics, project files and builds, not widget navigation:
+
+- `12` Reindex when the story format goes missing and comes back
+- `13` Keep up with deleted, renamed and added folders
+- `14` Build a workspace reindex separately and swap it in
+- `15` Make commands and build tasks work before a Twee file is opened
+- `16` Add a Reindex Project command
+- `17` Clear problems for Twee files that have left the project
+- `18` Recheck the project's Twee files when something they use changes
+- `19` Keep the index when a workspace reindex can't find the project's files
+- `20` Hold diagnostics and refuse renames until the first index is ready
+- `21` Reindex the workspace when a file search works again
+- `22` Report include entries that can't be read when reindexing
+- `23` Tell authors about mistyped paths that nothing reports
+- `24` Report include folders that can't be listed
+- `25` Fix the offer to create project folders
+- `26` Report project folders that can't be created
+- `27` Support glob patterns in `includeSourcePaths`
+- `28` Include files from symlinked folders
+- `29` Rebuild on `.tw` saves in the Watch tasks
+- `30` Don't index text from disk over a file that's just been opened
 
 ## Comments
