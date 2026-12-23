@@ -125,6 +125,7 @@ Four big changes:
 - SugarCube: The `<<choice>>` macro is now named "choice" and not "actions", whoops.
 - SugarCube: Variables with multiple sigils now index properly, for those of you using `$$cashmoney` as a variable name or accessors like `$x[$$key]` in passage text.
 - SugarCube: Properties that contain word operators like `$p.to` no longer cause wrong errors.
+- SugarCube: Syntax errors in TwineScript now name what you wrote, like `$b` or `gte`, instead of the JavaScript it's turned into, like `Xb` or `>=`.
 - SugarCube: Quotes or word operators in TwineScript template literals like ``<<set $m to `it's ${$x to 1}` + 'a'>>`` no longer cause wrong errors.
 - SugarCube: Now matches attribute names case-insensitively the way SugarCube does, fixing references, diagnostics, and completions for case-mixed attributes.
 - SugarCube: No longer incorrectly finds macros and markup inside `<svg>` tags.
