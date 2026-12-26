@@ -67,6 +67,19 @@ function extract(
                     state.textDocument.offsetAt(v.location.range.end),
                 ),
             ]),
+        // Story macros as [role, name, located text], plus an alias's target
+        // if it's readable
+        macros: result.variables
+            .filter((v) => v.role?.includes("macro-"))
+            .map((v) => [
+                v.role,
+                v.contents,
+                text.slice(
+                    state.textDocument.offsetAt(v.location.range.start),
+                    state.textDocument.offsetAt(v.location.range.end),
+                ),
+                ...(v.aliasTarget !== undefined ? [v.aliasTarget] : []),
+            ]),
         // Properties as [prefix, contents, assigned, located text]
         located: result.properties.map((p) => [
             p.prefix,
@@ -92,6 +105,10 @@ describe("SugarCube Script Symbols", () => {
         "SugarCube.State.variables",
         "window.SugarCube.State.variables",
         "variables()",
+        "State.active.variables",
+        "State['active'].variables",
+        "SugarCube.State.active.variables",
+        "window.SugarCube.State.active.variables",
     ]) {
         it(`should read a variable through ${root}`, () => {
             const result = extract(`${root}.gold;`);
@@ -117,17 +134,117 @@ describe("SugarCube Script Symbols", () => {
         ]);
     });
 
-    it("should follow a single-initializer alias but not a reassigned or non-root one", () => {
-        expect(
-            extract("const v = State.variables; v.gold;").vars.map((v) => v[0]),
-        ).to.eql(["$gold"]);
-        expect(extract("let v = State.variables; v = {}; v.gold;").vars).to.eql(
-            [],
-        );
-        expect(extract("const v = State.variables.a; v.gold;").vars).to.eql([
-            ["$a", "a", false, true],
+    for (const [code, expected] of [
+        ["const v = State.variables; v.gold;", ["$gold"]],
+        ["const v = State.active.variables; v.gold;", ["$gold"]],
+        ["const m = State.active; m.variables.gold;", ["$gold"]],
+        ["const m = State.active, v = m.variables; v.gold;", ["$gold"]],
+        ["const { variables: v } = State; v.gold;", ["$gold"]],
+        // An alias of a variable isn't a root, so only the variable is read
+        ["const v = State.variables.a; v.gold;", ["$a"]],
+        // Reassigned
+        ["let v = State.variables; v = {}; v.gold;", []],
+        ["let m = State.active; m = {}; m.variables.gold;", []],
+        // Not initialized to a root
+        ["const v = foo(State); v.gold;", []],
+    ] as const) {
+        it(`should read ${expected.join() || "no variables"} through aliases in ${code}`, () => {
+            expect(extract(code).vars).to.eql(
+                expected.map((name) => [name, name.slice(1), false, true]),
+            );
+        });
+    }
+
+    for (const code of [
+        "State.active.title.length;",
+        "State.active.temporary.x;",
+        "const m = State.active; m.temporary.x;",
+        "State.current.variables.gold;",
+        "State.top.variables.gold;",
+        "active.variables.gold;",
+        "const a = b, b = a; a.variables.gold;",
+        "const State = {}; State.active.variables.gold;",
+    ]) {
+        it(`should not find a state root in ${code}`, () => {
+            expect(extract(code).vars).to.eql([]);
+        });
+    }
+
+    // Properties as [path, assigned], in source order
+    for (const [code, expected] of [
+        // Nested properties, and aliases of aliases
+        [
+            "const i = State.variables.player.inv; i.sword = 1;",
+            [
+                ["$player.inv", false],
+                ["$player.inv.sword", true],
+            ],
+        ],
+        [
+            "const v = State.variables, p = v.player, q = p; q.inv.sword;",
+            [
+                ["$player.inv", false],
+                ["$player.inv.sword", false],
+            ],
+        ],
+        ["const t = State.temporary.t; t.a++;", [["_t.a", true]]],
+        ["const s = setup; const t = s; t.a = 1;", [["setup.a", true]]],
+        [
+            "const s = settings.sound; s.on = 1;",
+            [
+                ["settings.sound", false],
+                ["settings.sound.on", true],
+            ],
+        ],
+        // Used in a nested function
+        [
+            "const p = State.variables.player; function f() { return p.hp; }",
+            [["$player.hp", false]],
+        ],
+        // Destructured
+        [
+            "const { player: { inv: i } } = State.variables; i.sword = 1;",
+            [
+                ["$player.inv", false],
+                ["$player.inv.sword", true],
+            ],
+        ],
+        [
+            "const p = State.variables.player; const { inv } = p; inv.sword;",
+            [
+                ["$player.inv", false],
+                ["$player.inv.sword", false],
+            ],
+        ],
+        // The local could be the default or a copy instead
+        ["const { player = {} } = State.variables; player.hp = 1;", []],
+        ["const { ...rest } = State.variables; rest.hp = 1;", []],
+        ["const [a] = State.variables.list; a.hp = 1;", []],
+        // Circular
+        ["const a = b, b = a; a.hp = 1;", []],
+        ["const a = b.x, { b } = a; a.hp = 1;", []],
+        // Reassigned or shadowed
+        ["let p = State.variables.player; p = {}; p.hp = 1;", []],
+        ["let { player } = State.variables; player = {}; player.hp = 1;", []],
+        ["const p = State.variables.player; function f(p) { p.hp = 1; }", []],
+        // Not a variable's name or a copy, not the object itself
+        ["const p = State.getVar('player'); p.hp = 1;", []],
+        ["const p = clone(State.variables.player); p.hp = 1;", []],
+    ] as [string, [string, boolean][]][]) {
+        it(`should index ${expected.map(([path]) => path).join() || "no properties"} through variable aliases in ${code}`, () => {
+            expect(
+                extract(code).located.map(([prefix, name, assigned]) => [
+                    `${prefix}.${name}`,
+                    assigned,
+                ]),
+            ).to.eql(expected);
+        });
+    }
+
+    it("should not count assigning to an alias as setting its variable", () => {
+        expect(extract("let p = State.variables.player; p = 5;").vars).to.eql([
+            ["$player", "player", false, true],
         ]);
-        expect(extract("const v = foo(State); v.gold;").vars).to.eql([]);
     });
 
     it("should index destructured reads", () => {
@@ -152,7 +269,7 @@ describe("SugarCube Script Symbols", () => {
 
     it("shouldn't index anything reached through a MacroContext or Passage object", () => {
         const result = extract(
-            'Macro.add("x", { handler() { const self = this; this.args.a = 1; self.b = 2; } }); const p = Story.get("A"); p.c = 3; Story.find(f).d.e;',
+            'Macro.add(name, { handler() { const self = this; this.args.a = 1; self.b = 2; } }); const p = Story.get("A"); p.c = 3; Story.find(f).d.e;',
         );
 
         expect([result.vars, result.props]).to.eql([[], []]);
@@ -165,6 +282,47 @@ describe("SugarCube Script Symbols", () => {
             ["$a", "b"],
             ["$a.b", "c"],
         ]);
+    });
+
+    for (const [text, located] of [
+        ["State.getVar('$inv').sword;", [["$inv", "sword", false, "sword"]]],
+        [
+            "State.getVar('$inv').bag.gem = 1;",
+            [
+                ["$inv", "bag", false, "bag"],
+                ["$inv.bag", "gem", true, "gem"],
+            ],
+        ],
+        [
+            "Object.assign(State.getVar('$inv'), { sword: 1 });",
+            [["$inv", "sword", true, "sword"]],
+        ],
+        [
+            "Object.assign(State.getVar('$inv').bag, { gem: 1 });",
+            [
+                ["$inv", "bag", false, "bag"],
+                ["$inv.bag", "gem", true, "gem"],
+            ],
+        ],
+        [
+            "Object.assign(State.variables, { inv: { sword: 1 } });",
+            [["$inv", "sword", true, "sword"]],
+        ],
+    ] as const) {
+        it(`should capture each property once in ${text}`, () => {
+            const result = extract(text);
+
+            expect(result.located).to.eql(located);
+            expect(result.vars.map((v) => v[0])).to.eql(["$inv"]);
+        });
+    }
+
+    it("should mark only the unknown values in a literal assigned to a state root as opaque", () => {
+        expect(
+            extract(
+                "Object.assign(State.variables, { a: fn(), b: 5, c: { d: fn() } });",
+            ).opaque,
+        ).to.eql(["$a", "$c.d"]);
     });
 
     describe("Opaque Assignments", () => {
@@ -460,6 +618,81 @@ describe("SugarCube Script Symbols", () => {
                     .templates,
             ).to.eql([[def, "a", "a"]]);
         });
+    });
+
+    describe("Macro Object", () => {
+        const def = "macro-definition";
+        const container = "container-macro-definition";
+        const alias = "macro-alias-definition";
+        const target = "macro-alias-target";
+        const child = "macro-child-tag-definition";
+        // Each row is [code, story macros as [role, name, located text, any
+        // readable alias target]]
+        for (const [code, macros] of [
+            ['Macro.add("m", { handler() {} });', [[def, "m", "m"]]],
+            ["SugarCube.Macro.add(`m`, {});", [[def, "m", "m"]]],
+            ['window.SugarCube.Macro.add("m", {});', [[def, "m", "m"]]],
+            // An alias inherits any `tags` of the other macro
+            [
+                'Macro.add("b", "a");',
+                [
+                    [alias, "b", "b", "a"],
+                    [target, "a", "a"],
+                ],
+            ],
+            [
+                "Macro.add(['b', 'c'], `a`);",
+                [
+                    [alias, "b", "b", "a"],
+                    [alias, "c", "c", "a"],
+                    [target, "a", "a"],
+                ],
+            ],
+            // The target is a reference whatever the first argument is
+            ['Macro.add(name, "a");', [[target, "a", "a"]]],
+            [
+                'Macro.add("b", "9x");',
+                [
+                    [alias, "b", "b", "9x"],
+                    [target, "9x", "9x"],
+                ],
+            ],
+            ['Macro.add("b", "");', [[alias, "b", "b", ""]]],
+            // The string may not be the second argument
+            ['Macro.add(...names, "a");', []],
+            ['Macro.add("b", `${x}`);', [[alias, "b", "b"]]],
+            ['Macro.add("b", a);', [[def, "b", "b"]]],
+            [
+                'Macro.add(["a", name, "b-c"], {});',
+                [
+                    [def, "a", "a"],
+                    [def, "b-c", "b-c"],
+                ],
+            ],
+            // SugarCube throws on an invalid name
+            ['Macro.add("9lives", {});', []],
+            ["Macro.add(name, {}); Macro.add(`a${b}`, {});", []],
+            ['Macro.has("m"); Macro.delete("m"); Macro.get("m");', []],
+            ['const Macro = {}; Macro.add("m", {});', []],
+            ['Macro.add("m", { tags: null });', [[container, "m", "m"]]],
+            [
+                'Macro.add(["m", "n"], { "tags": ["opt", x, `alt`] });',
+                [
+                    [container, "m", "m"],
+                    [container, "n", "n"],
+                    [child, "opt", "opt"],
+                    [child, "alt", "alt"],
+                ],
+            ],
+            // Can't tell what tags it has, so it may be a container
+            ['Macro.add("m", { tags });', [[container, "m", "m"]]],
+            ['Macro.add("m", { tags: undefined });', [[def, "m", "m"]]],
+            ['Macro.add("m", { [tags]: [] });', [[def, "m", "m"]]],
+        ] as const) {
+            it(`should find story macros ${JSON.stringify(macros)} in ${JSON.stringify(code)}`, () => {
+                expect(extract(code).macros).to.eql(macros);
+            });
+        }
     });
 
     describe("Setting Methods Newer than the Format Version", () => {

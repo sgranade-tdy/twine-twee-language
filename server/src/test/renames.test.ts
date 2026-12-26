@@ -385,7 +385,7 @@ describe("Renames", () => {
                     {
                         uri: "file:///s.js",
                         content:
-                            "State.variables.gold = 2;\nvariables().gold;\nconst v = State.variables;\nv.gold;\nState.variables['gold'];\n",
+                            "State.variables.gold = 2;\nvariables().gold;\nconst v = State.variables;\nv.gold;\nState.variables['gold'];\nState.active.variables.gold;\nconst m = State.active;\nm.variables.gold;\n",
                         role: "story-script",
                     },
                 ]);
@@ -402,7 +402,7 @@ describe("Renames", () => {
                     "file:///story.tw":
                         sugarcube + ":: Start\n<<set $coins to 1>>\n",
                     "file:///s.js":
-                        "State.variables.coins = 2;\nvariables().coins;\nconst v = State.variables;\nv.coins;\nState.variables['coins'];\n",
+                        "State.variables.coins = 2;\nvariables().coins;\nconst v = State.variables;\nv.coins;\nState.variables['coins'];\nState.active.variables.coins;\nconst m = State.active;\nm.variables.coins;\n",
                 });
             });
 
@@ -461,6 +461,76 @@ describe("Renames", () => {
                     "file:///story.tw":
                         sugarcube + ":: Start\n<<set $coins to 1>>\n",
                     "file:///s.js": "State.variables.coins;\n",
+                });
+            });
+
+            for (const [marker, newName, twAfter, jsAfter] of [
+                [
+                    "hp",
+                    "health",
+                    "<<set $player to {health: 1}>><<run const q = $player; q.health = 2; const { health: hp } = q>>",
+                    "const p = State.variables.player;\np.health = 2;\nconst { player } = State.variables;\nplayer.health;\nconst { health: hp } = p;\n",
+                ],
+                [
+                    "$player",
+                    "$hero",
+                    "<<set $hero to {hp: 1}>><<run const q = $hero; q.hp = 2; const { hp } = q>>",
+                    "const p = State.variables.hero;\np.hp = 2;\nconst { hero: player } = State.variables;\nplayer.hp;\nconst { hp } = p;\n",
+                ],
+            ]) {
+                it(`should rename ${marker} through aliases of a variable`, () => {
+                    const { index, docs } = buildProject([
+                        {
+                            uri: "file:///story.tw",
+                            content:
+                                sugarcube +
+                                ":: Start\n<<set $player to {hp: 1}>><<run const q = $player; q.hp = 2; const { hp } = q>>\n",
+                        },
+                        {
+                            uri: "file:///s.js",
+                            content:
+                                "const p = State.variables.player;\np.hp = 2;\nconst { player } = State.variables;\nplayer.hp;\nconst { hp } = p;\n",
+                            role: "story-script",
+                        },
+                    ]);
+                    const tw = docs["file:///story.tw"];
+
+                    const result = uut.generateRenames(
+                        tw.uri,
+                        positionOf(tw, marker),
+                        newName,
+                        index,
+                    );
+
+                    expect(applied(docs, result)).to.eql({
+                        "file:///story.tw": `${sugarcube}:: Start\n${twAfter}\n`,
+                        "file:///s.js": jsAfter,
+                    });
+                });
+            }
+
+            it("should keep the local binding when renaming a shorthand destructured setup property", () => {
+                const { index, docs } = buildProject([
+                    { uri: "file:///story.tw", content: sugarcube },
+                    {
+                        uri: "file:///s.js",
+                        content:
+                            "setup.shop = {};\nconst { shop } = setup;\nshop.hp = 1;\n",
+                        role: "story-script",
+                    },
+                ]);
+                const js = docs["file:///s.js"];
+
+                const result = uut.generateRenames(
+                    js.uri,
+                    positionOf(js, "shop ="),
+                    "store",
+                    index,
+                );
+
+                expect(applied(docs, result)).to.eql({
+                    "file:///s.js":
+                        "setup.store = {};\nconst { store: shop } = setup;\nshop.hp = 1;\n",
                 });
             });
 
@@ -574,6 +644,112 @@ describe("Renames", () => {
                             ],
                         ),
                     ],
+                });
+            });
+
+            describe("with T3LT configs", () => {
+                const configUri = "file:///c.twee-config.yaml";
+                const twUri = "file:///story.tw";
+                const setUp = (whileReading = () => {}) => {
+                    const project = buildProject([
+                        {
+                            uri: twUri,
+                            content:
+                                sugarcube +
+                                ':: W [widget]\n<<widget "gadget">><</widget>>\n:: Start\n<<gadget>><<set $gold to 1>>\n',
+                        },
+                    ]);
+                    const versions: Record<string, number> = { [twUri]: 7 };
+                    let reads = 0;
+                    const rename = (text: string, newName: string) =>
+                        uut.renameWithConfigs(
+                            twUri,
+                            positionOf(project.docs[twUri], text),
+                            newName,
+                            project.index,
+                            {
+                                refreshIndex: () => {},
+                                readConfigs: async () => {
+                                    reads++;
+                                    await Promise.resolve();
+                                    whileReading();
+                                    return [
+                                        {
+                                            uri: configUri,
+                                            text: "# Unsaved\nsugarcube-2: {macros: {gadget: {}}}",
+                                            version: 3,
+                                        },
+                                    ];
+                                },
+                            },
+                            {
+                                documentChanges: true,
+                                versionOf: (uri) => versions[uri] ?? null,
+                            },
+                        );
+                    return { ...project, versions, rename, reads: () => reads };
+                };
+
+                it("should version a config's edits with its buffer's version", async () => {
+                    const { rename } = setUp();
+
+                    const result = (await rename("gadget>>", "gizmo")) as {
+                        documentChanges: TextDocumentEdit[];
+                    };
+
+                    expect(
+                        result.documentChanges.map((c) => c.textDocument),
+                    ).to.eql([
+                        { uri: twUri, version: 7 },
+                        { uri: configUri, version: 3 },
+                    ]);
+                    expect(result.documentChanges[1].edits).to.eql([
+                        TextEdit.replace(Range.create(1, 23, 1, 29), "gizmo"),
+                    ]);
+                });
+
+                it("should collect the story's edits after reading the configs", async () => {
+                    const late = "file:///late.tw";
+                    const h = setUp(() =>
+                        updateProjectIndex(
+                            TextDocument.create(
+                                late,
+                                "twee3",
+                                1,
+                                ":: Late\n<<gadget>>\n",
+                            ),
+                            ParseLevel.Full,
+                            h.index,
+                        ),
+                    );
+
+                    const result = (await h.rename("gadget>>", "gizmo")) as {
+                        documentChanges: TextDocumentEdit[];
+                    };
+
+                    expect(
+                        result.documentChanges.map((c) => c.textDocument.uri),
+                    ).to.include(late);
+                });
+
+                it("should give up if the document changes while reading the configs", async () => {
+                    const h = setUp(() => void h.versions[twUri]++);
+
+                    const result = await h.rename("gadget>>", "gizmo");
+
+                    expect(result).to.be.instanceOf(ResponseError);
+                    expect((result as ResponseError).message).to.include(
+                        "changed",
+                    );
+                });
+
+                it("should not read the configs to rename a variable", async () => {
+                    const h = setUp();
+
+                    const result = await h.rename("$gold", "$coins");
+
+                    expect(result).to.have.property("documentChanges");
+                    expect(h.reads()).to.equal(0);
                 });
             });
 

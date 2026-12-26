@@ -4,8 +4,10 @@ import { URI, Utils as UriUtils } from "vscode-uri";
 import { StoryFormat, storyFormatsDiffer } from "@tt3/shared";
 import { addTrailingAnnotation } from "./annotations";
 import { currentConfig } from "./config";
+import { createConfigFileDeps } from "./config-file";
+import { configFileVersion, refreshConfig } from "./config-lifecycle";
 import { Configuration, CustomWhenContext } from "./constants";
-import { includeCopies, removeEndingSlash, resolveFileSets } from "./file-sets";
+import { includeCopies, isGlobPattern, resolveFileSets } from "./file-sets";
 import {
     cachedStoryFormat,
     downloadStoryFormat,
@@ -15,6 +17,13 @@ import {
     storyFormatSupportsDownloading,
     workspacePathToWriteStoryFormatTo,
 } from "./manage-storyformats";
+import { MissingPathWarnings } from "./missing-path-warnings";
+import {
+    createProjectFolders,
+    describeFolderOffer,
+    findMissingProjectFolders,
+} from "./project-folders";
+import { getBuildAndStoryUris } from "./story-uris";
 import { WorkspaceProvider } from "./workspace-provider";
 import {
     addFileToStory,
@@ -68,72 +77,6 @@ async function copyIfChanged(
 }
 
 /**
- * Record whether a directory exists in a lookup object.
- *
- * @param dir Workspace-relative directory to check.
- * @param rootUri Root URI to the workspace.
- * @param dirsExist Map of workspace-relative directories to true/false existence.
- * @param workspaceProvider Workspace provider.
- */
-async function recordDirectoryExistence(
-    dir: string,
-    rootUri: URI,
-    dirsExist: Record<string, boolean>,
-    workspaceProvider: WorkspaceProvider,
-) {
-    const uri = UriUtils.joinPath(rootUri, dir);
-    try {
-        await workspaceProvider.fs.readDirectory(uri);
-        dirsExist[dir] = true;
-    } catch (e) {
-        if (e instanceof vscode.FileSystemError && e.code === "FileNotFound") {
-            dirsExist[dir] = false;
-        } else {
-            throw e;
-        }
-    }
-}
-
-interface BuildDirAndStoryUris {
-    /**
-     * URI to the build directory.
-     */
-    build: URI;
-    /**
-     * URI to the story file.
-     */
-    story: URI;
-}
-
-/**
- * Get URIs to the build directory and story file.
- *
- * @param workspaceProvider Workspace provider.
- * @param storyName Name (title) of the story, if known.
- * @returns URIs to the build directory and story file.
- */
-export function getBuildAndStoryUris(
-    workspaceProvider: WorkspaceProvider,
-    storyName?: string,
-): BuildDirAndStoryUris {
-    const buildDir = currentConfig.build.outputPath;
-    let storyFilename = currentConfig.build.outputFilename;
-    if (!storyFilename) {
-        storyFilename = (storyName ?? "story").replace(/ /g, "-");
-        if (!storyFilename.endsWith(".")) {
-            storyFilename += ".";
-        }
-        storyFilename += "html";
-    }
-    const buildDirUri = UriUtils.joinPath(
-        workspaceProvider.rootWorkspaceUri() ?? URI.file("."),
-        buildDir,
-    );
-    const storyUri = UriUtils.joinPath(buildDirUri, storyFilename);
-    return { build: buildDirUri, story: storyUri };
-}
-
-/**
  * See if we need to create project directories.
  *
  * @param workspaceProvider Workspace provider.
@@ -151,45 +94,21 @@ export async function buildProjectDirectoriesIfNeeded(
         return;
     }
 
-    // See if the project directories exist
-    const rootUri = workspaceProvider.rootWorkspaceUri();
-    if (rootUri === undefined) {
-        // No workspace has been opened
-        return;
-    }
-
-    // Remove any glob sections from storySources, along w/anything that
-    // looks like a file at the end
-    const storySourceDirs = new Set(
-        currentConfig.build.storySourceFiles.map((sourceDir) =>
-            sourceDir
-                .replace(/(?<=^|\/)\*\*\/.*$/, "")
-                .replace(/(?<=^|\/)[^/]*?\.[^/]+?$/, ""),
-        ),
+    const missingFolders = await findMissingProjectFolders(
+        currentConfig,
+        workspaceProvider,
+        (folder, error) =>
+            console.error(
+                `Couldn't check the project folder ${folder.toString(true)}:`,
+                error,
+            ),
     );
-    const projectDirs = [
-        ...currentConfig.build.storyFormatPaths,
-        ...storySourceDirs,
-        ...currentConfig.build.includeSourcePaths,
-        currentConfig.build.outputPath,
-    ].map((d) => removeEndingSlash(d));
-
-    const directoriesExist: Record<string, boolean> = {};
-    for (const d of projectDirs) {
-        await recordDirectoryExistence(
-            d,
-            rootUri,
-            directoriesExist,
-            workspaceProvider,
-        );
-    }
-    if (!Object.values(directoriesExist).includes(false)) {
-        // All of the directories exist
+    if (missingFolders.length === 0) {
         return;
     }
 
     const selection = await vscode.window.showInformationMessage(
-        "Create the project directories for story files, story formats, and built games?",
+        describeFolderOffer(missingFolders, workspaceProvider),
         "Yes",
         "Cancel",
         "Don't Ask Again",
@@ -210,12 +129,17 @@ export async function buildProjectDirectoriesIfNeeded(
         return;
     }
 
-    for (const [path, exists] of Object.entries(directoriesExist)) {
-        if (exists) {
-            continue;
-        }
-        const uri = UriUtils.joinPath(rootUri, path);
-        await workspaceProvider.fs.createDirectory(uri);
+    const errorMessage = await createProjectFolders(
+        missingFolders,
+        workspaceProvider,
+        (folder, error) =>
+            console.error(
+                `Couldn't create the project folder ${folder.toString(true)}:`,
+                error,
+            ),
+    );
+    if (errorMessage !== undefined) {
+        vscode.window.showErrorMessage(errorMessage);
     }
 }
 
@@ -356,6 +280,9 @@ export async function readLocalStoryFormatOrAskToDownload(
     }
 }
 
+// Shared by every kind of build
+const missingPathWarnings = new MissingPathWarnings();
+
 /**
  * Build the story, turning it into an HTML file.
  *
@@ -371,6 +298,12 @@ export async function build(
         // No workspace has been opened
         return;
     }
+
+    // Don't build with the wrong settings if the config file has an error
+    if (!(await refreshConfig(createConfigFileDeps(workspaceProvider)))) {
+        return;
+    }
+    const configVersion = configFileVersion();
 
     let currentFileUri: URI | undefined; // Current file URI
     try {
@@ -392,6 +325,15 @@ export async function build(
             currentConfig,
             workspaceProvider,
         );
+
+        // Show this now, since a missing path can be why the build fails
+        const missingPathWarning = missingPathWarnings.nextWarning(
+            fileSets.missingSourcePaths,
+            configVersion,
+        );
+        if (missingPathWarning !== undefined) {
+            vscode.window.showWarningMessage(missingPathWarning);
+        }
 
         // Get all files from the source directories
         const allFiles = fileSets.storySourceFiles
@@ -447,8 +389,15 @@ export async function build(
         const includeErrors = [];
         for (const include of fileSets.includeEntries) {
             if ("error" in include) {
-                if (include.error instanceof Error)
-                    includeErrors.push(include.error.message);
+                if (include.error instanceof Error) {
+                    const { message } = include.error;
+                    // The error names only the pattern's fixed path
+                    includeErrors.push(
+                        isGlobPattern(include.entry)
+                            ? `\`${include.entry}\`: ${message}`
+                            : message,
+                    );
+                }
                 continue;
             }
             const results = await Promise.allSettled(

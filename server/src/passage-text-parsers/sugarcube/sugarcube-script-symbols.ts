@@ -5,15 +5,17 @@ import * as eslintScope from "eslint-scope";
 import { DiagnosticCodes } from "@tt3/shared";
 import {
     analyzeScopes,
-    assignmentShape,
+    AssignedValueDescription,
+    describeAssignedValue,
+    describeAssignment,
     extractSymbols,
-    assignedValue,
     isDeleteOperand,
     isWriteTarget,
     memberChainProperties,
-    objectLiteralProperties,
     parentOf,
     parseJS,
+    objectAssignOccurrences,
+    possibleValues,
     roleOccurrences,
     ScriptDiagnosticOccurrence,
     ScriptOccurrenceRole,
@@ -21,11 +23,9 @@ import {
     ScriptSymbolExtractor,
     ScriptVariableOccurrence,
     StaticPathOf,
-    storyPathOf,
-    storyVarSetArgumentShape,
     TextReplacement,
 } from "../../js-parser";
-import { shapeFlags, shorthandFlag, ValueShape } from "../../project-index";
+import { shapeFlags, shorthandKeyFlag, ValueShape } from "../../project-index";
 import {
     createScriptAnalysis,
     findGlobalExports,
@@ -57,6 +57,7 @@ import {
     isAudioId,
     trimAudioId,
 } from "./sugarcube-audio";
+import { isMacroName } from "./sugarcube-story-macros";
 import { isTemplateName } from "./sugarcube-templates";
 
 type Sigil = "$" | "_";
@@ -304,6 +305,20 @@ function createRootTracer(
     const isStateObject = (node: acorn.Node): boolean =>
         isSugarCubeGlobal(node, "State");
 
+    // `true` if an expression is the active moment (`State.active`), whose
+    // `variables` are the same object as `State.variables`, or a
+    // never-reassigned alias of it
+    const isActiveMoment = (node: acorn.Node): true | undefined => {
+        if (node.type === "Identifier")
+            return aliasRoot(node as acorn.Identifier, isActiveMoment);
+        if (node.type !== "MemberExpression") return undefined;
+        const member = node as acorn.MemberExpression;
+        return memberName(member)?.name === "active" &&
+            isStateObject(member.object)
+            ? true
+            : undefined;
+    };
+
     // A browser global: `name` or `window.name` w/the root unbound
     const isWindowGlobal = (node: acorn.Node, name: string): boolean => {
         if (node.type === "Identifier") {
@@ -328,8 +343,14 @@ function createRootTracer(
         switch (node.type) {
             case "MemberExpression": {
                 const member = node as acorn.MemberExpression;
-                if (!isStateObject(member.object)) return undefined;
-                return sigilForRootName(memberName(member)?.name);
+                const name = memberName(member)?.name;
+                // Temporary variables aren't part of a moment
+                if (
+                    !isStateObject(member.object) &&
+                    !(name === "variables" && isActiveMoment(member.object))
+                )
+                    return undefined;
+                return sigilForRootName(name);
             }
             case "CallExpression": {
                 const call = node as acorn.CallExpression;
@@ -348,7 +369,8 @@ function createRootTracer(
     };
 
     // Story variable a state-root expression names directly (`$a` for
-    // `variables().a` or `State.getVar("$a")`), if it names one
+    // `variables().a` or `State.getVar("$a")`), if it names one. `getVar` can
+    // also name a property (`State.getVar("$a.b")`)
     const stateRootPath = (node: acorn.AnyNode): string | undefined => {
         if (node.type === "MemberExpression") {
             const name = memberName(node);
@@ -357,7 +379,12 @@ function createRootTracer(
         }
         if (node.type === "CallExpression") {
             const call = stateVarCall(node);
-            return call?.method === "getVar" ? call.key.name : undefined;
+            if (call?.method !== "getVar") return undefined;
+            const path = call.key.name;
+            return isSigil(path[0]) &&
+                path.slice(1).split(".").every(isIdentifierName)
+                ? path
+                : undefined;
         }
         return undefined;
     };
@@ -380,19 +407,25 @@ function createRootTracer(
 
     // Build a getter for the path an expression stands for: the path its
     // root gives, extended by each static member after it (`$a.b` for
-    // `variables().a.b`)
+    // `variables().a.b`). A never-reassigned alias stands for its
+    // initializer's path. `isSegment` judges whether a static member name can
+    // extend a path.
     const pathThrough = (
         rootPath: (node: acorn.AnyNode) => string | undefined,
+        isSegment: (name: string) => boolean = () => true,
     ): StaticPathOf => {
         const pathOf: StaticPathOf = (node) => {
             const root = rootPath(node);
             if (root) return root;
             if (node.type === "ChainExpression") return pathOf(node.expression);
+            if (node.type === "Identifier") return aliasRoot(node, aliasPathOf);
             if (node.type !== "MemberExpression") return undefined;
             const name = memberName(node);
-            const parent = name && pathOf(node.object as acorn.AnyNode);
+            if (!name || !isSegment(name.name)) return undefined;
+            const parent = pathOf(node.object);
             return parent ? `${parent}.${name.name}` : undefined;
         };
+        const aliasPathOf = (node: acorn.Node) => pathOf(node as acorn.AnyNode);
         return pathOf;
     };
 
@@ -425,6 +458,22 @@ function createRootTracer(
         return { use: settingMethods.get(call.method)!, key: call.key };
     };
 
+    // Valid names a literal or array of literals gives
+    const literalNames = (
+        node: acorn.AnyNode | null | undefined,
+        isValid: (name: string) => boolean,
+    ): StaticName[] =>
+        (node?.type === "ArrayExpression" ? node.elements : [node])
+            .map((e) =>
+                e && e.type !== "SpreadElement"
+                    ? staticKeyName(e, true)
+                    : undefined,
+            )
+            .filter(
+                (name): name is StaticName =>
+                    name !== undefined && isValid(name.name),
+            );
+
     // Template names a `Template` call names w/literals and how it uses
     // them.
     const templateCall = (
@@ -436,17 +485,86 @@ function createRootTracer(
             return undefined;
         const arg = node.arguments[0];
         // Only `add` takes an array of names
-        const elements =
-            arg?.type === "ArrayExpression" && use === "template-definition"
-                ? arg.elements
-                : [arg];
-        const names = elements
-            .map((e) => (e ? staticKeyName(e, true) : undefined))
-            .filter(
-                (name): name is StaticName =>
-                    name !== undefined && isTemplateName(name.name),
-            );
+        const names =
+            arg?.type === "ArrayExpression" && use !== "template-definition"
+                ? []
+                : literalNames(arg, isTemplateName);
         return { use, names };
+    };
+
+    // Story macro names a `Macro.add` call defines w/literals, the child tags
+    // its definition's `tags` gives, and the macro it copies if it's an alias. A definition w/`tags` makes
+    // the macro a container, unless it's literally `undefined`, which
+    // SugarCube ignores. A string definition makes the macro an alias, which
+    // inherits the other macro's `tags`. That macro may be defined in another
+    // file, so an alias only gives its name, if it's readable. That name is
+    // also a use of the macro, whatever name the alias has.
+    const macroCall = (
+        node: acorn.CallExpression,
+    ):
+        | {
+              role: ScriptOccurrenceRole;
+              name: StaticName;
+              aliasTarget?: string;
+          }[]
+        | undefined => {
+        if (
+            node.callee.type !== "MemberExpression" ||
+            memberName(node.callee)?.name !== "add" ||
+            !isSugarCubeGlobal(node.callee.object, "Macro")
+        )
+            return undefined;
+        const [nameArg, definition] = node.arguments;
+        const tags =
+            definition?.type === "ObjectExpression"
+                ? definition.properties.find(
+                      (p): p is acorn.Property =>
+                          p.type === "Property" &&
+                          staticKeyName(p.key, p.computed)?.name === "tags",
+                  )?.value
+                : undefined;
+        const isAlias =
+            definition?.type === "TemplateLiteral" ||
+            (definition?.type === "Literal" &&
+                typeof definition.value === "string");
+        if (isAlias) {
+            // After a spread, the string may not be the second argument
+            if (nameArg.type === "SpreadElement") return [];
+            const targetName = staticKeyName(definition, true);
+            return [
+                ...literalNames(nameArg, isMacroName).map((name) => ({
+                    role: "macro-alias-definition" as ScriptOccurrenceRole,
+                    name,
+                    aliasTarget: targetName?.name,
+                })),
+                ...(targetName?.name
+                    ? [
+                          {
+                              role: "macro-alias-target" as ScriptOccurrenceRole,
+                              name: targetName,
+                          },
+                      ]
+                    : []),
+            ];
+        }
+        const isContainer =
+            tags !== undefined &&
+            !(tags.type === "Identifier" && tags.name === "undefined");
+        return [
+            ...literalNames(nameArg, isMacroName).map((name) => ({
+                role: (isContainer
+                    ? "container-macro-definition"
+                    : "macro-definition") as ScriptOccurrenceRole,
+                name,
+            })),
+            ...(tags?.type === "ArrayExpression"
+                ? literalNames(tags, isMacroName)
+                : []
+            ).map((name) => ({
+                role: "macro-child-tag-definition" as ScriptOccurrenceRole,
+                name,
+            })),
+        ];
     };
 
     // Audio IDs a `SimpleAudio` call names w/a literal first argument: the
@@ -512,14 +630,28 @@ function createRootTracer(
         sugarCubeApiChain,
         rootTypeOf,
         rootMemberChain,
+        isActiveMoment,
         rootSigil,
         statePathOf: pathThrough(stateRootPath),
         storyDataPathOf: pathThrough(storyDataObjectOf),
+        // The path of an unbound name that isn't a global, as in TwineScript's
+        // desugared names
+        unboundPathOf: (isGlobalName: (name: string) => boolean) =>
+            pathThrough(
+                (node) =>
+                    node.type === "Identifier" &&
+                    isUnbound(node) &&
+                    !isGlobalName(node.name)
+                        ? node.name
+                        : undefined,
+                isIdentifierName,
+            ),
         storyDataObjectOf,
         settingCall,
         stateVarCall,
         templateCall,
         audioCall,
+        macroCall,
         staticKeyName,
         memberName,
         objectAssignCall,
@@ -527,30 +659,79 @@ function createRootTracer(
 }
 
 /**
- * Get the root-typed path of the object a member access in script code reads
- * from, if the object is a MacroContext or Passage object or one of their
- * members: `<MacroContext>` for `this.` in a macro handler, or
- * `<MacroContext>.args` for `this.args.`.
+ * What a member access in script code reads from.
+ */
+export type AccessedObject =
+    /**
+     * A MacroContext or Passage object or one of their members, w/its
+     * root-typed path: `<MacroContext>` for `this.` in a macro handler, or
+     * `<MacroContext>.args` for `this.args.`
+     */
+    | { kind: "root-typed"; path: string }
+    /**
+     * Something reached through an alias whose members are story variables,
+     * setup properties or settings, or properties of those. Adding a member's
+     * name to the prefix gives the member's indexed path: `$` for `v.` after
+     * `const v = State.variables`, or `$player.` for `v.player.`.
+     */
+    | { kind: "story-alias"; memberPrefix: string };
+
+/**
+ * Find what a member access in script code reads from, if it's a MacroContext
+ * or Passage object, or a state root, story data object, variable or property
+ * reached through an alias.
  *
  * @param text Script code.
  * @param dot Offset in the code of the member access's `.`.
- * @returns The object's root-typed path, or undefined if it isn't one.
+ * @param options Parsing options.
+ * @param options.isWholeFile True if the code is an entire `.js` file, which may be an ES module.
+ * @returns The object, or undefined if it isn't one of those. That includes a
+ * direct root (`State.variables`, `setup`) and paths from one.
  */
-export function rootTypedPathBefore(
+export function accessedObjectBefore(
     text: string,
     dot: number,
-): string | undefined {
-    const [ast] = parseJS(text, true);
+    { isWholeFile = false }: { isWholeFile?: boolean } = {},
+): AccessedObject | undefined {
+    // Acorn doesn't read a `?.` that ends the text as optional chaining
+    const [ast] = parseJS(text + "\n", true, 0, { isWholeFile });
     if (ast === undefined) return undefined;
-    const { rootTypeOf, rootMemberChain } = createRootTracer(
-        ast,
-        text,
-        analyzeScopes(ast),
-    );
-    let path: string | undefined;
-    acornWalk.full(ast, (node) => {
-        if (path !== undefined || node.type !== "MemberExpression") return;
-        const { object, computed } = node as acorn.MemberExpression;
+    const tracer = createRootTracer(ast, text, analyzeScopes(ast));
+
+    // Does a member path start at a name the script binds?
+    const startsAtBoundName = (node: acorn.AnyNode): boolean => {
+        if (node.type === "MemberExpression")
+            return startsAtBoundName(node.object);
+        return node.type === "Identifier" && !tracer.isUnbound(node);
+    };
+
+    const describeObject = (
+        object: acorn.AnyNode,
+    ): AccessedObject | undefined => {
+        const rootTypedPath =
+            tracer.rootTypeOf(object) ??
+            (object.type === "MemberExpression"
+                ? tracer.rootMemberChain(object)?.names.join(".")
+                : undefined);
+        if (rootTypedPath !== undefined)
+            return { kind: "root-typed", path: rootTypedPath };
+        // Leave out a direct root, whose path is readable from its text alone
+        if (!startsAtBoundName(object)) return undefined;
+        const sigil = tracer.rootSigil(object);
+        if (sigil !== undefined)
+            return { kind: "story-alias", memberPrefix: sigil };
+        const path =
+            tracer.statePathOf(object) ?? tracer.storyDataPathOf(object);
+        return path === undefined
+            ? undefined
+            : { kind: "story-alias", memberPrefix: `${path}.` };
+    };
+
+    let found: AccessedObject | undefined;
+    acornWalk.full(ast, (rawNode) => {
+        const node = rawNode as acorn.AnyNode;
+        if (found !== undefined || node.type !== "MemberExpression") return;
+        const { object, computed } = node;
         // The access's object ends at the dot, or at the `?` of a `?.`
         if (
             computed ||
@@ -558,13 +739,9 @@ export function rootTypedPathBefore(
             !/^\s*\??$/.test(text.slice(object.end, dot))
         )
             return;
-        path =
-            rootTypeOf(object) ??
-            (object.type === "MemberExpression"
-                ? rootMemberChain(object)?.names.join(".")
-                : undefined);
+        found = describeObject(object as acorn.AnyNode);
     });
-    return path;
+    return found;
 }
 
 /**
@@ -998,13 +1175,15 @@ export function createSugarCubeScriptExtractor({
     return ({ ast, text, scopeManager }) => {
         /**
          * In script code a story variable is reached only through a state root:
-         * `State.variables`, `State.temporary`, `variables()`, `temporary()`,
-         * `SugarCube.State.*` (w/ or w/o `window.`), or `State.getVar`/`setVar`
-         * w/ a literal key. A setup property is reached through `setup`, or
-         * `SugarCube.setup` (w/ or w/o `window.`), and a setting the same way
-         * through `settings`. A `Setting` call with a literal name (`addToggle`,
-         * `getValue`, …) also reaches a setting. A never-reassigned binding
-         * initialized with any kind of root is also that kind of root. Bare
+         * `State.variables`, `State.active.variables`, `State.temporary`,
+         * `variables()`, `temporary()`, `SugarCube.State.*` (w/ or w/o
+         * `window.`), or `State.getVar`/`setVar` w/ a literal key. A setup
+         * property is reached through `setup`, or `SugarCube.setup` (w/ or w/o
+         * `window.`), and a setting the same way through `settings`. A
+         * `Setting` call with a literal name (`addToggle`, `getValue`, …) also
+         * reaches a setting. A never-reassigned binding
+         * initialized with any kind of root is also that kind of root, and one
+         * initialized with a variable or property stands for its path. Bare
          * identifiers are never story variables.
          *
          * We also record names for the script-local declaration check. Story
@@ -1016,7 +1195,12 @@ export function createSugarCubeScriptExtractor({
         const tracer = createRootTracer(ast, text, scopeManager);
         const pathOf: StaticPathOf = (node) =>
             tracer.statePathOf(node) ?? tracer.storyDataPathOf(node);
-        const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        const stateRooted = extractTracedSymbols(ast, tracer, pathOf);
+        const storyData = extractStoryDataObjectAndAssignedProperties(
+            ast,
+            tracer,
+            pathOf,
+        );
         const scriptLocalNames =
             scriptLocal === "declarations"
                 ? [
@@ -1041,16 +1225,13 @@ export function createSugarCubeScriptExtractor({
         return {
             variables: [
                 ...stateRooted.variables,
+                ...storyData.variables,
                 ...scriptLocalNames,
-                ...findTemplateAndAudioNames(ast, tracer),
+                ...findApiCallNames(ast, tracer),
             ].sort((a, b) => a.at - b.at),
             properties: [
                 ...stateRooted.properties,
-                ...extractStoryDataObjectAndAssignedProperties(
-                    ast,
-                    tracer,
-                    pathOf,
-                ),
+                ...storyData.properties,
             ].sort((a, b) => a.at - b.at),
             diagnostics: findScriptDiagnostics(ast, tracer, formatVersion),
         };
@@ -1058,16 +1239,17 @@ export function createSugarCubeScriptExtractor({
 }
 
 /**
- * Find the template names that `Template` calls give as literals and the
- * audio IDs that `SimpleAudio` calls do.
+ * Find the template names that `Template` calls give as literals, the audio
+ * IDs that `SimpleAudio` calls do, and the macro names that `Macro.add` calls
+ * define or alias.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
- * @returns Occurrences of the names, w/a template or audio role.
+ * @returns Occurrences of the names, w/a template, audio or macro role.
  */
-function findTemplateAndAudioNames(
+function findApiCallNames(
     ast: acorn.Node,
-    { templateCall, audioCall }: RootTracer,
+    { templateCall, audioCall, macroCall }: RootTracer,
 ): ScriptVariableOccurrence[] {
     const names: ScriptVariableOccurrence[] = [];
     acornWalk.full(ast, (rawNode) => {
@@ -1078,56 +1260,40 @@ function findTemplateAndAudioNames(
             names.push(...roleOccurrences(template.names, template.use));
         for (const { role, name } of audioCall(node) ?? [])
             names.push(...roleOccurrences([name], role));
+        for (const { role, name, aliasTarget } of macroCall(node) ?? [])
+            for (const occurrence of roleOccurrences([name], role))
+                names.push({ ...occurrence, aliasTarget });
     });
     return names;
 }
 
 /**
  * Extract setup properties and settings from SugarCube JavaScript code, along
- * w/the keys of literal `Object.assign` sources.
+ * w/what `Object.assign` calls add to any target w/a path.
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
  * @param pathOf Gets an expression's story, setup, or settings path, to find
  * shape sources and recognize a self-reference.
- * @returns Property occurrences.
+ * @returns Property occurrences, and the shapes `Object.assign` targets take on
+ * as variable occurrences.
  */
 function extractStoryDataObjectAndAssignedProperties(
     ast: acorn.Node,
     {
+        isUnbound,
         storyDataObjectOf,
-        storyDataPathOf,
         settingCall,
         memberName,
-        staticKeyName,
         objectAssignCall,
     }: RootTracer,
     pathOf: StaticPathOf,
-): ScriptPropertyOccurrence[] {
+): {
+    variables: ScriptVariableOccurrence[];
+    properties: ScriptPropertyOccurrence[];
+} {
+    const variables: ScriptVariableOccurrence[] = [];
     const properties: ScriptPropertyOccurrence[] = [];
-
-    // Reads of a destructured setup or setting path's keys (`a` in
-    // `const { a } = setup`)
-    const captureDestructuring = (
-        pattern: acorn.ObjectPattern,
-        source: acorn.AnyNode,
-    ) => {
-        const path = storyDataPathOf(source);
-        if (!path) return;
-        for (const prop of pattern.properties) {
-            if (prop.type !== "Property") continue;
-            const name = staticKeyName(prop.key, prop.computed);
-            if (name) {
-                properties.push({
-                    text: name.name,
-                    at: name.start,
-                    scope: path,
-                    assigned: false,
-                    isCallee: false,
-                });
-            }
-        }
-    };
 
     acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
         const node = rawNode as acorn.AnyNode;
@@ -1135,6 +1301,12 @@ function extractStoryDataObjectAndAssignedProperties(
             case "MemberExpression": {
                 const root = storyDataObjectOf(node.object);
                 if (!root) break;
+                // An alias's properties are extracted w/those of other aliases
+                if (
+                    node.object.type === "Identifier" &&
+                    !isUnbound(node.object)
+                )
+                    break;
                 properties.push(
                     ...memberChainProperties(
                         node.object,
@@ -1154,56 +1326,36 @@ function extractStoryDataObjectAndAssignedProperties(
                     const path = `settings.${key.name}`;
                     // A defined setting's shape is known; a set one takes
                     // its value argument's shape
-                    const value = node.arguments[1];
-                    const isSet = use === "set";
-                    properties.push({
-                        text: key.name,
-                        at: key.start,
-                        scope: "settings",
-                        assigned: use !== "read",
-                        isCallee: false,
-                        ...shapeFlags(
-                            isSet
-                                ? storyVarSetArgumentShape(value, path, pathOf)
-                                : {},
-                        ),
-                    });
-                    if (isSet) {
-                        properties.push(
-                            ...objectLiteralProperties(value, path, pathOf, {
-                                assigned: true,
-                            }),
-                        );
-                    }
+                    const value = describeAssignedValue(
+                        use === "set" ? node.arguments[1] : undefined,
+                        path,
+                        pathOf,
+                    );
+                    properties.push(
+                        {
+                            text: key.name,
+                            at: key.start,
+                            scope: "settings",
+                            assigned: use !== "read",
+                            isCallee: false,
+                            ...shapeFlags(value.shape),
+                        },
+                        ...value.properties,
+                    );
                     break;
                 }
-                // A literal source's keys are written to any target with a
-                // story, setup or settings path
+                // The target can have a story, setup, or settings path
                 const assign = objectAssignCall(node);
                 const path = assign && pathOf(assign.target);
                 if (!assign || !path) break;
-                for (const source of assign.sources) {
-                    properties.push(
-                        ...objectLiteralProperties(source, path, pathOf, {
-                            assigned: true,
-                        }),
-                    );
-                }
+                const added = objectAssignOccurrences(assign, path, pathOf);
+                variables.push(...added.variables);
+                properties.push(...added.properties);
                 break;
             }
-
-            case "VariableDeclarator":
-                if (node.id.type === "ObjectPattern" && node.init)
-                    captureDestructuring(node.id, node.init);
-                break;
-
-            case "AssignmentExpression":
-                if (node.left.type === "ObjectPattern")
-                    captureDestructuring(node.left, node.right);
-                break;
         }
     });
-    return properties;
+    return { variables, properties };
 }
 
 /**
@@ -1216,23 +1368,24 @@ export function createTwineScriptExtractor({
     return ({ ast, text, scopeManager, isGlobalName, isAssignmentContext }) => {
         // In TwineScript, a story variable is either a sigiled name (which
         // is found by the default extractor) or reached through a state
-        // root as in script code. For copies of either, we'll capture their
+        // root as in script code. An alias of either has the same path as its
+        // variable or property. For copies of either, we'll capture their
         // story path as a shape source, with state root's path sigiled (`$a`)
         // and a sigiled name left desugared (`Xa`). Its unbound bare names
         // are recorded for the script-local declaration check, also located
         // in the desugared text.
         const tracer = createRootTracer(ast, text, scopeManager);
-        const defaultPathOf = storyPathOf(isGlobalName);
+        const unboundPathOf = tracer.unboundPathOf(isGlobalName);
         const pathOf: StaticPathOf = (node) =>
             tracer.statePathOf(node) ??
             tracer.storyDataPathOf(node) ??
-            defaultPathOf(node);
+            unboundPathOf(node);
         const sigiled = extractSymbols(ast, isGlobalName, {
             isAssignmentContext,
             objectAssignCall: tracer.objectAssignCall,
             pathOf,
         });
-        const stateRooted = extractStateRootSymbols(ast, tracer, pathOf);
+        const stateRooted = extractTracedSymbols(ast, tracer, pathOf);
         // `delete $x` removes a sigiled name
         const deleted = new Set<number>();
         acornWalk.ancestor(ast, {
@@ -1242,6 +1395,9 @@ export function createTwineScriptExtractor({
         });
         for (const v of sigiled.variables) {
             if (deleted.has(v.at)) v.removed = true;
+            // A sigiled name can't be a shorthand value, since SugarCube turns
+            // it into a member expression
+            delete v.shorthand;
         }
         return {
             variables: [
@@ -1266,12 +1422,17 @@ export function createTwineScriptExtractor({
  * to `State.temporary`, or `variables()` to `temporary()`.
  *
  * @param root Root expression, already known to reach story variables.
- * @returns The edit, or undefined if the root is an alias.
+ * @param isActiveMoment Judges whether an expression is the active moment.
+ * @returns The edit, or undefined if the root is an alias or is reached through
+ * the active moment, which has no `temporary`.
  */
 function directRootTemporaryForm(
     root: acorn.Node,
+    isActiveMoment: RootTracer["isActiveMoment"],
 ): TextReplacement | undefined {
     const node = root as acorn.AnyNode;
+    if (node.type === "MemberExpression" && isActiveMoment(node.object))
+        return undefined;
     const word =
         node.type === "MemberExpression" && !node.computed
             ? node.property
@@ -1284,16 +1445,27 @@ function directRootTemporaryForm(
 }
 
 /**
- * Extract story variables and properties reached through state roots.
+ * Extract story variables and properties reached through state roots, and the
+ * properties reached by destructuring or through an alias of anything w/a path
+ * (`p.hp` after `const p = State.variables.player` or `const p = setup.player`).
  *
  * @param ast Parsed code.
  * @param tracer Root helpers for the code.
- * @param pathOf Gets an expression's story path, to find shape sources.
+ * @param pathOf Gets an expression's story, setup, or settings path, to find
+ * aliases and shape sources.
  * @returns Variable and property occurrences, in ascending order of position.
  */
-function extractStateRootSymbols(
+function extractTracedSymbols(
     ast: acorn.Node,
-    { rootSigil, stateVarCall, staticKeyName, memberName }: RootTracer,
+    {
+        isUnbound,
+        isActiveMoment,
+        rootSigil,
+        stateVarCall,
+        staticKeyName,
+        memberName,
+        objectAssignCall,
+    }: RootTracer,
     pathOf: StaticPathOf,
 ): {
     variables: ScriptVariableOccurrence[];
@@ -1328,9 +1500,25 @@ function extractStateRootSymbols(
             ...(removed ? { removed: true } : {}),
             ...(temporaryForm ? { temporaryForm } : {}),
             sigilOutsideRange: true,
-            ...shorthandFlag({ shorthand }),
+            ...shorthandKeyFlag({ shorthand }),
             ...shapeFlags(shape),
         });
+    };
+
+    // Add a write of a variable and of the properties that the value assigned
+    // to it sets
+    const addWrittenVariable = (
+        sigil: Sigil,
+        name: StaticName,
+        value: AssignedValueDescription,
+        options: Omit<Parameters<typeof addVariable>[2], "assigned" | "shape">,
+    ) => {
+        addVariable(sigil, name, {
+            ...options,
+            shape: value.shape,
+            assigned: true,
+        });
+        properties.push(...value.properties);
     };
 
     acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
@@ -1342,27 +1530,31 @@ function extractStateRootSymbols(
                 const name = memberName(node);
                 if (!name) break;
 
-                const written = isWriteTarget(node, ancestors, true);
-                addVariable(sigil, name, {
-                    assigned: written,
-                    removed: isDeleteOperand(node, ancestors),
-                    temporaryForm:
-                        sigil === "$"
-                            ? directRootTemporaryForm(node.object)
-                            : undefined,
-                    shape: written
-                        ? assignmentShape(node, ancestors, pathOf)
-                        : {},
-                });
-                if (written) {
-                    properties.push(
-                        ...objectLiteralProperties(
-                            assignedValue(node, ancestors),
+                const temporaryForm =
+                    sigil === "$"
+                        ? directRootTemporaryForm(node.object, isActiveMoment)
+                        : undefined;
+                if (isWriteTarget(node, ancestors, true)) {
+                    addWrittenVariable(
+                        sigil,
+                        name,
+                        describeAssignment(
+                            node,
+                            ancestors,
                             sigil + name.name,
                             pathOf,
-                            { assigned: true },
                         ),
+                        {
+                            removed: isDeleteOperand(node, ancestors),
+                            temporaryForm,
+                        },
                     );
+                } else {
+                    addVariable(sigil, name, {
+                        assigned: false,
+                        removed: isDeleteOperand(node, ancestors),
+                        temporaryForm,
+                    });
                 }
 
                 properties.push(
@@ -1377,56 +1569,86 @@ function extractStateRootSymbols(
                 break;
             }
 
-            case "VariableDeclarator": {
-                if (node.id.type !== "ObjectPattern" || !node.init) break;
-                const sigil = rootSigil(node.init);
-                if (sigil) captureDestructuring(node.id, sigil);
+            case "Identifier": {
+                // An alias, as other extraction handles an unbound root
+                const path = isUnbound(node) ? undefined : pathOf(node);
+                if (path)
+                    properties.push(
+                        ...memberChainProperties(
+                            node,
+                            path,
+                            ancestors,
+                            memberName,
+                            pathOf,
+                        ),
+                    );
                 break;
             }
 
-            case "AssignmentExpression": {
-                if (node.left.type !== "ObjectPattern") break;
-                const sigil = rootSigil(node.right);
-                if (sigil) captureDestructuring(node.left, sigil);
+            case "VariableDeclarator":
+                if (node.id.type === "ObjectPattern" && node.init)
+                    captureDestructuring(node.id, node.init);
                 break;
-            }
+
+            case "AssignmentExpression":
+                if (node.left.type === "ObjectPattern")
+                    captureDestructuring(node.left, node.right);
+                break;
 
             case "CallExpression": {
+                // The keys of a source that is, or could be, a literal are
+                // variables, not properties, if they're written to a state
+                // root. Any other source is ignored, as making the root
+                // opaque would silence the whole story. A target w/a path is
+                // handled elsewhere.
+                const assign = objectAssignCall(node);
+                const targetSigil = assign && rootSigil(assign.target);
+                if (assign && targetSigil) {
+                    for (const source of assign.sources.flatMap(possibleValues))
+                        captureLiteralKeys(source, targetSigil);
+                    break;
+                }
                 const call = stateVarCall(node);
                 if (!call) break;
                 const literal = call.key;
                 const sigil = literal.name[0];
                 if (!isSigil(sigil)) break;
-                const isSet = call.method === "setVar";
-                addVariable(
-                    sigil,
-                    { name: literal.name.slice(1), start: literal.start + 1 },
-                    {
-                        assigned: isSet,
-                        temporaryForm:
-                            sigil === "$"
-                                ? {
-                                      start: literal.start,
-                                      end: literal.start + 1,
-                                      newText: "_",
-                                  }
-                                : undefined,
-                        shape: isSet
-                            ? storyVarSetArgumentShape(
-                                  node.arguments[1],
-                                  literal.name,
-                                  pathOf,
-                              )
-                            : {},
-                    },
-                );
-                if (isSet && isIdentifierName(literal.name.slice(1))) {
-                    properties.push(
-                        ...objectLiteralProperties(
+                const name = {
+                    name: literal.name.slice(1),
+                    start: literal.start + 1,
+                };
+                if (!isIdentifierName(name.name)) break;
+                const temporaryForm =
+                    sigil === "$"
+                        ? {
+                              start: literal.start,
+                              end: literal.start + 1,
+                              newText: "_",
+                          }
+                        : undefined;
+                if (call.method === "setVar") {
+                    addWrittenVariable(
+                        sigil,
+                        name,
+                        describeAssignedValue(
                             node.arguments[1],
                             literal.name,
                             pathOf,
-                            { assigned: true },
+                        ),
+                        { temporaryForm },
+                    );
+                } else {
+                    addVariable(sigil, name, {
+                        assigned: false,
+                        temporaryForm,
+                    });
+                    properties.push(
+                        ...memberChainProperties(
+                            node,
+                            literal.name,
+                            ancestors,
+                            memberName,
+                            pathOf,
                         ),
                     );
                 }
@@ -1435,16 +1657,78 @@ function extractStateRootSymbols(
         }
     });
 
-    function captureDestructuring(pattern: acorn.ObjectPattern, sigil: Sigil) {
-        for (const prop of pattern.properties) {
+    // Writes of the variables that an object literal's keys name
+    function captureLiteralKeys(source: acorn.AnyNode, sigil: Sigil) {
+        if (source.type !== "ObjectExpression") return;
+        for (const prop of source.properties) {
             if (prop.type !== "Property") continue;
             const name = staticKeyName(prop.key, prop.computed);
-            if (name)
-                addVariable(sigil, name, {
-                    assigned: false,
-                    shorthand: prop.shorthand,
-                });
+            if (!name || !isIdentifierName(name.name)) continue;
+            addWrittenVariable(
+                sigil,
+                name,
+                describeAssignedValue(prop.value, sigil + name.name, pathOf),
+                { shorthand: prop.shorthand },
+            );
         }
+    }
+
+    // Reads of the variables or properties that a pattern's keys name
+    function captureDestructuring(
+        pattern: acorn.ObjectPattern,
+        source: acorn.AnyNode,
+    ) {
+        const sigil = rootSigil(source);
+        if (!sigil) {
+            const path = pathOf(source);
+            if (path) captureDestructuredProperties(pattern, path);
+            return;
+        }
+        for (const { name, shorthand, nested } of patternKeys(pattern)) {
+            addVariable(sigil, name, { assigned: false, shorthand });
+            if (nested)
+                captureDestructuredProperties(nested, sigil + name.name);
+        }
+    }
+
+    function captureDestructuredProperties(
+        pattern: acorn.ObjectPattern,
+        path: string,
+    ) {
+        for (const { name, shorthand, nested } of patternKeys(pattern)) {
+            properties.push({
+                text: name.name,
+                at: name.start,
+                scope: path,
+                assigned: false,
+                isCallee: false,
+                ...shorthandKeyFlag({ shorthand }),
+            });
+            if (nested)
+                captureDestructuredProperties(nested, `${path}.${name.name}`);
+        }
+    }
+
+    // A pattern's static keys, w/the pattern that unpacks each one's value,
+    // if any
+    function patternKeys(pattern: acorn.ObjectPattern) {
+        return pattern.properties.flatMap((prop) => {
+            if (prop.type !== "Property") return [];
+            const name = staticKeyName(prop.key, prop.computed);
+            if (!name) return [];
+            const target =
+                prop.value.type === "AssignmentPattern"
+                    ? prop.value.left
+                    : prop.value;
+            return [
+                {
+                    name,
+                    shorthand: prop.shorthand,
+                    nested:
+                        target.type === "ObjectPattern" ? target : undefined,
+                },
+            ];
+        });
     }
 
     variables.sort((a, b) => a.at - b.at);

@@ -7,7 +7,9 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 import { DiagnosticCodes } from "@tt3/shared";
 import { createDiagnosticFromRange } from "./diagnostics";
 import { doValidation } from "./embedded-languages";
+import { ExceptionReporter, rethrowException } from "./exceptions";
 import { getStoryFormatParser } from "./passage-text-parsers";
+import { StoryFormatParser } from "./passage-text-parsers/types";
 import { ProjectIndex, TwineSymbolKind } from "./project-index";
 import { comparePositions, containingRange } from "./utilities";
 
@@ -114,18 +116,53 @@ function validatePassageReferences(
 }
 
 /**
+ * Get the parser for the project's story format, if there is one.
+ *
+ * @param index Index of the Twine project.
+ */
+function getStoryFormatParserFromIndex(
+    index: ProjectIndex,
+): StoryFormatParser | undefined {
+    return getStoryFormatParser(index.getStoryData()?.storyFormat);
+}
+
+/**
  * Validate a text file and generate diagnostics against it.
  *
  * @param document Document to validate and generate diagnostics against.
  * @param index Index of the Twine project.
+ * @param reportException Reporter that's told about an exception thrown while validating, in which case only parse errors are returned. By default, exceptions are rethrown.
  * @returns List of diagnostic messages.
  */
 export async function generateDiagnostics(
     document: TextDocument,
     index: ProjectIndex,
+    reportException: ExceptionReporter = rethrowException,
 ): Promise<Diagnostic[]> {
-    // Start with parse errors
-    const diagnostics: Diagnostic[] = [...index.getParseErrors(document.uri)];
+    const parseErrors = index.getParseErrors(document.uri);
+    try {
+        return [
+            ...parseErrors,
+            ...(await generateNonParseDiagnostics(document, index)),
+        ];
+    } catch (error) {
+        reportException(error, { activity: "validating", uri: document.uri });
+        return [...parseErrors];
+    }
+}
+
+/**
+ * Generate every diagnostic for a text file except its parse errors.
+ *
+ * @param document Document to validate.
+ * @param index Index of the Twine project.
+ * @returns List of diagnostic messages.
+ */
+async function generateNonParseDiagnostics(
+    document: TextDocument,
+    index: ProjectIndex,
+): Promise<Diagnostic[]> {
+    const diagnostics: Diagnostic[] = [];
 
     // Add diagnostics from embedded documents
     for (const embeddedDocument of index.getEmbeddedDocuments(document.uri) ||
@@ -150,10 +187,37 @@ export async function generateDiagnostics(
 
     // If we have a story format, let it generate its own diagnostics
     diagnostics.push(
-        ...(getStoryFormatParser(
-            index.getStoryData()?.storyFormat,
-        )?.generateDiagnostics(document, index) ?? []),
+        ...(getStoryFormatParserFromIndex(index)?.generateDiagnostics(
+            document,
+            index,
+        ) ?? []),
     );
 
+    return diagnostics;
+}
+
+/**
+ * Generate a `.js` script file's diagnostics from what's in the index.
+ *
+ * @param uri URI of the script file.
+ * @param index Index of the Twine project.
+ * @param reportException Reporter that's told about an exception thrown while validating, in which case only parse errors are returned. By default, exceptions are rethrown.
+ * @returns List of diagnostic messages.
+ */
+export function generateScriptFileDiagnostics(
+    uri: string,
+    index: ProjectIndex,
+    reportException: ExceptionReporter = rethrowException,
+): Diagnostic[] {
+    const diagnostics: Diagnostic[] = [...index.getParseErrors(uri)];
+    try {
+        diagnostics.push(
+            ...(getStoryFormatParserFromIndex(
+                index,
+            )?.generateScriptFileDiagnostics?.(uri, index) ?? []),
+        );
+    } catch (error) {
+        reportException(error, { activity: "validating", uri });
+    }
     return diagnostics;
 }

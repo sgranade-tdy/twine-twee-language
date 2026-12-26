@@ -27,6 +27,7 @@ import {
 } from "../types";
 import {
     allMacros,
+    isBuiltInMacro,
     MacroInfo,
     MacroParent,
     parseArgsAsTwineScript,
@@ -65,6 +66,7 @@ import {
 } from "./types";
 import {
     createVariableAndPropertyReferences,
+    macroUseKind,
     reportDeprecatedWidgetArgs,
 } from "./sugarcube-utils";
 import {
@@ -1107,9 +1109,18 @@ function captureMacroRefAndTokens(
             createSymbolFor(
                 macroName,
                 macroIndex,
-                macroInfo !== undefined
-                    ? OSugarCubeSymbolKind.KnownMacro
-                    : OSugarCubeSymbolKind.UnknownMacro,
+                macroUseKind(macroName, sugarcubeState),
+                state.textDocument,
+            ),
+        );
+    } else if (!isBuiltInMacro(macroName) && macroNameWithEnd.startsWith("/")) {
+        // Record a (possible) story macro's `<</name>>` so's renaming it
+        // can rewrite it
+        state.callbacks.onSymbolReference(
+            createSymbolFor(
+                macroName,
+                macroIndex + 1,
+                OSugarCubeSymbolKind.StoryMacroClose,
                 state.textDocument,
             ),
         );
@@ -1938,6 +1949,7 @@ export function parsePassageText(
         widgetMacroRanges: [],
         widgetArgsReferences: [],
         api: api,
+        isBuiltInMacro: isBuiltInMacro,
     };
 
     if (state.currentPassage?.isScript) {

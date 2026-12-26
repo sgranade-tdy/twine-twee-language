@@ -2670,7 +2670,7 @@ describe("SugarCube Parser", () => {
             });
         }
 
-        it("should capture a reference for a known macro", () => {
+        it("should capture a custom macro's use as a story macro reference", () => {
             const header = ":: Passage\n";
             const passage = "Macro: <<testy>>";
             const callbacks = new MockCallbacks();
@@ -2701,7 +2701,7 @@ describe("SugarCube Parser", () => {
                     "fake-uri",
                     Range.create(1, 9, 1, 14),
                 ),
-                kind: OSugarCubeSymbolKind.KnownMacro,
+                kind: OSugarCubeSymbolKind.StoryMacro,
             });
         });
 
@@ -3457,7 +3457,7 @@ describe("SugarCube Parser", () => {
                             "fake-uri",
                             Range.create(1, 12, 1, 13),
                         ),
-                        kind: OSugarCubeSymbolKind.UnknownMacro,
+                        kind: OSugarCubeSymbolKind.StoryMacro,
                     },
                 ]);
             });
@@ -3561,7 +3561,7 @@ describe("SugarCube Parser", () => {
                             "fake-uri",
                             Range.create(1, 12, 1, 13),
                         ),
-                        kind: OSugarCubeSymbolKind.KnownMacro,
+                        kind: OSugarCubeSymbolKind.StoryMacro,
                     },
                 ]);
             });
@@ -3615,7 +3615,7 @@ describe("SugarCube Parser", () => {
                             "fake-uri",
                             Range.create(1, 12, 1, 13),
                         ),
-                        kind: OSugarCubeSymbolKind.KnownMacro,
+                        kind: OSugarCubeSymbolKind.StoryMacro,
                     },
                     {
                         contents: "$testy",
@@ -4165,7 +4165,7 @@ describe("SugarCube Parser", () => {
                 return callbacks.references.filter(
                     (r) =>
                         r.kind !== OSugarCubeSymbolKind.KnownMacro &&
-                        r.kind !== OSugarCubeSymbolKind.UnknownMacro,
+                        r.kind !== OSugarCubeSymbolKind.StoryMacro,
                 );
             };
 
@@ -4537,7 +4537,7 @@ describe("SugarCube Parser", () => {
                 references: callbacks.references.filter(
                     (r) =>
                         r.kind !== OSugarCubeSymbolKind.KnownMacro &&
-                        r.kind !== OSugarCubeSymbolKind.UnknownMacro,
+                        r.kind !== OSugarCubeSymbolKind.StoryMacro,
                 ),
                 errors: callbacks.errors,
                 tokens: callbacks.tokens,
@@ -5625,7 +5625,7 @@ describe("SugarCube Parser", () => {
                 "[[a|P][$x to <<a>>]]",
                 [
                     "Macros aren't evaluated inside link setters@13+5",
-                    "Incomplete expression after the operator '='@10+2",
+                    "Incomplete expression after the operator 'to'@10+2",
                 ],
                 ["P@4", "$x@7"],
                 [],
@@ -5745,7 +5745,7 @@ describe("SugarCube Parser", () => {
                 "[[a|P][$x to <<print 1>>]]",
                 [
                     "Macros aren't evaluated inside link setters@13+11",
-                    "Incomplete expression after the operator '='@10+2",
+                    "Incomplete expression after the operator 'to'@10+2",
                 ],
                 ["P@4", "$x@7"],
                 [],
@@ -7054,6 +7054,16 @@ describe("SugarCube Parser", () => {
                 [
                     "an aliased state root",
                     '<<widget "w">><<script>>const v = State.variables; v.args[0];<</script>><</widget>>',
+                    [withoutFix],
+                ],
+                [
+                    "State.active.variables, since State.active.temporary doesn't exist",
+                    '<<widget "w">><<run State.active.variables.args[0]>><</widget>>',
+                    [withoutFix],
+                ],
+                [
+                    "an alias of State.active",
+                    '<<widget "w">><<script>>const m = State.active; m.variables.args[0];<</script>><</widget>>',
                     [withoutFix],
                 ],
             ] as const) {

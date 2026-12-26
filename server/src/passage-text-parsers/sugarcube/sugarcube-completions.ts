@@ -14,6 +14,7 @@ import {
     GeneratedCompletions,
     buildCompletionList,
     generateIndexedPathCompletions,
+    IndexedPath,
     passageNameCompletions,
 } from "../../completion-list";
 import { EmbeddedDocument } from "../../embedded-languages";
@@ -45,11 +46,12 @@ import {
     CompletionSite,
     OpenContainer,
     Path,
+    scriptFileSiteAt,
 } from "./sugarcube-completion-context";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
 import {
+    accessedObjectBefore,
     isSigil,
-    rootTypedPathBefore,
     sigilForRootName,
 } from "./sugarcube-script-symbols";
 import {
@@ -59,13 +61,14 @@ import {
 import {
     OSugarCubeSymbolKind,
     SugarCubeParserAPI,
-    SugarCubeSymbol,
     SugarCubeSymbolKind,
 } from "./types";
 import { MacroParse } from "./sc2/sc2-lexer-parser";
 import { desugar } from "./sc2/sc2-twinescript";
 import { Arg, ArgType, argumentTokenToT3LTArg } from "./sc2/t3lt-parameters";
 import * as SC2Patterns from "./sc2/sc2-patterns";
+import { macroContainment } from "./sugarcube-macro-containment";
+import { isChildTag } from "./sugarcube-story-macros";
 
 // Right now we can't tell if we're in a macro (TwineScript) or passage
 // text (barewords), so this uses the looser twineScriptVariable. We need
@@ -80,10 +83,11 @@ const sugarCubeGlobalPrefixRegex = new RegExp(
 );
 
 // A path's state root that matches story or temporary vars w/o a
-// sigil, i.e. `State.variables.`, `variables().`,
-// `State.temporary.`, or `temporary().`
+// sigil, i.e. `State.variables.`, `State.active.variables.`, `variables().`,
+// `State.temporary.`, or `temporary().`. Keep these in step with the
+// roots that `rootSigil` in `sugarcube-script-symbols.ts` recognizes.
 const stateRootRegex =
-    /^(?:State\.(?<member>variables|temporary)|(?<call>variables|temporary)\(\))\./;
+    /^(?:State\.(?:active\.(?=variables\.))?(?<member>variables|temporary)|(?<call>variables|temporary)\(\))\./;
 
 /**
  * Get the widget special variables SugarCube sets at a position.
@@ -197,33 +201,53 @@ function generateVariableAndPropertyCompletions(
     if (segments.length === 1 && !isSigil(indexedPath[0])) return null;
 
     // An empty list still tells the caller the path is a variable's
-    return generateIndexedPathCompletions(
+    return generateStoryPathCompletions(
         document,
-        {
-            text: indexedPath,
-            end: path.end,
-            identifierEnd: path.identifierEnd,
-        },
+        { ...path, text: indexedPath },
+        widget,
         index,
-        {
-            variableKinds: [
-                OSugarCubeSymbolKind.VariableSet,
-                OSugarCubeSymbolKind.Variable,
-            ],
-            propertyKinds: [
-                OSugarCubeSymbolKind.PropertySet,
-                OSugarCubeSymbolKind.Property,
-            ],
-            // No passage sets a widget's special variable, so the index
-            // never has them
-            extraVariables: widgetSpecialVariableNames(
-                widget,
-                index.getStoryData()?.storyFormat?.formatVersion,
-            ),
-            // A state root's variable leaves out the sigil
-            labelsOmitSigil: isRooted,
-        },
+        { labelsOmitSigil: isRooted },
     );
+}
+
+/**
+ * Generate completions for a variable or property's path as the index records
+ * it.
+ *
+ * @param document Document in which to generate the completions.
+ * @param path Indexed path that ends at the completion position.
+ * @param widget Kind of the innermost widget around the position, if any.
+ * @param index Project index.
+ * @param options Path options.
+ * @param options.labelsOmitSigil True if variables' labels leave out their
+ * sigil, as when a state root stands in for it.
+ * @returns Completions, whose list may be empty.
+ */
+function generateStoryPathCompletions(
+    document: TextDocument,
+    path: IndexedPath,
+    widget: Widget,
+    index: ProjectIndex,
+    { labelsOmitSigil }: { labelsOmitSigil: boolean },
+): GeneratedCompletions {
+    return generateIndexedPathCompletions(document, path, index, {
+        variableKinds: [
+            OSugarCubeSymbolKind.VariableSet,
+            OSugarCubeSymbolKind.Variable,
+        ],
+        propertyKinds: [
+            OSugarCubeSymbolKind.PropertySet,
+            OSugarCubeSymbolKind.Property,
+        ],
+        objectAssignTargetKind: OSugarCubeSymbolKind.ObjectAssignTarget,
+        // No passage sets a widget's special variable, so the index
+        // never has them
+        extraVariables: widgetSpecialVariableNames(
+            widget,
+            index.getStoryData()?.storyFormat?.formatVersion,
+        ),
+        labelsOmitSigil,
+    });
 }
 
 /**
@@ -381,13 +405,17 @@ function generateMacroNameCompletions(
             ? rangeOf(nameStart, close?.end ?? nameEnd, document)
             : undefined;
 
+    const macros = api.allMacros();
+    const isContainer = (name: string) =>
+        macroContainment(name, index, macros) === "container";
+
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
     // The list builder drops duplicates in case of overlaps between known
     // macros (via T3LT definition files) and macro definitions (from
     // <<widget>> macros)
     return rangedCompletions(document, nameStart, nameEnd, [
         // Known macros the project's SugarCube version offers
-        ...Object.values(api.allMacros())
+        ...Object.values(macros)
             .filter(
                 (info) =>
                     info.name.startsWith(partialMacroName) &&
@@ -397,18 +425,23 @@ function generateMacroNameCompletions(
             .map((info) =>
                 macroCandidate(
                     info.name,
-                    info.container ?? false,
+                    isContainer(info.name),
                     Boolean(info.arguments),
                     snippetRange,
                 ),
             ),
-        // Macro definitions, whose snippets leave out arguments
-        ...getSugarCubeDefinitions(OSugarCubeSymbolKind.KnownMacro, index)
-            .filter((def) => def.contents.startsWith(partialMacroName))
+        // Story macros, whose snippets leave out arguments. Child tags are
+        // left out, as they're only valid inside their macro.
+        ...getSugarCubeDefinitions(OSugarCubeSymbolKind.StoryMacro, index)
+            .filter(
+                (def) =>
+                    !isChildTag(def) &&
+                    def.contents.startsWith(partialMacroName),
+            )
             .map((def) =>
                 macroCandidate(
                     def.contents,
-                    (def as SugarCubeSymbol).container ?? false,
+                    isContainer(def.contents),
                     false,
                     snippetRange,
                 ),
@@ -550,39 +583,53 @@ function generateApiCompletions(
 }
 
 /**
- * Generate completions for the members of a MacroContext or Passage object,
- * or of one of their members, after a member access's `.` in JavaScript
- * script code (`this.` in a macro handler, `Story.get("A").`).
+ * Generate completions after a member access's `.` in JavaScript script code
+ * whose object only parsing the script can identify: a MacroContext or Passage
+ * object or one of their members (`this.` in a macro handler,
+ * `Story.get("A").`), or an alias that reaches story variables, setup
+ * properties or settings (`v.` after `const v = State.variables`).
  *
  * @param document Document in which to generate the completions.
  * @param site The position's JavaScript script site.
+ * @param widget Kind of the innermost widget around the position, if any.
  * @param index Project index.
  * @returns Completions, null if no member matches, or undefined if the
- * path's object isn't a MacroContext or Passage object or one of their
- * members.
+ * path's object isn't one of those.
  */
-function generateRootMemberCompletions(
+function generateTracedMemberCompletions(
     document: TextDocument,
     site: SiteOf<"script">,
+    widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null | undefined {
-    // As w/API completions, only members whose names start with what's typed
-    // after the dot are offered, and members newer than the project's format
-    // version or deprecated as of it are left out. Without a format version,
-    // every member is offered. A completion replaces the name after the dot.
     const { path, code } = site;
     const dotInPath = path.text.lastIndexOf(".");
     if (dotInPath === -1) return undefined;
     const dot = path.start + dotInPath;
-    const objectPath = rootTypedPathBefore(
+    const object = accessedObjectBefore(
         document.getText().slice(code.start, code.end),
         dot - code.start,
+        { isWholeFile: site.isWholeFile },
     );
-    if (objectPath === undefined) return undefined;
+    if (object === undefined) return undefined;
+    const typed = path.text.slice(dotInPath + 1);
+    if (object.kind === "story-alias")
+        return generateStoryPathCompletions(
+            document,
+            { ...path, text: object.memberPrefix + typed },
+            widget,
+            index,
+            { labelsOmitSigil: true },
+        );
 
+    // As w/API completions, only members whose names start with what's typed
+    // after the dot are offered, and members newer than the project's format
+    // version or deprecated as of it are left out. Without a format version,
+    // every member is offered. A completion replaces the name after the dot.
+    const objectPath = object.path;
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
     // Complete the member names that start with what's typed after the dot
-    const prefix = `${objectPath}.${path.text.slice(dotInPath + 1)}`;
+    const prefix = `${objectPath}.${typed}`;
     const candidates: CompletionCandidate[] = [];
     for (const [memberPath, { kind, since, deprecated }] of rootMemberApis) {
         const name = memberPath.slice(objectPath.length + 1);
@@ -1137,8 +1184,8 @@ function generateMarkupTwineScriptCompletions(
 }
 
 /**
- * Generate completions in script code (a script passage or a `<<script>>`
- * macro's body).
+ * Generate completions in script code (a script passage, a `<<script>>`
+ * macro's body, or a script file).
  *
  * @param document Document in which to generate the completions.
  * @param site The position's script site.
@@ -1153,14 +1200,16 @@ function generateScriptCompletions(
     index: ProjectIndex,
 ): GeneratedCompletions | null {
     if (site.language === "javascript") {
-        // Plain JavaScript has no sigiled variables
-        if (isSigil(site.path.text[0])) return null;
-        const rootMembers = generateRootMemberCompletions(
+        const tracedMembers = generateTracedMemberCompletions(
             document,
             site,
+            widget,
             index,
         );
-        if (rootMembers !== undefined) return rootMembers;
+        if (tracedMembers !== undefined) return tracedMembers;
+        // Plain JavaScript has no sigiled variables, though an alias's name
+        // can start with `$` or `_`
+        if (isSigil(site.path.text[0])) return null;
     }
     return generatePathCompletions(
         document,
@@ -1169,6 +1218,28 @@ function generateScriptCompletions(
         index,
         "script",
     );
+}
+
+/**
+ * Generate SugarCube completions in a script file.
+ *
+ * @param document Script file in which to generate the completions.
+ * @param position Completion position.
+ * @param index Project index.
+ * @returns Completions list, or null if there are no completions.
+ */
+export function generateScriptFileCompletions(
+    document: TextDocument,
+    position: Position,
+    index: ProjectIndex,
+): CompletionList | null {
+    const generated = generateScriptCompletions(
+        document,
+        scriptFileSiteAt(document, position),
+        undefined,
+        index,
+    );
+    return generated === null ? null : buildCompletionList(generated);
 }
 
 /**

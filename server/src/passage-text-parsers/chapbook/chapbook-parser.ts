@@ -9,13 +9,13 @@ import type { AcornSyntaxError } from "../../acorn-errors";
 import { createDiagnosticFor } from "../../diagnostics";
 import { EmbeddedDocument } from "../../embedded-languages";
 import {
+    describeValueText,
     markTokensAsAssigned,
     parseJSStrict,
     TokenizedJS,
     tokenizeJavaScript,
-    valueTextProperties,
-    valueTextShape,
 } from "../../js-parser";
+import { pairDelimiters, tokenize } from "../../js-tokenize";
 import {
     createSymbolFor,
     findAndParseHtml,
@@ -29,6 +29,7 @@ import {
 import { ParseLevel } from "../../parser-types";
 import {
     calleeFlag,
+    shorthandFlag,
     ValueShape,
     shapeFlags,
     ProjectIndex,
@@ -150,6 +151,8 @@ function createVariableAndPropertyReferences(
             kind = OChapbookSymbolKind.RootDeclaration;
         } else if (v.role === "global-export") {
             kind = OChapbookSymbolKind.GlobalExport;
+        } else if (v.role === "object-assign-target") {
+            kind = OChapbookSymbolKind.ObjectAssignTarget;
         } else if (isSet || v.assigned) {
             kind = OChapbookSymbolKind.VariableSet;
         } else {
@@ -159,6 +162,7 @@ function createVariableAndPropertyReferences(
             contents: v.contents,
             location: v.location,
             kind,
+            ...shorthandFlag(v),
             ...shapeFlags(v),
         });
     }
@@ -175,6 +179,7 @@ function createVariableAndPropertyReferences(
                     ? OChapbookSymbolKind.PropertySet
                     : OChapbookSymbolKind.Property,
             ...calleeFlag(p),
+            ...shorthandFlag(p),
             ...shapeFlags(p),
         });
     }
@@ -818,6 +823,78 @@ function parseCustomInsertOrModifierDefinition(
 }
 
 /**
+ * Create a function that extracts the arguments of JavaScript calls in a text.
+ *
+ * Parentheses in strings, comments, and regular expressions are ignored. If that
+ * doesn't give arguments that parse, such as when there's an unterminated
+ * string in them, every parenthesis is counted instead.
+ *
+ * @param text Text containing the calls. It doesn't all have to be JavaScript.
+ * @param options Options.
+ * @param options.longestIfBroken If true, arguments that don't parse go to
+ * whichever end is later, so that nothing in them is missed.
+ * @returns Function that takes the index just after a call's opening
+ * parenthesis and returns the text up to its closing one, or `undefined` if
+ * none is found.
+ */
+function createCallArgumentsExtractor(
+    text: string,
+    { longestIfBroken = false }: { longestIfBroken?: boolean } = {},
+): (argsIndex: number) => string | undefined {
+    // For the text tokenized last, the index of each opening parenthesis to that
+    // of its closing one, or to `undefined` if the tokens don't have one
+    let closers = new Map<number, number | undefined>();
+
+    return (argsIndex) => {
+        const openIndex = argsIndex - 1;
+        // Text before a call may be prose, which can't be tokenized, so start
+        // at the call. Calls after it are usually covered too, so that a file
+        // with a lot of calls isn't tokenized once for each.
+        if (!closers.has(openIndex)) {
+            // Only pair parentheses. If braces counted, a stray `}` in the
+            // arguments would end the call early.
+            const parens = tokenize(text.slice(openIndex)).tokens.filter(
+                ({ type: { label } }) => label === "(" || label === ")",
+            );
+            closers = new Map(
+                pairDelimiters(parens).map(({ opener, closer }) => [
+                    openIndex + opener.start,
+                    closer && openIndex + closer.start,
+                ]),
+            );
+        }
+
+        const closeIndex = closers.get(openIndex);
+        const args =
+            closeIndex === undefined
+                ? undefined
+                : text.slice(argsIndex, closeIndex);
+        if (args !== undefined && areCallArguments(args)) return args;
+
+        // The JavaScript is broken, so the tokens may have the wrong end
+        const scanned = extractToMatchingDelimiter(text, "(", ")", argsIndex);
+        if (scanned === undefined || args === undefined) return scanned ?? args;
+        return longestIfBroken && args.length > scanned.length ? args : scanned;
+    };
+}
+
+/**
+ * Whether text parses as the arguments of a JavaScript call.
+ *
+ * @param text Text between the call's parentheses.
+ * @returns True if it parses.
+ */
+function areCallArguments(text: string): boolean {
+    try {
+        // The line break keeps a final line comment from hiding the parenthesis
+        parseJSStrict(`f(${text}\n)`, false);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Parse the internals of an `engine.extend()` call.
  *
  * @param contents Contents of the `extend()` call.
@@ -866,15 +943,11 @@ function parseEngineExtension(
     }
 
     // Look for new inserts or modifiers
+    const extractArguments = createCallArgumentsExtractor(contents);
     const engineTemplateRegex = /engine\.template\.([^.]+)\.add\(/g;
     let m: RegExpExecArray | null;
     while ((m = engineTemplateRegex.exec(contents)) !== null) {
-        const addedContents = extractToMatchingDelimiter(
-            contents,
-            "(",
-            ")",
-            engineTemplateRegex.lastIndex,
-        );
+        const addedContents = extractArguments(engineTemplateRegex.lastIndex);
         if (addedContents === undefined) continue;
 
         let symbolKind: ChapbookSymbolKind | undefined;
@@ -941,14 +1014,12 @@ function findAndParseEngineExtensions(
     contentsIndex: number,
     state: ParsingState,
 ): void {
+    const extractArguments = createCallArgumentsExtractor(contents, {
+        longestIfBroken: true,
+    });
     for (const m of contents.matchAll(/engine.extend\(/g)) {
         let ndx = m.index + m[0].length;
-        let extendContents = extractToMatchingDelimiter(
-            contents,
-            "(",
-            ")",
-            ndx,
-        );
+        let extendContents = extractArguments(ndx);
         if (extendContents !== undefined) {
             [extendContents, ndx] = skipSpaces(extendContents, ndx);
             parseEngineExtension(extendContents, contentsIndex + ndx, state);
@@ -975,9 +1046,10 @@ function findAndParseEngineStateSets(
     chapbookState: ChapbookParsingState,
     { captureReferences = true }: { captureReferences?: boolean } = {},
 ): void {
+    const extractArguments = createCallArgumentsExtractor(contents);
     for (const m of contents.matchAll(/engine.state.set\(/g)) {
         let ndx = m.index + m[0].length; // Just inside the function call's parens
-        let setContents = extractToMatchingDelimiter(contents, "(", ")", ndx);
+        let setContents = extractArguments(ndx);
         if (setContents !== undefined) {
             [setContents, ndx] = skipSpaces(setContents, ndx);
             if (setContents[0] !== '"' && setContents[0] !== "'") continue;
@@ -2352,23 +2424,18 @@ function parseVarsSection(
             state.textDocument,
             chapbookState,
         );
-        setPathShape(
-            nameTokens,
-            name,
-            valueTextShape(value, name, chapbookState.hostGlobals),
-        );
         // An object literal's keys are set, too (`player: {hp: 3}` sets `player.hp`)
         // Skip an empty name, which isn't a valid variable
         if (name !== "") {
-            nameTokens.properties.push(
-                ...valueTextProperties(
-                    value,
-                    name,
-                    sectionIndex + valueIndex,
-                    state.textDocument,
-                    chapbookState.hostGlobals,
-                ),
+            const { shape, properties } = describeValueText(
+                value,
+                name,
+                sectionIndex + valueIndex,
+                state.textDocument,
+                chapbookState.hostGlobals,
             );
+            setPathShape(nameTokens, name, shape);
+            nameTokens.properties.push(...properties);
         }
         createVariableAndPropertyReferences(nameTokens, state, true);
         // Capture tokens for variables and properties

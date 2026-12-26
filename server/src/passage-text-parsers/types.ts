@@ -121,6 +121,20 @@ export interface StoryFormatParser {
         index: ProjectIndex,
     ): CompletionList | null;
     /**
+     * Generate completions at a position in a script file.
+     * `generateCompletions` doesn't run on script files.
+     *
+     * @param document Script file to generate completions in.
+     * @param position Position in the file to generate completions.
+     * @param index Twine project index.
+     * @returns Completion list, or null for no completions.
+     */
+    generateScriptFileCompletions?(
+        document: TextDocument,
+        position: Position,
+        index: ProjectIndex,
+    ): CompletionList | null;
+    /**
      * Get the format's special passage names to offer as completions in a
      * passage header's name.
      *
@@ -150,6 +164,20 @@ export interface StoryFormatParser {
      */
     generateDiagnostics(
         document: TextDocument,
+        index: ProjectIndex,
+    ): Diagnostic[];
+    /**
+     * Generate a script file's diagnostics that depend on the rest of the
+     * project. `generateDiagnostics` doesn't run on script files.
+     *
+     * Only report what VS Code's JavaScript support can't know about, such as
+     * errors that the story format throws on startup.
+     *
+     * @param uri URI of the script file to generate diagnostics for.
+     * @param index Twine project index.
+     */
+    generateScriptFileDiagnostics?(
+        uri: string,
         index: ProjectIndex,
     ): Diagnostic[];
     /**
@@ -222,6 +250,19 @@ export interface StoryFormatParser {
         index: ProjectIndex,
     ): boolean;
     /**
+     * Does renaming the symbol at a position need the text of the T3LT config
+     * files, since they can name it as well?
+     *
+     * @param documentUri URI to the document with the symbol.
+     * @param position Symbol's position in the document.
+     * @param index Twine project index.
+     */
+    renameNeedsConfigs?(
+        documentUri: string,
+        position: Position,
+        index: ProjectIndex,
+    ): boolean;
+    /**
      * Generate renames for a symbol as referenced by its position in a document.
      *
      * Story formats can define this if they need to handle how renames occur, such as
@@ -233,6 +274,7 @@ export interface StoryFormatParser {
      * @param position Reference's position in the document.
      * @param newName Reference's new name.
      * @param index Twine project index.
+     * @param configs Every T3LT config file, if `renameNeedsConfigs` says they're needed.
      * @returns Edits to perform the rename, undefined if there's nothing to rename, or an error if the rename would produce a wrong result.
      */
     generateRenamesAt(
@@ -240,7 +282,19 @@ export interface StoryFormatParser {
         position: Position,
         newName: string,
         index: ProjectIndex,
+        configs?: readonly ConfigFileText[],
     ): { [uri: DocumentUri]: TextEdit[] } | RenameRefusal | undefined | null;
+}
+
+/**
+ * A config file's text at the time of a rename. It isn't synced to the server.
+ */
+export interface ConfigFileText {
+    uri: DocumentUri;
+    /** The text, including unsaved edits, or undefined if it couldn't be read. */
+    text: string | undefined;
+    /** The open document's version, or null if it's closed. */
+    version: number | null;
 }
 
 /**

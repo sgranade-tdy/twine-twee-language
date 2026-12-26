@@ -1,4 +1,10 @@
-import { LexedToken, tokenize } from "../js-tokenize";
+import {
+    closingDelimiters,
+    DelimiterPair,
+    LexedToken,
+    pairDelimiters,
+    tokenize,
+} from "../js-tokenize";
 import type { ErrorWithParserState, ParserState } from "./parser-state";
 
 /**
@@ -55,15 +61,6 @@ export interface MismatchedCloser {
     closer: FailureToken;
 }
 
-const closerFor: Record<string, string> = {
-    "(": ")",
-    "[": "]",
-    "{": "}",
-};
-
-const openers = new Set(Object.keys(closerFor));
-const closers = new Set(Object.values(closerFor));
-
 /**
  * Delimiters that appear both in Acorn's `context` stack and in the token
  * stream, so that the two can be correlated.
@@ -93,6 +90,7 @@ export class ParseFailure {
     private readonly parserState: ParserState | undefined;
     private readonly raisedAt: number | undefined;
     private tokenCache: LexedToken[] | undefined;
+    private pairCache: DelimiterPair[] | undefined;
 
     /**
      * @param text Text that failed to parse.
@@ -104,7 +102,7 @@ export class ParseFailure {
     ) {
         this.text = text;
         this.pos = err.pos ?? 0;
-        this.message = err.message.replace(/\s*\(.*?\)\s*$/, "");
+        this.message = err.message.replace(/\s*\(\d+:\d+\)\s*$/, "");
         this.parserState = err.parserState;
         this.raisedAt = err.raisedAt;
     }
@@ -176,22 +174,44 @@ export class ParseFailure {
     }
 
     /**
-     * The innermost delimiter still open when the parse failed.
+     * The innermost delimiter open when the parse failed, if it's never closed.
+     *
+     * If that delimiter is closed after the failure, nothing is reported, even
+     * if one further out is unclosed, b/c the mistake is at the failing token.
+     *
+     * @returns The unclosed delimiter, or `undefined` if none is open or the
+     * innermost is closed later in the text.
+     */
+    unclosedDelimiter(): OpenDelimiter | undefined {
+        const open = this.innermostOpenDelimiter();
+        return open === undefined || open.closer !== undefined
+            ? undefined
+            : toOpenDelimiter(open);
+    }
+
+    /**
+     * The innermost delimiter open at the failure, whether or not it's closed
+     * later.
      *
      * Positions come from the token stream, since Acorn's `context` stack
      * carries labels but no offsets. The parser state, when present, decides
      * whether a delimiter is genuinely still open: Acorn updates its context
      * as it *reads* each token, so a delimiter it has already matched --
      * `{a: }`, which fails at the closing brace -- is gone from the context
-     * even though the token scan, which stops short of the failure, still
-     * shows it open. Correlation is by delimiter label, innermost first;
+     * even though the token stack, which only counts closers before the
+     * failure, still shows it open. Correlation is by delimiter label, innermost first;
      * token-stack entries the parser no longer shows open are skipped.
+     *
+     * The `${` of a template substitution is skipped too, as no message names
+     * it.
      *
      * @returns The innermost open delimiter, or `undefined` if none is open.
      */
-    unclosedDelimiter(): OpenDelimiter | undefined {
+    private innermostOpenDelimiter(): DelimiterPair | undefined {
         // Get still-open delimeters before the problem from the token stack
-        const stack = this.openDelimiterStack();
+        const stack = this.openDelimiterStack().filter(
+            (pair) => pair.opener.type.label !== "${",
+        );
         if (this.parserState === undefined) {
             return stack[stack.length - 1];
         }
@@ -214,9 +234,10 @@ export class ParseFailure {
         // though it can still appear to be open in the token delimeter stack.
         for (let i = stack.length - 1; i >= 0; --i) {
             const delimiter = stack[i];
+            const label = delimiter.opener.type.label;
             // Skip ones that won't be in Acorn's context stack, like `[`
-            if (!contextTrackedDelimiters.has(delimiter.open)) return delimiter;
-            if (delimiter.open === innermostFrame) return delimiter;
+            if (!contextTrackedDelimiters.has(label)) return delimiter;
+            if (label === innermostFrame) return delimiter;
             // The parser matched this token & removed it from the `context` stack
         }
 
@@ -247,40 +268,16 @@ export class ParseFailure {
      */
     tokenBeforeMatchedOpener(): FailureToken | undefined {
         const closer = this.tokenBefore();
-        if (closer === undefined || !closers.has(closer.label)) {
-            return undefined;
-        }
+        if (closer === undefined) return undefined;
+
+        const opener = this.delimiterPairs().find(
+            (pair) => pair.closer?.start === closer.start,
+        )?.opener;
+        if (opener === undefined) return undefined;
 
         const tokens = this.tokens();
-        const openerIndices: number[] = [];
-        for (let i = 0; i < tokens.length; i++) {
-            const token = tokens[i];
-            if (token.start >= closer.start) break; // Too far!
-
-            const label = token.type.label;
-            if (openers.has(label)) {
-                openerIndices.push(i);
-            } else if (closers.has(label)) {
-                const top = openerIndices[openerIndices.length - 1];
-                if (
-                    top !== undefined &&
-                    closerFor[tokens[top].type.label] === label
-                ) {
-                    openerIndices.pop();
-                }
-            }
-        }
-
-        const openerIndex = openerIndices[openerIndices.length - 1];
-        if (
-            openerIndex === undefined ||
-            closerFor[tokens[openerIndex].type.label] !== closer.label ||
-            openerIndex === 0
-        ) {
-            return undefined;
-        }
-
-        return this.toFailureToken(tokens[openerIndex - 1]);
+        const before = tokens[tokens.indexOf(opener) - 1];
+        return before === undefined ? undefined : this.toFailureToken(before);
     }
 
     /**
@@ -298,17 +295,19 @@ export class ParseFailure {
         // `}` actually closes the inner braces but would otherwise be compared
         // to the outer `(`.
         const closer = this.failingToken();
-        if (closer === undefined || !closers.has(closer.label)) {
+        if (closer === undefined || !closingDelimiters.has(closer.label)) {
             return undefined;
         }
 
         const stack = this.openDelimiterStack();
         const open = stack[stack.length - 1];
-        if (open === undefined || open.close === closer.label) {
+        if (open === undefined || open.closeLabel === closer.label) {
             return undefined;
         }
+        // No message names a template's `${`, so leave the error on the closer
+        if (open.opener.type.label === "${") return undefined;
 
-        return { open, closer };
+        return { open: toOpenDelimiter(open), closer };
     }
 
     /**
@@ -408,31 +407,28 @@ export class ParseFailure {
     }
 
     /**
-     * The delimiters open at the failure, outermost first, taken from the token
-     * stream.
+     * The text's delimiters, each with the token that closes it.
+     *
+     * This reads tokens past the failure, which Acorn's parser state can't
+     * describe. They're less reliable than the ones before it, but a mistake
+     * there only changes which message is shown. If a lexing fault cuts the
+     * token stream short, only closers before the fault count.
      */
-    private openDelimiterStack(): OpenDelimiter[] {
-        const stack: OpenDelimiter[] = [];
+    private delimiterPairs(): DelimiterPair[] {
+        this.pairCache ??= pairDelimiters(this.tokens());
+        return this.pairCache;
+    }
 
-        for (const token of this.tokensBeforeFailure()) {
-            const label = token.type.label;
-            if (openers.has(label)) {
-                stack.push({
-                    open: label,
-                    close: closerFor[label],
-                    start: token.start,
-                    end: token.end,
-                });
-            } else if (closers.has(label)) {
-                // If the most recent opener doesn't match, leave it on
-                // the stack so we can recognize it as a potential
-                // mismatched delimeter later.
-                const top = stack[stack.length - 1];
-                if (top !== undefined && top.close === label) stack.pop();
-            }
-        }
-
-        return stack;
+    /**
+     * The delimiters open at the failure, outermost first, taken from the token
+     * stream. Any that are closed at or after the failure have their closer.
+     */
+    private openDelimiterStack(): DelimiterPair[] {
+        return this.delimiterPairs().filter(
+            ({ opener, closer }) =>
+                opener.start < this.pos &&
+                (closer === undefined || closer.start >= this.pos),
+        );
     }
 
     /**
@@ -450,4 +446,19 @@ export class ParseFailure {
             text: this.text.slice(token.start, token.end),
         };
     }
+}
+
+/**
+ * Convert a delimiter pair to our `OpenDelimiter`.
+ *
+ * @param pair Pair whose opener to convert.
+ * @returns Open delimiter.
+ */
+function toOpenDelimiter({ opener, closeLabel }: DelimiterPair): OpenDelimiter {
+    return {
+        open: opener.type.label,
+        close: closeLabel,
+        start: opener.start,
+        end: opener.end,
+    };
 }

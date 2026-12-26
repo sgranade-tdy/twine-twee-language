@@ -2,12 +2,18 @@ import { SC2MacroInfo } from "@tt3/shared";
 import { StoryFormatParser } from "../types";
 import { allMacros, allMacroEnums } from "./macros";
 import type { SugarCubeParserAPI } from "./types";
-import { generateCompletions } from "./sugarcube-completions";
+import {
+    generateCompletions,
+    generateScriptFileCompletions,
+} from "./sugarcube-completions";
 import { getDefinitionAt } from "./sugarcube-definitions";
-import { generateDiagnostics } from "./sugarcube-diagnostics";
+import {
+    generateDiagnostics,
+    generateMacroDiagnostics,
+} from "./sugarcube-diagnostics";
 import { generateHover } from "./sugarcube-hover";
 import { getReferencesToSymbolAt, isRenamableAt } from "./sugarcube-references";
-import { generateRenames } from "./sugarcube-renames";
+import { generateRenames, renameNeedsConfigs } from "./sugarcube-renames";
 import { parsePassageText, parseStylesheetPassage } from "./sugarcube-parser";
 import {
     completableNames,
@@ -52,6 +58,7 @@ export function getSugarCubeParser(
         parseStylesheetPassage: parseStylesheetPassage,
         generateCompletions: (document, position, deferred, index) =>
             generateCompletions(document, position, deferred, index, api),
+        generateScriptFileCompletions: generateScriptFileCompletions,
         getSpecialPassageNames: (index) =>
             completableNames(
                 specialPassageNames,
@@ -64,11 +71,13 @@ export function getSugarCubeParser(
             ),
         completesLinks: true,
         generateDiagnostics: generateDiagnostics,
+        generateScriptFileDiagnostics: generateMacroDiagnostics,
         generateHover: (document, position, deferred, index) =>
             generateHover(document, position, deferred, index, api),
         getDefinitionAt: getDefinitionAt,
         getReferencesToSymbolAt: getReferencesToSymbolAt,
         isRenamableAt: isRenamableAt,
+        renameNeedsConfigs: renameNeedsConfigs,
         generateRenamesAt: generateRenames,
     };
 }

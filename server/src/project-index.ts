@@ -58,33 +58,71 @@ export function sigilFlag(source: Sigiled): Sigiled {
 }
 
 /**
- * Tracks whether a story variable is a shorthand destructuring key, such as
- * `gold` in `const { gold } = State.variables`, where the key is also the
- * local binding's name.
+ * Tracks whether a story variable or property is half of a shorthand property,
+ * where one name is both the key and a JavaScript name: the target in a
+ * destructuring (`gold` in `const { gold } = State.variables`), or the value in
+ * an object literal (`gold` in `Object.assign(State.variables, { gold })`).
  */
 export interface Shorthand {
     /**
-     * True if the occurrence is a shorthand destructuring key.
+     * Which half of a shorthand property the occurrence is, if it's in one:
+     * its key, or the value or destructuring target. In Chapbook's
+     * `inv: { gold }`, the property `inv.gold` is the key and the variable
+     * `gold` is the value.
      */
-    shorthand?: boolean;
+    shorthand?: "key" | "value";
 }
 
 /**
- * Spread-ready `shorthand` flag that's absent unless true.
+ * Spread-ready `shorthand` flag that's absent unless set.
  */
 export function shorthandFlag(source: Shorthand): Shorthand {
-    return source.shorthand ? { shorthand: true } : {};
+    return source.shorthand ? { shorthand: source.shorthand } : {};
 }
 
 /**
- * What's known about the shape of an assigned value: if it's opaque (its
+ * Spread-ready `shorthand` flag for a property's key.
+ */
+export function shorthandKeyFlag(property: { shorthand: boolean }): Shorthand {
+    return property.shorthand ? { shorthand: "key" } : {};
+}
+
+/**
+ * Spread-ready `shorthand` flag for a variable that may be a shorthand
+ * property's value or destructuring target.
+ */
+export function shorthandValueFlag(isValue: boolean): Shorthand {
+    return isValue ? { shorthand: "value" } : {};
+}
+
+/**
+ * Tracks whether a reference is the macro an alias copies, such as `a` in
+ * SugarCube's `Macro.add("b", "a")`.
+ */
+export interface AliasTarget {
+    /**
+     * True if the occurrence is an alias's target.
+     */
+    isAliasTarget?: boolean;
+}
+
+/**
+ * Spread-ready `isAliasTarget` flag that's absent unless true.
+ */
+export function aliasTargetFlag(source: AliasTarget): AliasTarget {
+    return source.isAliasTarget ? { isAliasTarget: true } : {};
+}
+
+/**
+ * What's known about the shape of a value assigned to a path, or copied into
+ * it by `Object.assign`: if it's opaque (its
  * value could be an object of an unknown shape, roughly equivalent to
  * Typescript's `Any` type), and where it gets its known shape from
  * (story paths whose shape it copies).
  */
 export interface ValueShape {
     /**
-     * True if the occurrence is an opaque assignment, so story properties
+     * True if the value's shape is unknown, so story properties
      * beneath its path are never reported as never set.
      */
     opaque?: boolean;
@@ -110,10 +148,17 @@ export function shapeFlags(source: ValueShape): ValueShape {
 }
 
 /**
- * A label with additional symbol information (kind, callable, sigiled, shorthand, opaque).
+ * A label with additional symbol information (kind, callable, sigiled, shorthand, alias target, opaque).
  */
 export interface ProjSymbol
-    extends Label, Kind, Callable, Sigiled, Shorthand, ValueShape {}
+    extends
+        Label,
+        Kind,
+        Callable,
+        Sigiled,
+        Shorthand,
+        AliasTarget,
+        ValueShape {}
 
 /**
  * Kind of a Twine symbol.
@@ -128,7 +173,7 @@ export enum TwineSymbolKind {
  * References, which have contents, locations, and information about its contents.
  */
 export interface References
-    extends Kind, Callable, Sigiled, Shorthand, ValueShape {
+    extends Kind, Callable, Sigiled, Shorthand, AliasTarget, ValueShape {
     contents: string;
     locations: Location[];
 }
@@ -304,6 +349,11 @@ export interface ProjectIndex {
      */
     getReferences(uri: string, kind: number): References[] | undefined;
     /**
+     * Get the kinds of symbols that a document has definitions of or references to.
+     * @param uri Document URI.
+     */
+    getSymbolKinds(uri: string): number[];
+    /**
      * Get every definition of a kind across all indexed documents.
      * @param kind Kind of symbol definitions to get.
      */
@@ -353,15 +403,15 @@ export interface ProjectIndex {
     getScriptFileRole(uri: string): ScriptFileRole | undefined;
 
     /**
-     * Find the definition of an indexed symbol by that symbol's name and kind.
+     * Find every definition of an indexed symbol by that symbol's name and kind.
+     *
+     * A name defined more than once (such as a duplicated widget) has more
+     * than one definition.
      * @param name Symbol name.
      * @param kind Kind of symbol.
-     * @returns Symbol's location, or undefined if not found.
+     * @returns Locations of the symbol's definitions.
      */
-    getSymbolDefinitionByName(
-        name: string,
-        kind: TwineSymbolKind,
-    ): Location | undefined;
+    getSymbolDefinitionsByName(name: string, kind: TwineSymbolKind): Location[];
     /**
      * Get the symbol definition (if any) at a location in a document.
      * @param uri Document URI.
@@ -384,14 +434,14 @@ export interface ProjectIndex {
      */
     getAllReferencesAt(uri: string, position: Position): References | undefined;
     /**
-     * Get the location of a symbol's definition based on a symbol or single reference at a location in a document.
+     * Get the locations of a symbol's definitions based on a symbol or single reference at a location in a document.
+     *
+     * A name defined more than once has every definition returned.
      * @param uri Document URI.
      * @param position Position in the document where the symbol or symbol reference should be.
+     * @returns Locations of the definitions, or an empty list if there are none.
      */
-    getDefinitionBySymbolAt(
-        uri: string,
-        position: Position,
-    ): ProjSymbol | undefined;
+    getDefinitionsBySymbolAt(uri: string, position: Position): Location[];
     /**
      * Get all references to a symbol based on a symbol or single reference in a document.
      * @param uri Document URI.
@@ -605,6 +655,12 @@ export class Index implements ProjectIndex {
         }
         return undefined;
     }
+    getSymbolKinds(uri: string): number[] {
+        return Object.keys({
+            ...this._definitions[uri],
+            ...this._references[uri],
+        }).map(Number);
+    }
     getProjectDefinitions(kind: number): ProjSymbol[] {
         return this.getIndexedUris().flatMap(
             (uri) => this.getDefinitions(uri, kind) ?? [],
@@ -639,29 +695,17 @@ export class Index implements ProjectIndex {
         return this._scriptFileRoles[uri];
     }
 
-    getSymbolDefinitionByName(
-        name: string,
-        kind: number,
-    ): Location | undefined {
+    getSymbolDefinitionsByName(name: string, kind: number): Location[] {
         // Special case passages, since they're not stored as definitions
         if (kind === TwineSymbolKind.Passage) {
-            for (const passages of Object.values(this._passages)) {
-                const match = passages.find((p) => p.name.contents === name);
-                if (match !== undefined) {
-                    return match.name.location;
-                }
-            }
+            return this.getPassage(name).map((p) => p.name.location);
         }
 
-        for (const defsPerKind of Object.values(this._definitions)) {
-            const defs = defsPerKind[kind] ?? [];
-            const match = defs.find((d) => d.contents === name);
-            if (match !== undefined) {
-                return match.location;
-            }
-        }
-
-        return undefined;
+        return Object.values(this._definitions).flatMap((defsPerKind) =>
+            (defsPerKind[kind] ?? [])
+                .filter((d) => d.contents === name)
+                .map((d) => d.location),
+        );
     }
     getDefinitionAt(uri: string, position: Position): ProjSymbol | undefined {
         // See if the index has a passage name here
@@ -728,30 +772,21 @@ export class Index implements ProjectIndex {
         }
         return undefined;
     }
-    getDefinitionBySymbolAt(
-        uri: string,
-        position: Position,
-    ): ProjSymbol | undefined {
-        // Do we have a reference at the position?
+    getDefinitionsBySymbolAt(uri: string, position: Position): Location[] {
+        // Do we have a reference at the position with matching definitions?
         const ref = this.getAllReferencesAt(uri, position);
         if (ref !== undefined) {
-            // See if we have a matching symbol for this reference
-            const symbolLocation = this.getSymbolDefinitionByName(
+            const locations = this.getSymbolDefinitionsByName(
                 ref.contents,
                 ref.kind,
             );
-            if (symbolLocation !== undefined) {
-                return {
-                    contents: ref.contents,
-                    location: symbolLocation,
-                    kind: ref.kind,
-                };
-            }
+            if (locations.length > 0) return locations;
         }
 
-        // If we don't have a reference, do we have a symbol at the position?
+        // If not, do we have a symbol at the position?
         const symbol = this.getDefinitionAt(uri, position);
-        return symbol;
+        if (symbol === undefined) return [];
+        return this.getSymbolDefinitionsByName(symbol.contents, symbol.kind);
     }
     getReferencesToSymbolAt(
         uri: string,
@@ -793,13 +828,12 @@ export class Index implements ProjectIndex {
 
         // Finally, if we need the definition, find and include it
         if (includeDeclaration) {
-            const symbolDefinitionLocation = this.getSymbolDefinitionByName(
-                references.contents,
-                references.kind,
+            references.locations.push(
+                ...this.getSymbolDefinitionsByName(
+                    references.contents,
+                    references.kind,
+                ),
             );
-            if (symbolDefinitionLocation !== undefined) {
-                references.locations.push(symbolDefinitionLocation);
-            }
         }
 
         return references;
@@ -898,6 +932,21 @@ export class Index implements ProjectIndex {
         if (uri === this._storyDataUri) {
             this._storyData = undefined;
         }
+    }
+
+    /**
+     * Replace everything in this index with another index's contents.
+     *
+     * @param other Index to take the contents of. The two share them afterwards, so don't use it again.
+     */
+    replaceContents(other: Index): void {
+        // Spelled out since these may not exist as properties on an index
+        // that never had them, and so might not be copied
+        this._storyTitle = undefined;
+        this._storyTitleUri = undefined;
+        this._storyData = undefined;
+        this._storyDataUri = undefined;
+        Object.assign(this, other);
     }
 
     renameDocument(oldUri: string, newUri: string): void {

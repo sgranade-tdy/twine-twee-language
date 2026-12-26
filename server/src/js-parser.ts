@@ -8,6 +8,7 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 
 import type { DiagnosticCode } from "@tt3/shared";
 import { improveAcornErrorMessage } from "./acorn-errors";
+import type { QuotedSpan } from "./acorn-errors";
 import { ParserWithState } from "./acorn-errors/parser-state";
 import { ParseEcmaVersion, ScopeEcmaVersion } from "./ecma-version";
 import {
@@ -21,6 +22,8 @@ import {
     shapeFlags,
     Shorthand,
     shorthandFlag,
+    shorthandKeyFlag,
+    shorthandValueFlag,
     Sigiled,
     sigilFlag,
 } from "./project-index";
@@ -28,6 +31,7 @@ import {
     createScriptAnalysis,
     isIdentifierName,
     MISSING_IDENTIFIER,
+    ObjectAssignCall,
     ScriptAnalysis,
     StaticName,
 } from "./script-analysis";
@@ -63,10 +67,22 @@ const typeofToSemantic: Record<string, TokenType> = {
  *   defines.
  * - `template-reference`: a SugarCube template name another `Template` method
  *   is passed.
+ * - `macro-definition`, `container-macro-definition`: a SugarCube story
+ *   macro name a `Macro.add` call defines, as a container if its definition
+ *   has `tags`.
+ * - `macro-alias-definition`: a SugarCube story macro name a `Macro.add` call
+ *   defines as an alias of another macro.
+ * - `macro-alias-target`: a macro name a `Macro.add` call gives as the
+ *   one copied by an alias.
+ * - `macro-child-tag-definition`: a child tag name in a `Macro.add`
+ *   definition's `tags`.
  * - `audio-track-definition`, `audio-group-definition`, `playlist-definition`:
  *   a SugarCube audio ID a `SimpleAudio` collection's `add` call defines.
  * - `audio-track-reference`, `audio-group-reference`: a SugarCube audio ID in
  *   a `SimpleAudio.select` selector.
+ * - `object-assign-target`: the full path that `Object.assign` copies sources
+ *   into, w/the shape they give it. Its range is empty, since the target's own
+ *   name is a separate read.
  */
 export type ScriptOccurrenceRole =
     | "conditional-reference"
@@ -75,11 +91,17 @@ export type ScriptOccurrenceRole =
     | "unbound-name"
     | "template-definition"
     | "template-reference"
+    | "macro-definition"
+    | "container-macro-definition"
+    | "macro-alias-definition"
+    | "macro-alias-target"
+    | "macro-child-tag-definition"
     | "audio-track-definition"
     | "audio-group-definition"
     | "playlist-definition"
     | "audio-track-reference"
-    | "audio-group-reference";
+    | "audio-group-reference"
+    | "object-assign-target";
 
 /**
  * Label for a parsed javascript variable.
@@ -89,6 +111,11 @@ export interface JSVariableLabel extends Label, Sigiled, Shorthand, ValueShape {
      * What the variable is if it isn't a story variable.
      */
     role?: ScriptOccurrenceRole;
+    /**
+     * Name of the macro that a `macro-alias-definition` copies, if it's
+     * readable.
+     */
+    aliasTarget?: string;
     /**
      * Whether the variable is being assigned to.
      */
@@ -117,7 +144,7 @@ export interface TextReplacement {
 /**
  * Label for a parsed javascript property.
  */
-export interface JSPropertyLabel extends Label, ValueShape {
+export interface JSPropertyLabel extends Label, Shorthand, ValueShape {
     /**
      * The property's prefix, if known. A reference for `subprop` from `var.prop.subprop` will
      * have a prefix of `var.prop`.
@@ -162,6 +189,11 @@ interface JSDiagnostic {
      */
     end: number;
     message: string;
+    /**
+     * Where the message quotes the parsed text, if it does. Its start and end
+     * are indices in the document.
+     */
+    quoted?: QuotedSpan;
     severity: DiagnosticSeverity;
 }
 
@@ -189,7 +221,8 @@ export interface TokenizedJSDiagnostic {
 /**
  * A story-variable occurrence found by a format-specific script extractor.
  */
-export interface ScriptVariableOccurrence extends ValueShape {
+export interface ScriptVariableOccurrence
+    extends Sigiled, Shorthand, ValueShape {
     /** The variable's name, including any sigil. */
     text: string;
     /** The text the occurrence's range covers if it differs from `text` (e.g. it excludes a sigil). */
@@ -203,15 +236,15 @@ export interface ScriptVariableOccurrence extends ValueShape {
      * reference into a reference to the temporary variable of the same name.
      */
     temporaryForm?: TextReplacement;
-    sigilOutsideRange?: boolean;
-    shorthand?: boolean;
     role?: ScriptOccurrenceRole;
+    /** Name of the macro that a `macro-alias-definition` copies, if it's readable. */
+    aliasTarget?: string;
 }
 
 /**
  * A story-property occurrence found by a format-specific script extractor.
  */
-export interface ScriptPropertyOccurrence extends ValueShape {
+export interface ScriptPropertyOccurrence extends Shorthand, ValueShape {
     text: string;
     at: number;
     scope: string;
@@ -410,6 +443,7 @@ const builtInJSObjectInstanceProperties = new Set([
 // Built-in method names. These are only exempt when the property is called
 // (`$arr.push(x)`), so a plain read like `$player.keys` still warns.
 const builtInJSMethodNames = new Set([
+    // Array
     "push",
     "pop",
     "shift",
@@ -432,6 +466,18 @@ const builtInJSMethodNames = new Set([
     "sort",
     "reverse",
     "flat",
+    "at",
+    "copyWithin",
+    "fill",
+    "findLast",
+    "findLastIndex",
+    "flatMap",
+    "reduceRight",
+    "toReversed",
+    "toSorted",
+    "toSpliced",
+    "with",
+    // String
     "trim",
     "toUpperCase",
     "toLowerCase",
@@ -443,9 +489,32 @@ const builtInJSMethodNames = new Set([
     "padEnd",
     "repeat",
     "charAt",
+    "charCodeAt",
+    "codePointAt",
+    "isWellFormed",
+    "localeCompare",
+    "match",
+    "matchAll",
+    "normalize",
+    "replaceAll",
+    "search",
+    "substr",
+    "substring",
+    "toLocaleLowerCase",
+    "toLocaleUpperCase",
+    "toWellFormed",
+    "trimEnd",
+    "trimLeft",
+    "trimRight",
+    "trimStart",
+    // Object
     "toString",
     "valueOf",
     "hasOwnProperty",
+    "isPrototypeOf",
+    "propertyIsEnumerable",
+    "toLocaleString",
+    // Map, Set (and Array's `keys`, `values` and `entries`)
     "get",
     "set",
     "has",
@@ -455,9 +524,70 @@ const builtInJSMethodNames = new Set([
     "keys",
     "values",
     "entries",
+    // Promise
     "then",
     "catch",
     "finally",
+    // Number
+    "toExponential",
+    "toFixed",
+    "toPrecision",
+    // Date
+    "getDate",
+    "getDay",
+    "getFullYear",
+    "getHours",
+    "getMilliseconds",
+    "getMinutes",
+    "getMonth",
+    "getSeconds",
+    "getTime",
+    "getTimezoneOffset",
+    "getUTCDate",
+    "getUTCDay",
+    "getUTCFullYear",
+    "getUTCHours",
+    "getUTCMilliseconds",
+    "getUTCMinutes",
+    "getUTCMonth",
+    "getUTCSeconds",
+    "setDate",
+    "setFullYear",
+    "setHours",
+    "setMilliseconds",
+    "setMinutes",
+    "setMonth",
+    "setSeconds",
+    "setTime",
+    "setUTCDate",
+    "setUTCFullYear",
+    "setUTCHours",
+    "setUTCMilliseconds",
+    "setUTCMinutes",
+    "setUTCMonth",
+    "setUTCSeconds",
+    "toDateString",
+    "toISOString",
+    "toJSON",
+    "toLocaleDateString",
+    "toLocaleTimeString",
+    "toTimeString",
+    "toUTCString",
+    // RegExp
+    "exec",
+    "test",
+    // Set
+    "difference",
+    "intersection",
+    "isDisjointFrom",
+    "isSubsetOf",
+    "isSupersetOf",
+    "symmetricDifference",
+    "union",
+    // Function
+    "apply",
+    "bind",
+    "call",
 ]);
 
 /**
@@ -533,7 +663,7 @@ export type StaticPathOf = (node: acorn.AnyNode) => string | undefined;
  * @param isGlobalName Global-name predicate.
  * @returns The path getter.
  */
-export function storyPathOf(isGlobalName: IsGlobalName): StaticPathOf {
+function storyPathOf(isGlobalName: IsGlobalName): StaticPathOf {
     return (node) => {
         // A root that scope analysis found to be locally bound, or that's a global,
         // has no story path.
@@ -601,37 +731,111 @@ function copiedPath(
 }
 
 /**
- * Get the shape of a value being assigned to: unknown (opaque), a copy of
- * story state (w/shape sources), or known.
- *
- * @param value Expression being assigned.
- * @param selfPath Path being assigned (if static).
- * @param pathOf Predicate that gets an expression's path to compare with `selfPath`.
- * @returns True if assigning the value is an opaque assignment.
+ * What assigning a value to a path does.
  */
-function shapeOfAssignedValue(
-    value: acorn.AnyNode,
-    selfPath: string | undefined,
+export interface AssignedValueDescription {
+    /** The value's shape: unknown (opaque), a copy of story state (w/shape sources), or known. */
+    shape: ValueShape;
+    /**
+     * The properties set by the static keys of any object literal the value
+     * could be, including those of nested literals, in source order (e.g.
+     * `p = c ? {stats: {str: 1}} : {hp: 1}` sets `p.stats`, `p.stats.str` and `p.hp`).
+     */
+    properties: ScriptPropertyOccurrence[];
+}
+
+/**
+ * Get the expressions whose value an expression could take on, looking inside
+ * `||`, `??`, `&&`, `? :` and sequences.
+ *
+ * @param value Expression to inspect.
+ * @returns The possible values in source order. It's the expression itself if
+ * it has no branches.
+ */
+export function possibleValues(value: acorn.AnyNode): acorn.AnyNode[] {
+    switch (value.type) {
+        case "ConditionalExpression":
+            return [value.consequent, value.alternate].flatMap(possibleValues);
+        case "LogicalExpression":
+            return [value.left, value.right].flatMap(possibleValues);
+        case "SequenceExpression":
+            // Sequence expressions (`1, 2, 3`) return the final value
+            return possibleValues(
+                value.expressions[value.expressions.length - 1],
+            );
+        default:
+            return [value];
+    }
+}
+
+/**
+ * Describe a value being assigned to a path.
+ *
+ * If the value has several possible values, a property counts as set if any of
+ * them sets it.
+ *
+ * @param value Value being assigned, if any.
+ * @param path Path being assigned (if static). Without one, no properties are set.
+ * @param pathOf Gets an expression's story path, to find shape sources and
+ * recognize a self-reference.
+ * @param options Options.
+ * @param options.assigned False if the assignment doesn't count as a write, in
+ * which case the properties are reads and every shape is known.
+ * @returns The value's description.
+ */
+export function describeAssignedValue(
+    value: acorn.AnyNode | undefined,
+    path: string | undefined,
     pathOf: StaticPathOf,
-): ValueShape {
-    // A value (or branch) that's the path itself contributes nothing (`x = x || {}` isn't opaque)
-    if (selfPath !== undefined && pathOf(value) === selfPath) return knownShape;
+    { assigned = true }: { assigned?: boolean } = {},
+): AssignedValueDescription {
+    const described = (value ? possibleValues(value) : []).map((v) =>
+        describePossibleValue(v, path, pathOf, assigned),
+    );
+    return {
+        shape: assigned
+            ? combineShapes(described.map((d) => d.shape))
+            : knownShape,
+        properties: described.flatMap((d) => d.properties),
+    };
+}
+
+/**
+ * Describe one of the possible values being assigned to a path.
+ *
+ * See `describeAssignedValue` for the parameters.
+ */
+function describePossibleValue(
+    value: acorn.AnyNode,
+    path: string | undefined,
+    pathOf: StaticPathOf,
+    assigned: boolean,
+): AssignedValueDescription {
+    const ofShape = (shape: ValueShape) => ({ shape, properties: [] });
+    // A value that's the path itself contributes nothing (`x = x || {}` isn't opaque)
+    if (path !== undefined && pathOf(value) === path)
+        return ofShape(knownShape);
     // A copy of the assigned path itself contributes nothing
     const copyShape = (source: string): ValueShape =>
-        source === selfPath ? knownShape : { shapeSources: [source] };
+        source === path ? knownShape : { shapeSources: [source] };
     const source = copiedPath(value, pathOf);
-    if (source !== undefined) return copyShape(source);
-    const shapeOf = (branch: acorn.AnyNode) =>
-        shapeOfAssignedValue(branch, selfPath, pathOf);
+    if (source !== undefined) return ofShape(copyShape(source));
     switch (value.type) {
         case "ChainExpression":
             // `a.?b`
-            return shapeOf(value.expression);
+            return describePossibleValue(
+                value.expression,
+                path,
+                pathOf,
+                assigned,
+            );
         case "Identifier":
             // Globals that stand for literal values
-            return ["undefined", "NaN", "Infinity"].includes(value.name)
-                ? knownShape
-                : opaqueShape;
+            return ofShape(
+                ["undefined", "NaN", "Infinity"].includes(value.name)
+                    ? knownShape
+                    : opaqueShape,
+            );
         case "MemberExpression":
         case "CallExpression":
         case "TaggedTemplateExpression":
@@ -639,36 +843,118 @@ function shapeOfAssignedValue(
         case "ThisExpression":
         case "AwaitExpression":
         case "YieldExpression":
-            return opaqueShape;
-        case "ConditionalExpression":
-            return combineShapes([
-                shapeOf(value.consequent),
-                shapeOf(value.alternate),
-            ]);
-        case "LogicalExpression":
-            // Could have either side's shape
-            return combineShapes([shapeOf(value.left), shapeOf(value.right)]);
+        case "SpreadElement": // A spread argument (`Object.assign(x, ...list)`)
+            return ofShape(opaqueShape);
         case "ObjectExpression":
-            // Only a spread of a copy is a shape source
-            return combineShapes(
-                value.properties
-                    .filter((p) => p.type === "SpreadElement")
-                    .map((p) => {
-                        const spread = copiedPath(p.argument, pathOf);
-                        return spread === undefined
-                            ? opaqueShape
-                            : copyShape(spread);
-                    }),
-            );
+            return {
+                // Only a spread of a copy is a shape source
+                shape: combineShapes(
+                    value.properties
+                        .filter((p) => p.type === "SpreadElement")
+                        .map((p) => {
+                            const spread = copiedPath(p.argument, pathOf);
+                            return spread === undefined
+                                ? opaqueShape
+                                : copyShape(spread);
+                        }),
+                ),
+                properties:
+                    path === undefined
+                        ? []
+                        : literalKeyProperties(value, path, pathOf, assigned),
+            };
         case "AssignmentExpression":
-            // `x = y = fn()` gives `x` the value of `fn()`
-            return value.operator === "=" ? shapeOf(value.right) : knownShape;
-        case "SequenceExpression":
-            // Sequence expressions (`1, 2, 3`) returns the final value
-            return shapeOf(value.expressions[value.expressions.length - 1]);
+            // `x = y = fn()` gives `x` the value of `fn()`. In `x = y = {a: 1}`,
+            // `a` is recorded only as a property of `y` so that no key belongs
+            // to two paths, as a rename would then edit it twice
+            return ofShape(
+                value.operator === "="
+                    ? describeAssignedValue(value.right, path, pathOf).shape
+                    : knownShape,
+            );
         default:
-            return knownShape;
+            return ofShape(knownShape);
     }
+}
+
+/**
+ * Get the properties that an object literal's static keys, and those of the
+ * literals nested in it, stand for when it's assigned to a path.
+ *
+ * See `describeAssignedValue` for the parameters.
+ */
+function literalKeyProperties(
+    literal: acorn.ObjectExpression,
+    path: string,
+    pathOf: StaticPathOf,
+    assigned: boolean,
+): ScriptPropertyOccurrence[] {
+    return literal.properties.flatMap((prop) => {
+        if (prop.type !== "Property") return [];
+        const name = getStaticPropertyName(prop.key, prop.computed ?? false);
+        if (!name) return [];
+        const { shape, properties } = describeAssignedValue(
+            prop.value,
+            `${path}.${name}`,
+            pathOf,
+            { assigned },
+        );
+        return [
+            {
+                text: name,
+                at: getPropertyNameStart(prop.key),
+                scope: path,
+                assigned,
+                isCallee: false,
+                ...shorthandKeyFlag(prop),
+                ...shapeFlags(shape),
+            },
+            ...properties,
+        ];
+    });
+}
+
+/**
+ * Get the occurrences that an `Object.assign` call adds beyond its arguments'
+ * own names. The call does to its target's shape what assigning
+ * `{...target, ...source1, ...source2}` would.
+ *
+ * The target isn't written, so its shape goes on an `object-assign-target`
+ * occurrence and not on a write of its path.
+ *
+ * @param call The call's target and sources.
+ * @param path Path the target stands for.
+ * @param pathOf Gets an expression's story path, to find shape sources and
+ * recognize a self-reference.
+ * @returns The target's shape, unless it's known, as a variable occurrence,
+ * and the properties the sources set.
+ */
+export function objectAssignOccurrences(
+    { target, sources }: ObjectAssignCall,
+    path: string,
+    pathOf: StaticPathOf,
+): {
+    variables: ScriptVariableOccurrence[];
+    properties: ScriptPropertyOccurrence[];
+} {
+    const values = sources.map((s) => describeAssignedValue(s, path, pathOf));
+    const shape = combineShapes(values.map((v) => v.shape));
+    return {
+        variables:
+            shape === knownShape
+                ? []
+                : [
+                      {
+                          text: path,
+                          rangeText: "",
+                          at: target.start,
+                          assigned: false,
+                          role: "object-assign-target",
+                          ...shapeFlags(shape),
+                      },
+                  ],
+        properties: values.flatMap((v) => v.properties),
+    };
 }
 
 /**
@@ -679,7 +965,7 @@ function shapeOfAssignedValue(
  * @param ancestors The target's ancestors, ending with the target itself.
  * @returns The assigned value, or undefined if there isn't one.
  */
-export function assignedValue(
+function assignedValue(
     target: acorn.AnyNode,
     ancestors: acorn.Node[],
 ): acorn.AnyNode | undefined {
@@ -739,76 +1025,40 @@ function destructuredSource(
 }
 
 /**
- * Get the shape of the value an assignment target is assigned.
+ * Describe the value an assignment target is assigned: its shape and the
+ * properties it sets.
  *
  * @param target Identifier or member expression being assigned to.
  * @param ancestors The target's ancestors, ending with the target itself.
- * @param pathOf Predicate that gets an expression's story path to find shape
- * sources and recognize a self-reference.
- * @returns The assigned value's shape.
+ * @param path Path the target stands for (if static).
+ * @param pathOf Gets an expression's story path, to find shape sources and
+ * recognize a self-reference.
+ * @param options Options.
+ * @param options.assigned False if the assignment doesn't count as a write.
+ * @returns The assigned value's description.
  */
-export function assignmentShape(
+export function describeAssignment(
     target: acorn.AnyNode,
     ancestors: acorn.Node[],
+    path: string | undefined,
     pathOf: StaticPathOf,
-): ValueShape {
+    { assigned = true }: { assigned?: boolean } = {},
+): AssignedValueDescription {
+    const value = assignedValue(target, ancestors);
+    if (value !== undefined || !assigned) {
+        return describeAssignedValue(value, path, pathOf, { assigned });
+    }
     // A target destructured from anything but a known shape is opaque since we
     // don't track its place in the source
-    const value = assignedValue(target, ancestors);
-    if (value !== undefined) {
-        return shapeOfAssignedValue(value, pathOf(target), pathOf);
-    }
-    const source = destructuredSource(target, ancestors);
-    if (source === undefined) return knownShape;
-    const shape = shapeOfAssignedValue(source, undefined, pathOf);
-    return shape.opaque || shape.shapeSources ? opaqueShape : knownShape;
-}
-
-/**
- * Get the shape of an argument to a story format's story-var-setting
- * Javascript function (`setVar('$x', …)`, `engine.state.set('x', …)`).
- *
- * @param arg Value argument (if any).
- * @param selfPath Path being assigned.
- * @param pathOf Predicate that get an expression's story path to
- * find shape sources and recognize a self-reference.
- * @returns The argument's shape.
- */
-export function storyVarSetArgumentShape(
-    arg: acorn.AnyNode | undefined,
-    selfPath: string,
-    pathOf: StaticPathOf,
-): ValueShape {
-    return arg === undefined || arg.type === "SpreadElement"
-        ? knownShape
-        : shapeOfAssignedValue(arg, selfPath, pathOf);
-}
-
-/**
- * Get the shape of an expression's text as a value being assigned.
- *
- * Every name in the text that isn't a global is considered a story variable.
- *
- * @param text Text of the expression being assigned.
- * @param selfPath Path being assigned.
- * @param hostGlobals Host globals supplied by the story format, if any.
- * @returns The value's shape, or a known shape if the text doesn't parse.
- */
-export function valueTextShape(
-    text: string,
-    selfPath: string,
-    hostGlobals?: ReadonlySet<string>,
-): ValueShape {
-    // Parse the text and theng et the shape
-    try {
-        return shapeOfAssignedValue(
-            parseJSStrict(text, false) as acorn.AnyNode,
-            selfPath,
-            storyPathOf(globalNamePredicate(hostGlobals)),
-        );
-    } catch {
-        return knownShape;
-    }
+    const { shape } = describeAssignedValue(
+        destructuredSource(target, ancestors),
+        undefined,
+        pathOf,
+    );
+    return {
+        shape: shape.opaque || shape.shapeSources ? opaqueShape : knownShape,
+        properties: [],
+    };
 }
 
 /**
@@ -1116,10 +1366,12 @@ function isGlobalObjectScope(
  * Does a property reference correspond to a built-in JS object's instance property?
  *
  * @param property Property to reference inspect, w/its full path in `contents`.
+ * @param addedMethodNames Names of methods the story format adds to built-in JS objects.
  * @returns True if the property matches a built-in property or called built-in method.
  */
 export function isBuiltinJSProperty(
     property: Pick<Label, "contents"> & Callable,
+    addedMethodNames?: ReadonlySet<string>,
 ): boolean {
     // The property name is the last segment of its full path (`prop2` in
     // `var.prop1.prop2`). Instance properties are exempt anywhere; method names
@@ -1127,7 +1379,8 @@ export function isBuiltinJSProperty(
     const name = property.contents.split(".").pop() || "";
     return (
         builtInJSObjectInstanceProperties.has(name) ||
-        (!!property.isCallee && builtInJSMethodNames.has(name))
+        (!!property.isCallee &&
+            (builtInJSMethodNames.has(name) || !!addedMethodNames?.has(name)))
     );
 }
 
@@ -1220,52 +1473,6 @@ function captureMemberChain(
 }
 
 /**
- * Get the properties an object literal's static keys stand for when it's
- * assigned to a path, including those of nested literals (e.g.
- * `p = {stats: {str: 1}}` has `p.stats` and `p.stats.str`).
- *
- * @param value Value being assigned, if any.
- * @param path Path being assigned.
- * @param pathOf Gets an expression's story path, to find shape sources and
- * recognize a self-reference.
- * @param options Options.
- * @param options.assigned True if the keys count as being written.
- * @returns The literal's keys as properties in source order, or none if the
- * value isn't an object literal.
- */
-export function objectLiteralProperties(
-    value: acorn.AnyNode | undefined,
-    path: string,
-    pathOf: StaticPathOf,
-    { assigned }: { assigned: boolean },
-): ScriptPropertyOccurrence[] {
-    if (value?.type !== "ObjectExpression") return [];
-    return value.properties.flatMap((prop) => {
-        if (prop.type !== "Property") return [];
-        const name = getStaticPropertyName(prop.key, prop.computed ?? false);
-        if (!name) return [];
-        const keyPath = `${path}.${name}`;
-        return [
-            {
-                text: name,
-                at: getPropertyNameStart(prop.key),
-                scope: path,
-                assigned,
-                isCallee: false,
-                ...shapeFlags(
-                    assigned
-                        ? shapeOfAssignedValue(prop.value, keyPath, pathOf)
-                        : knownShape,
-                ),
-            },
-            ...objectLiteralProperties(prop.value, keyPath, pathOf, {
-                assigned,
-            }),
-        ];
-    });
-}
-
-/**
  * Given a chain of static member accesses off a story variable path,
  * get the properties it stands for (e.g. `a` and `b` in `$p.a.b`),
  * stopping at the first segment that isn't static (e.g. an index or a
@@ -1299,27 +1506,22 @@ export function memberChainProperties(
         if (!prop || !isSegment(prop.name)) break;
         const upAncestors = ancestors.slice(0, depth + 1);
         const assigned = isWriteTarget(up, upAncestors, true);
-        properties.push({
-            text: prop.name,
-            at: prop.start,
-            scope: path,
-            assigned,
-            isCallee: isCallee(up, parentOf(upAncestors)),
-            ...shapeFlags(
-                assigned ? assignmentShape(up, upAncestors, pathOf) : {},
-            ),
-        });
-        path = `${path}.${prop.name}`;
-        if (assigned) {
-            properties.push(
-                ...objectLiteralProperties(
-                    assignedValue(up, upAncestors),
-                    path,
-                    pathOf,
-                    { assigned: true },
-                ),
-            );
-        }
+        const scope = path;
+        path = `${scope}.${prop.name}`;
+        const value = assigned
+            ? describeAssignment(up, upAncestors, path, pathOf)
+            : undefined;
+        properties.push(
+            {
+                text: prop.name,
+                at: prop.start,
+                scope,
+                assigned,
+                isCallee: isCallee(up, parentOf(upAncestors)),
+                ...shapeFlags(value?.shape ?? knownShape),
+            },
+            ...(value?.properties ?? []),
+        );
         current = up;
     }
     return properties;
@@ -1575,6 +1777,27 @@ function computeSemanticTokens(
 }
 
 /**
+ * Find where the shorthand properties (`{ gold }`) in object literals and
+ * destructuring patterns start.
+ */
+export function findShorthandStarts(ast: acorn.Node): ReadonlySet<number> {
+    const starts = new Set<number>();
+    const addFrom = (node: acorn.ObjectExpression | acorn.ObjectPattern) => {
+        for (const prop of node.properties) {
+            if (prop.type === "Property" && prop.shorthand) {
+                starts.add(prop.key.start);
+            }
+        }
+    };
+    // The walker doesn't visit a pattern's `Property` nodes
+    acornWalk.simple(ast, {
+        ObjectExpression: addFrom,
+        ObjectPattern: addFrom,
+    });
+    return starts;
+}
+
+/**
  * Extract story-variable and story-property occurrences from a parsed JavaScript
  * program or expression.
  *
@@ -1586,7 +1809,7 @@ function computeSemanticTokens(
  * @param isGlobalName Global-name predicate.
  * @param options Extraction options.
  * @param options.objectAssignCall Splits a call to the global `Object.assign`,
- * whose literal sources' keys are written to its target's path..
+ * whose sources add to the shape of its target's path.
  * @param options.isAssignmentContext True if write-shaped syntax counts as an assignment.
  * @param options.pathOf Gets an expression's story path to find shape sources.
  * Defaults to the path of an unbound, non-global root.
@@ -1612,6 +1835,9 @@ export function extractSymbols(
     // come out in ascending source position order
     const variableTokens: Record<number, ScriptVariableOccurrence> = {};
     const propertyTokens: Record<number, ScriptPropertyOccurrence> = {};
+    // Kept apart as each starts where its target's own occurrence can
+    const objectAssignTargets: ScriptVariableOccurrence[] = [];
+    const shorthandStarts = findShorthandStarts(ast);
 
     // Helper function to add a variable occurrence if it's an unbound (story)
     // variable and not a global
@@ -1622,6 +1848,7 @@ export function extractSymbols(
             text: id.name,
             at: id.start,
             assigned: !!id._isAssignment,
+            ...shorthandValueFlag(shorthandStarts.has(id.start)),
             ...shapeFlags(shape),
         };
     };
@@ -1648,19 +1875,11 @@ export function extractSymbols(
         };
     };
 
-    // Capture an assigned object literal's keys. A global's properties
-    // aren't tracked
-    const captureObjectLiteral = (
-        literal: acorn.ObjectExpression,
-        path: string,
-        assigned: boolean,
-    ) => {
-        if (isGlobalObjectScope(path, isGlobalName)) return;
-        for (const prop of objectLiteralProperties(literal, path, pathOf, {
-            assigned,
-        })) {
-            propertyTokens[prop.at] = prop;
-        }
+    // Capture the properties that a value assigned to a path sets
+    const captureAssignedProperties = ({
+        properties,
+    }: Pick<AssignedValueDescription, "properties">) => {
+        for (const prop of properties) propertyTokens[prop.at] = prop;
     };
 
     acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
@@ -1669,12 +1888,15 @@ export function extractSymbols(
             case "Identifier": {
                 if (isCandidateStoryVariable(node, ancestors, isGlobalName)) {
                     const id = node as EnhancedIdentifier;
-                    captureVariable(
-                        id,
-                        id._isAssignment
-                            ? assignmentShape(node, ancestors, pathOf)
-                            : knownShape,
+                    const value = describeAssignment(
+                        node,
+                        ancestors,
+                        id.name,
+                        pathOf,
+                        { assigned: !!id._isAssignment },
                     );
+                    captureVariable(id, value.shape);
+                    if (id._isStoryVariable) captureAssignedProperties(value);
                 }
                 break;
             }
@@ -1693,10 +1915,17 @@ export function extractSymbols(
                     ancestors,
                     isAssignmentContext,
                 );
-                const shape = written
-                    ? assignmentShape(node, ancestors, pathOf)
-                    : knownShape;
+                // A dynamic chain has no static path, so the properties its
+                // value sets aren't tracked. A global's aren't, either
+                const value = describeAssignment(
+                    node,
+                    ancestors,
+                    staticPathOf(node),
+                    pathOf,
+                    { assigned: written },
+                );
                 const isGlobal = isGlobalName(chain.root.name);
+                if (!isGlobal) captureAssignedProperties(value);
 
                 // Add the root variable
                 captureVariable(chain.root);
@@ -1734,64 +1963,36 @@ export function extractSymbols(
                         scope,
                         written && isFinalSegment,
                         lastIsCallee && isFinalSegment,
-                        isFinalSegment ? shape : knownShape,
+                        isFinalSegment ? value.shape : knownShape,
                     );
                 });
                 break;
             }
 
-            // var.prop1.prop2... = { ... } (for any number of properties).
-            // A bare assignment's keys follow the assignment-context flag
-            case "AssignmentExpression": {
-                if (node.right.type !== "ObjectExpression") break;
-                const left = node.left;
-                const root: EnhancedIdentifier | undefined =
-                    left.type === "Identifier"
-                        ? left
-                        : left.type === "MemberExpression"
-                          ? captureMemberChain(left)?.root
-                          : undefined;
-                // A dynamic chain has no static path so its properties
-                // aren't tracked
-                const path = root?._isStoryVariable
-                    ? staticPathOf(left)
-                    : undefined;
-                if (path !== undefined) {
-                    captureObjectLiteral(node.right, path, isAssignmentContext);
-                }
-                break;
-            }
-
-            // Object.assign(target, { ... }). A literal source's keys are
-            // always written to the target's path
+            // `Object.assign(target, ...)` always counts, even outside of an
+            // assignment context
             case "CallExpression": {
                 const assign = objectAssignCall(node);
                 const path = assign && pathOf(assign.target);
-                if (!assign || path === undefined) break;
-                for (const source of assign.sources) {
-                    if (source.type === "ObjectExpression") {
-                        captureObjectLiteral(source, path, true);
-                    }
-                }
-                break;
-            }
-
-            // const obj = { ... }. A declaration's keys are always written
-            case "VariableDeclarator": {
                 if (
-                    node.id.type === "Identifier" &&
-                    node.init?.type === "ObjectExpression" &&
-                    (node.id as EnhancedIdentifier)._isStoryVariable
-                ) {
-                    captureObjectLiteral(node.init, node.id.name, true);
-                }
+                    !assign ||
+                    path === undefined ||
+                    isGlobalObjectScope(path, isGlobalName)
+                )
+                    break;
+                const added = objectAssignOccurrences(assign, path, pathOf);
+                objectAssignTargets.push(...added.variables);
+                captureAssignedProperties(added);
                 break;
             }
         }
     });
 
     return {
-        variables: Object.values(variableTokens),
+        variables: [
+            ...Object.values(variableTokens),
+            ...objectAssignTargets,
+        ].sort((a, b) => a.at - b.at),
         properties: Object.values(propertyTokens),
     };
 }
@@ -1955,40 +2156,48 @@ function toPropertyLabel(
         prefix: property.scope,
         assigned: property.assigned,
         ...calleeFlag(property),
+        ...shorthandFlag(property),
         ...shapeFlags(property),
     };
 }
 
 /**
- * Get the keys of an object literal that a value's text assigns to a path.
+ * Describe the value that an expression's text assigns to a path: its shape
+ * and the properties it sets.
+ *
+ * Every name in the text that isn't a global is considered a story variable.
  *
  * @param text Text of the value being assigned.
  * @param path Path being assigned.
  * @param offset Offset into the document of the value's text.
  * @param document Document containing the value's text.
  * @param hostGlobals Names the story format's host provides as globals.
- * @returns The literal's keys as written property labels, or none if the
- * value isn't an object literal or can't be parsed.
+ * @returns The value's shape and the properties it sets as written property
+ * labels, or a known shape that sets none if the text doesn't parse.
  */
-export function valueTextProperties(
+export function describeValueText(
     text: string,
     path: string,
     offset: number,
     document: TextDocument,
     hostGlobals?: ReadonlySet<string>,
-): JSPropertyLabel[] {
+): { shape: ValueShape; properties: JSPropertyLabel[] } {
     const isGlobalName = globalNamePredicate(hostGlobals);
-    // Like for any assigned literal, a global's properties aren't tracked
-    if (isGlobalObjectScope(path, isGlobalName)) return [];
     try {
-        return objectLiteralProperties(
+        const { shape, properties } = describeAssignedValue(
             parseJSStrict(text, false) as acorn.AnyNode,
             path,
             storyPathOf(isGlobalName),
-            { assigned: true },
-        ).map((p) => toPropertyLabel(p, offset, document));
+        );
+        return {
+            shape,
+            // Like for any assigned literal, a global's properties aren't tracked
+            properties: isGlobalObjectScope(path, isGlobalName)
+                ? []
+                : properties.map((p) => toPropertyLabel(p, offset, document)),
+        };
     } catch {
-        return [];
+        return { shape: knownShape, properties: [] };
     }
 }
 
@@ -2170,6 +2379,9 @@ export function tokenizeJavaScript(
                 ...shorthandFlag(variable),
                 ...shapeFlags(variable),
                 ...(variable.role ? { role: variable.role } : {}),
+                ...(variable.aliasTarget !== undefined
+                    ? { aliasTarget: variable.aliasTarget }
+                    : {}),
             });
         }
         for (const property of properties) {

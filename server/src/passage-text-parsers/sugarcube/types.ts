@@ -9,8 +9,11 @@ import type { MacroInfo } from "./macros/types";
  * Kind of a SugarCube symbol.
  */
 export const OSugarCubeSymbolKind = {
-    KnownMacro: TwineSymbolKind._end + 1,
-    UnknownMacro: TwineSymbolKind._end + 2,
+    KnownMacro: TwineSymbolKind._end + 1, // Built-in macro
+    // Story macro definition (`<<widget>>` or `Macro.add`), or use of any
+    // macro that isn't built-in, including a custom macro that a T3LT config
+    // file declares (one w/no definition or declaration is an unknown macro)
+    StoryMacro: TwineSymbolKind._end + 2,
     Variable: TwineSymbolKind._end + 3,
     // Additional symbol for a variable being set (the
     // regular variable symbol will also be captured)
@@ -24,6 +27,11 @@ export const OSugarCubeSymbolKind = {
     AudioTrack: TwineSymbolKind._end + 11, // `<<cacheaudio>>` or `SimpleAudio.tracks.add` ID
     AudioGroup: TwineSymbolKind._end + 12, // `<<createaudiogroup>>` or `SimpleAudio.groups.add` ID
     Playlist: TwineSymbolKind._end + 13, // `<<createplaylist>>` or `SimpleAudio.lists.add` ID
+    // `<</name>>` closing a macro that isn't built-in.
+    StoryMacroClose: TwineSymbolKind._end + 14,
+    // Path that `Object.assign` copies sources into, recorded for the shape
+    // they give it.
+    ObjectAssignTarget: TwineSymbolKind._end + 15,
 };
 export type SugarCubeSymbolKind =
     (typeof OSugarCubeSymbolKind)[keyof typeof OSugarCubeSymbolKind];
@@ -42,9 +50,25 @@ export const scriptLocalKinds = {
  */
 export interface SugarCubeSymbol extends ProjSymbol {
     /**
-     * Whether the symbol corresponds to a container macro.
+     * Whether the symbol corresponds to a container macro, or to a story
+     * macro that may be one. An alias's symbol doesn't say; look it up with
+     * `macroContainment`.
      */
     container?: boolean;
+    /**
+     * What the symbol copies if it's an alias (`Macro.add("b", "a")`).
+     */
+    alias?: {
+        /**
+         * Name of the macro it copies, or undefined if it's unreadable.
+         */
+        target: string | undefined;
+    };
+    /**
+     * Whether the symbol is a child tag a `Macro.add` definition's `tags`
+     * names, which macros can share.
+     */
+    childTag?: boolean;
 }
 
 /**
@@ -87,6 +111,12 @@ export interface SugarCubeParsingState extends StoryFormatParsingState {
      */
     widgetArgsReferences: WidgetArgsReference[];
     api: SugarCubeParserAPI;
+    /**
+     * Is a macro built in to SugarCube? Unlike `api.allMacros()`, this leaves
+     * out custom macros. It's here because the macros' own parsing code needs
+     * it and can't import the macro list without a dependency cycle.
+     */
+    isBuiltInMacro: (name: string) => boolean;
 }
 
 /**

@@ -1,26 +1,39 @@
 import { Diagnostic } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
+import { ChangedDiagnosticsSender } from "./changed-diagnostics";
+import { ExceptionReporter } from "./exceptions";
 import { updateScriptFileIndex } from "./indexer";
 import { ParseLevel } from "./parser-types";
 import { ProjectIndex, ScriptFileRole } from "./project-index";
+import { generateScriptFileDiagnostics } from "./validator";
 
 /**
  * Everything the publisher needs from the outside world.
  */
 export interface ScriptDiagnosticsPublisherDeps {
     index: ProjectIndex;
+    /** Are diagnostics being held, as the index doesn't have the whole project yet? */
+    isHeld(): boolean;
     sendDiagnostics(uri: string, diagnostics: Diagnostic[]): void;
+    /** Told about exceptions thrown while parsing or validating a file. */
+    reportException: ExceptionReporter;
 }
 
 /**
  * Indexes `.js` script files and publishes their diagnostics.
+ *
+ * While diagnostics are held, files are indexed but nothing is published. Call
+ * `publishAll` afterwards.
  */
 export class ScriptDiagnosticsPublisher {
-    /** URIs of `.js` files whose published diagnostics aren't empty. */
-    private readonly hasDiagnostics = new Set<string>();
+    private readonly sender: ChangedDiagnosticsSender;
 
-    constructor(private readonly deps: ScriptDiagnosticsPublisherDeps) {}
+    constructor(private readonly deps: ScriptDiagnosticsPublisherDeps) {
+        this.sender = new ChangedDiagnosticsSender((uri, diagnostics) =>
+            deps.sendDiagnostics(uri, diagnostics),
+        );
+    }
 
     /**
      * Index a `.js` file and publish its diagnostics.
@@ -29,13 +42,25 @@ export class ScriptDiagnosticsPublisher {
      * @param role Role the script file plays in the project.
      */
     indexScriptFile(doc: TextDocument, role: ScriptFileRole): void {
-        updateScriptFileIndex(doc, role, ParseLevel.Full, this.deps.index);
-        const diagnostics = [...this.deps.index.getParseErrors(doc.uri)];
-        if (diagnostics.length > 0 || this.hasDiagnostics.has(doc.uri)) {
-            this.deps.sendDiagnostics(doc.uri, diagnostics);
+        updateScriptFileIndex(
+            doc,
+            role,
+            ParseLevel.Full,
+            this.deps.index,
+            undefined,
+            this.deps.reportException,
+        );
+        this.publish(doc.uri);
+    }
+
+    /**
+     * Publish every script file's diagnostics, since they can change when
+     * other files do.
+     */
+    publishAll(): void {
+        for (const uri of this.deps.index.getScriptFileUris()) {
+            this.publish(uri);
         }
-        if (diagnostics.length > 0) this.hasDiagnostics.add(doc.uri);
-        else this.hasDiagnostics.delete(doc.uri);
     }
 
     /**
@@ -44,10 +69,18 @@ export class ScriptDiagnosticsPublisher {
      */
     clearRemovedScriptDiagnostics(): void {
         const current = new Set(this.deps.index.getScriptFileUris());
-        for (const uri of this.hasDiagnostics) {
-            if (current.has(uri)) continue;
-            this.deps.sendDiagnostics(uri, []);
-            this.hasDiagnostics.delete(uri);
-        }
+        this.sender.clearWhere((uri) => !current.has(uri));
+    }
+
+    private publish(uri: string): void {
+        if (this.deps.isHeld()) return;
+        this.sender.send(
+            uri,
+            generateScriptFileDiagnostics(
+                uri,
+                this.deps.index,
+                this.deps.reportException,
+            ),
+        );
     }
 }

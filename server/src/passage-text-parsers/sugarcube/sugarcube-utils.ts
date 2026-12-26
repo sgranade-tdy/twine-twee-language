@@ -20,6 +20,8 @@ import {
     OSugarCubeSymbolKind,
     scriptLocalKinds,
     SugarCubeParsingState,
+    SugarCubeSymbol,
+    SugarCubeSymbolKind,
     WidgetArgsReference,
 } from "./types";
 
@@ -27,14 +29,42 @@ function isInScriptMacro(sugarcubeState: SugarCubeParsingState): boolean {
     return sugarcubeState.unclosedMacros.some((p) => p.name === "script");
 }
 
-// Symbol kinds for script-code names that aren't story variables
-const roleKinds: Partial<Record<ScriptOccurrenceRole, number>> =
-    scriptLocalKinds;
+/**
+ * Get the symbol kind for a use of a macro.
+ *
+ * @param name Name of the macro.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ */
+export function macroUseKind(
+    name: string,
+    sugarcubeState: SugarCubeParsingState,
+): SugarCubeSymbolKind {
+    return sugarcubeState.isBuiltInMacro(name)
+        ? OSugarCubeSymbolKind.KnownMacro
+        : OSugarCubeSymbolKind.StoryMacro;
+}
 
-// The symbol each template or audio script occurrence role stands for and
-// whether the occurrence defines it
+// Symbol kinds for occurrences in code that aren't story variables themselves
+const roleKinds: Partial<Record<ScriptOccurrenceRole, number>> = {
+    ...scriptLocalKinds,
+    "object-assign-target": OSugarCubeSymbolKind.ObjectAssignTarget,
+};
+
+// The symbol each template, audio or story macro script occurrence role
+// stands for (which can depend on the name), whether the occurrence defines
+// it, and any flags its symbol has
 const roleSymbols: Partial<
-    Record<ScriptOccurrenceRole, { kind: number; defines: boolean }>
+    Record<
+        ScriptOccurrenceRole,
+        {
+            kind: number | typeof macroUseKind;
+            defines: boolean;
+            flags?: Pick<
+                SugarCubeSymbol,
+                "container" | "childTag" | "isAliasTarget"
+            >;
+        }
+    >
 > = {
     "template-definition": {
         kind: OSugarCubeSymbolKind.Template,
@@ -45,6 +75,29 @@ const roleSymbols: Partial<
         defines: false,
     },
     ...audioRoleSymbols,
+    "macro-definition": {
+        kind: OSugarCubeSymbolKind.StoryMacro,
+        defines: true,
+    },
+    "container-macro-definition": {
+        kind: OSugarCubeSymbolKind.StoryMacro,
+        defines: true,
+        flags: { container: true },
+    },
+    "macro-alias-definition": {
+        kind: OSugarCubeSymbolKind.StoryMacro,
+        defines: true,
+    },
+    "macro-alias-target": {
+        kind: macroUseKind,
+        defines: false,
+        flags: { isAliasTarget: true },
+    },
+    "macro-child-tag-definition": {
+        kind: OSugarCubeSymbolKind.StoryMacro,
+        defines: true,
+        flags: { childTag: true },
+    },
 };
 
 /**
@@ -66,10 +119,17 @@ export function createVariableAndPropertyReferences(
     for (const v of jsTokens.variables) {
         const named = v.role !== undefined ? roleSymbols[v.role] : undefined;
         if (named !== undefined) {
-            const symbol = {
+            const symbol: SugarCubeSymbol = {
                 contents: v.contents,
                 location: v.location,
-                kind: named.kind,
+                kind:
+                    typeof named.kind === "function"
+                        ? named.kind(v.contents, sugarcubeState)
+                        : named.kind,
+                ...named.flags,
+                ...(v.role === "macro-alias-definition"
+                    ? { alias: { target: v.aliasTarget } }
+                    : {}),
             };
             if (named.defines) state.callbacks.onSymbolDefinition(symbol);
             else state.callbacks.onSymbolReference(symbol);
@@ -86,6 +146,7 @@ export function createVariableAndPropertyReferences(
                     contents: v.contents,
                     location: v.location,
                     kind,
+                    ...shapeFlags(v),
                 });
             }
             continue;
@@ -178,6 +239,7 @@ export function createVariableAndPropertyReferences(
                         ? OSugarCubeSymbolKind.PropertySet
                         : OSugarCubeSymbolKind.Property,
                 ...calleeFlag(p),
+                ...shorthandFlag(p),
                 ...shapeFlags(p),
             });
     }

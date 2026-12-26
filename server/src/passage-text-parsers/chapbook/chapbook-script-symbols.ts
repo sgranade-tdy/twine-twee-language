@@ -2,16 +2,17 @@ import * as acorn from "acorn";
 import * as acornWalk from "acorn-walk";
 
 import {
+    describeAssignedValue,
     ecmaScriptGlobals,
+    findShorthandStarts,
     memberChainProperties,
-    objectLiteralProperties,
+    objectAssignOccurrences,
     roleOccurrences,
     ScriptPropertyOccurrence,
     ScriptSymbolExtractor,
     ScriptVariableOccurrence,
-    storyVarSetArgumentShape,
 } from "../../js-parser";
-import { shapeFlags } from "../../project-index";
+import { shapeFlags, shorthandValueFlag } from "../../project-index";
 import { browserGlobals } from "../host-globals";
 import {
     createScriptAnalysis,
@@ -64,7 +65,7 @@ export function createChapbookScriptExtractor({
      * Story variables and properties only come from `engine.state.get`/`set`/`setDefault`
      * with a literal key (or a never-reassigned alias of `engine.state`). A `set`/`setDefault`
      * whose value could be an object of unknown shape marks its path opaque.
-     * The keys of a literal `Object.assign` source are written to a target w/such a path.
+     * `Object.assign` adds its sources' keys and shapes to a target w/such a path.
      * An unbound bare `config` is a story variable; every other unbound bare name is a
      * conditional reference. Escaped spellings (`g\u006FLd`) and declarations are rejected.
      */
@@ -134,24 +135,21 @@ export function createChapbookScriptExtractor({
 
         acornWalk.fullAncestor(ast, (rawNode, _, ancestors) => {
             const node = rawNode as acorn.AnyNode;
-            // A literal source's keys are written to a target w/a story path.
-            // A bare name has none since it's only a conditional reference.
+            // A bare name has no story path since it's only a conditional
+            // reference, so `Object.assign` doesn't affect it
             const assign =
                 node.type === "CallExpression"
                     ? objectAssignCall(node)
                     : undefined;
             const assignPath = assign && statePathOf(assign.target);
             if (assignPath) {
-                for (const source of assign.sources) {
-                    properties.push(
-                        ...objectLiteralProperties(
-                            source,
-                            assignPath,
-                            statePathOf,
-                            { assigned: true },
-                        ),
-                    );
-                }
+                const added = objectAssignOccurrences(
+                    assign,
+                    assignPath,
+                    statePathOf,
+                );
+                variables.push(...added.variables);
+                properties.push(...added.properties);
             }
             const call = engineStateCall(node);
             if (!call) return;
@@ -172,13 +170,18 @@ export function createChapbookScriptExtractor({
                 );
             }
             const assigned = method !== "get";
-            const value = (node as acorn.CallExpression).arguments[1];
-            const shape = assigned
-                ? storyVarSetArgumentShape(value, key.name, statePathOf)
-                : {};
+            const value = describeAssignedValue(
+                assigned
+                    ? (node as acorn.CallExpression).arguments[1]
+                    : undefined,
+                key.name,
+                statePathOf,
+            );
             let at = key.start;
             segments.forEach((segment, i) => {
-                const flag = shapeFlags(i === segments.length - 1 ? shape : {});
+                const flag = shapeFlags(
+                    i === segments.length - 1 ? value.shape : {},
+                );
                 if (i === 0) {
                     variables.push({ text: segment, at, assigned, ...flag });
                 } else {
@@ -193,17 +196,12 @@ export function createChapbookScriptExtractor({
                 }
                 at += segment.length + 1;
             });
-            if (assigned) {
-                properties.push(
-                    ...objectLiteralProperties(value, key.name, statePathOf, {
-                        assigned: true,
-                    }),
-                );
-            }
+            properties.push(...value.properties);
         });
 
         // Keyed by position so a read-and-write like `a += 1` yields one occurrence
         const bareNames = new Map<number, ScriptVariableOccurrence>();
+        const shorthandStarts = findShorthandStarts(ast);
         for (const scope of scopeManager.scopes) {
             for (const ref of scope.references) {
                 if (ref.resolved) continue;
@@ -221,6 +219,7 @@ export function createChapbookScriptExtractor({
                     text: name,
                     at: id.start,
                     assigned: false,
+                    ...shorthandValueFlag(shorthandStarts.has(id.start)),
                     ...(storyVariableNames.has(name) // Skip known not-cond-reference names
                         ? {}
                         : { role: "conditional-reference" as const }),

@@ -13,6 +13,12 @@ import {
     refuseRename,
 } from "../types";
 import {
+    findReferenceAt,
+    renamedText,
+    renameOccurrences,
+    renameProperty,
+} from "../rename-edits";
+import {
     getReferencesToSymbolAt,
     isDisqualifiedConditionalAt,
 } from "./chapbook-references";
@@ -106,8 +112,22 @@ export function generateRenames(
         index.getDefinitionAt(documentUri, position);
     if (symbol === undefined) return null;
     if (propertyKinds.includes(symbol.kind)) {
-        // Let regular rename logic take care of it as long as the new name's valid
-        return refuseInvalidPropertyName(symbol.contents, newName) ?? null;
+        const refusal = refuseInvalidPropertyName(symbol.contents, newName);
+        if (refusal !== undefined) return refusal;
+        const locations = getReferencesToSymbolAt(
+            documentUri,
+            position,
+            index,
+            true,
+        );
+        if (locations === undefined) return undefined;
+        return renameProperty(
+            symbol.contents,
+            locations,
+            index,
+            propertyKinds,
+            newName,
+        );
     }
     if (!variableKinds.includes(symbol.kind)) return null;
 
@@ -128,8 +148,9 @@ export function generateRenames(
 
     const conditionalReferences = locations.filter(
         (loc) =>
-            index.getAllReferencesAt(loc.uri, loc.range.start)?.kind ===
-            OChapbookSymbolKind.ConditionalReference,
+            findReferenceAt(symbol.contents, loc, index, [
+                OChapbookSymbolKind.ConditionalReference,
+            ]) !== undefined,
     );
     if (conditionalReferences.length > 0) {
         if (isReservedWord(newName)) {
@@ -157,11 +178,11 @@ export function generateRenames(
         }
     }
 
-    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
-    for (const location of locations) {
-        (changes[location.uri] ??= []).push(
-            TextEdit.replace(location.range, newName),
-        );
-    }
-    return changes;
+    return renameOccurrences(
+        symbol.contents,
+        locations,
+        index,
+        variableKinds,
+        (ref) => renamedText(symbol.contents, newName, ref),
+    );
 }

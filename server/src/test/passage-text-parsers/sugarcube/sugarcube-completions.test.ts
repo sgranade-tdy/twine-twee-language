@@ -126,7 +126,7 @@ function completionListAt(
         widgets.map((name) => ({
             contents: name,
             location,
-            kind: OSugarCubeSymbolKind.KnownMacro,
+            kind: OSugarCubeSymbolKind.StoryMacro,
         })),
     );
     index.setReferences(
@@ -312,6 +312,9 @@ describe("SugarCube Completions", () => {
             ["<<= temporary().|", ["tmpOther"]],
             ["<<= SugarCube.State.variables.go|", ["gold"]],
             ["<<= window.SugarCube.State.variables.go|", ["gold"]],
+            ["<<= State.active.variables.go|", ["gold"]],
+            ["<<= SugarCube.State.active.variables.go|", ["gold"]],
+            ["<<= State.active.temporary.|", []],
             ["<<= SugarCube.setup.d|", ["difficulty"]],
             ["<<= setup.d|", ["difficulty"]],
             // Not a state root
@@ -494,6 +497,104 @@ describe("SugarCube Completions", () => {
             [":: S [script]\nsetup.d|", ["difficulty"]],
             [":: S [script]\n$go|", []],
             ["<<script>>$go|", []],
+            // Through an alias
+            [
+                ":: S [script]\nconst v = State.variables; v.|",
+                ["x", "gold", "player"],
+            ],
+            [":: S [script]\nconst v = State.variables; v.go|", ["gold"]],
+            [":: S [script]\nconst v = State.variables; v.player.|", ["name"]],
+            [
+                ":: S [script]\nconst v = State.variables; v?.player?.|",
+                ["name"],
+            ],
+            [":: S [script]\nconst t = State.temporary; t.|", ["tmpOther"]],
+            [":: S [script]\nconst v = variables(); v.go|", ["gold"]],
+            [":: S [script]\nconst t = temporary(); t.|", ["tmpOther"]],
+            [
+                ":: S [script]\nconst v = SugarCube.State.variables; v.go|",
+                ["gold"],
+            ],
+            [
+                ":: S [script]\nconst v = window.SugarCube.State.variables; v.go|",
+                ["gold"],
+            ],
+            [
+                ":: S [script]\nconst v = State.active.variables; v.go|",
+                ["gold"],
+            ],
+            [
+                ":: S [script]\nconst m = State.active; m.variables.go|",
+                ["gold"],
+            ],
+            [
+                ":: S [script]\nconst { variables } = State; variables.go|",
+                ["gold"],
+            ],
+            [
+                ":: S [script]\nconst a = State.variables, b = a; b.go|",
+                ["gold"],
+            ],
+            [":: S [script]\nconst $v = State.variables; $v.go|", ["gold"]],
+            [":: S [script]\nconst s = setup; s.|", ["difficulty"]],
+            [":: S [script]\nconst s = SugarCube.setup; s.|", ["difficulty"]],
+            [
+                ':: S [script]\nSetting.addToggle("hints", {}); const s = settings; s.|',
+                ["hints"],
+            ],
+            [
+                ":: S [script]\nconst setup = State.variables; setup.go|",
+                ["gold"],
+            ],
+            // Of a variable
+            [":: S [script]\nconst p = State.variables.player; p.|", ["name"]],
+            [":: S [script]\nconst p = State.getVar('$player'); p.|", ["name"]],
+            [
+                ":: S [script]\nconst { player } = State.variables; player.|",
+                ["name"],
+            ],
+            // In half-typed code
+            [
+                ":: S [script]\nconst v = State.variables;\nif (v.|",
+                ["x", "gold", "player"],
+            ],
+            [":: S [script]\nconst v = State.variables;\nif (v.go|", ["gold"]],
+            [
+                ":: S [script]\nconst v = State.variables;\n$(document).on('x', () => { v.|",
+                ["x", "gold", "player"],
+            ],
+            [
+                ":: S [script]\nconst v = State.variables;\nif (v.|) {\n    f();\n}\nconst w = 1;",
+                ["x", "gold", "player"],
+            ],
+            [
+                ":: S [script]\nconst v = State.variables;\nv.|\nconst w = 1;",
+                ["x", "gold", "player"],
+            ],
+            [
+                ":: S [script]\nconst v = State.variables;\nv.player?.|",
+                ["name"],
+            ],
+            // Names that aren't aliases, or are reassigned or shadowed
+            [":: S [script]\nlet v = State.variables; v = {}; v.|", []],
+            [
+                ":: S [script]\nconst v = State.variables; function f(v) { v.| }",
+                [],
+            ],
+            [":: S [script]\nconst v = {}; v.|", []],
+            [":: S [script]\nconst m = State.active; m.temporary.|", []],
+            [
+                ":: S [script]\nfunction f(State) { State.variables.go| }",
+                ["gold"],
+            ],
+            ["<<script>>const v = State.variables; v.go|<</script>>", ["gold"]],
+            ["<<script>>const v = State.variables;\nif (v.go|", ["gold"]],
+            [
+                '<<widget "w">><<script>>const t = State.temporary; t.ar|<</script>>',
+                ["args"],
+            ],
+            // Not at TwineScript sites
+            ["<<script TwineScript>>const v = State.variables; v.|", []],
             // A TwineScript body has sigiled variables
             ["<<script TwineScript>>$go|", ["$gold"]],
             ["<<script TwineScript>>$player.na|", ["name"]],
@@ -627,6 +728,12 @@ describe("SugarCube Completions", () => {
                 "2.36.0",
             ],
             [':: S [script]\nStory.get("A")?.ta|', ["tags"]],
+            [
+                ':: S [script]\nStory.get("A")?.|',
+                ["id", "name", "tags", "text", "processText"],
+                "2.37.0",
+            ],
+            [':: S [script]\nconst $p = Story.get("A"); $p.ta|', ["tags"]],
             // Not at TwineScript sites
             ['<<script TwineScript>>Story.get("A").|', []],
             ['<<= Story.get("A").|', []],
@@ -725,6 +832,24 @@ describe("SugarCube Completions", () => {
                 "gold",
                 "Variable",
                 ":: S [script]\nState.variables.gold",
+            ],
+            [
+                ":: S [script]\nconst v = State.variables; v.go|ld;",
+                "gold",
+                "Variable",
+                ":: S [script]\nconst v = State.variables; v.gold;",
+            ],
+            [
+                ":: S [script]\nconst v = State.variables; v.player.|",
+                "name",
+                "Property",
+                ":: S [script]\nconst v = State.variables; v.player.name",
+            ],
+            [
+                ":: S [script]\nconst s = setup; s.d|",
+                "difficulty",
+                "Property",
+                ":: S [script]\nconst s = setup; s.difficulty",
             ],
             [
                 ":: S [script]\nprer|",
@@ -969,6 +1094,88 @@ describe("SugarCube Completions", () => {
                 }),
             ).to.eql(["def"]);
         });
+
+        // Each row is [description, text, expected labels]
+        for (const [description, text, expected] of [
+            [
+                "a copy's shape source",
+                "<<set setup.vars.tempy.descs to 1>><<set setup.vars.tempy.dark to 1>><<set setup.vars.tempy.x to 1>>\n" +
+                    "<<set _v to setup.vars.tempy>><<set $tempy.descs to _v.d|",
+                ["dark", "descs"],
+            ],
+            [
+                "a copy's shape source, listing a name it shares once",
+                "<<set $player.hp to 1>><<print $player.mp>>\n" +
+                    "<<set _p to $player>><<set _p.hp to 2>><<set _p.extra to 1>><<print _p.|",
+                ["extra", "hp", "mp"],
+            ],
+            [
+                "a chain of shape sources",
+                "<<set $player.hp to 1>><<set _p to $player>><<set _q to _p>><<print _q.|",
+                ["hp"],
+            ],
+            [
+                "a cycle of shape sources",
+                "<<set _a to _b>><<set _b to _a>><<set _b.x to 1>><<print _a.|",
+                ["x"],
+            ],
+            [
+                "an ancestor's shape source",
+                "<<set setup.vars.tempy.descs.long to 1>>\n" +
+                    "<<set _v to setup.vars.tempy>><<print _v.descs.|",
+                ["long"],
+            ],
+            [
+                "a property's own shape source",
+                "<<set $x.y to 1>><<set _v to setup.vars.tempy>><<set _v.descs to $x>><<print _v.descs.|",
+                ["y"],
+            ],
+            [
+                "clone() and object spread",
+                "<<set $a.one to 1>><<set $b.two to 1>>\n" +
+                    "<<set _c to clone($a)>><<set _c to {...$b}>><<print _c.|",
+                ["one", "two"],
+            ],
+            [
+                "an opaque shape source",
+                "<<set $player to fn()>><<set $player.hp to 1>><<set _p to $player>><<print _p.|",
+                ["hp"],
+            ],
+            [
+                "a shape source in script code",
+                "<<set $player.hp to 1>><<set _p to $player>><<run State.temporary.p.|",
+                ["hp"],
+            ],
+            [
+                "a story variable's shape source in script code",
+                "<<set $player.hp to 1>><<set $p to $player>><<run State.variables.p.|",
+                ["hp"],
+            ],
+        ] as const) {
+            it(`should suggest properties through ${description}`, () => {
+                expect(
+                    completionLabelsAt(text, undefined, emptyProject),
+                ).to.have.members(expected);
+            });
+        }
+
+        // Each row is [description, text]
+        for (const [description, text] of [
+            [
+                "a copy's properties",
+                "<<set $player.hp to 1>><<set _p to $player>><<set _p.extra to 1>><<print $player.|",
+            ],
+            [
+                "a sibling copy's shape source",
+                "<<set $player.hp to 1>><<set $enemy.sword to 1>><<set _p to $player>><<set _p to $enemy>><<print $player.|",
+            ],
+        ] as const) {
+            it(`shouldn't suggest properties through ${description}`, () => {
+                expect(
+                    completionLabelsAt(text, undefined, emptyProject),
+                ).to.have.members(["hp"]);
+            });
+        }
     });
 
     describe("Macros", () => {

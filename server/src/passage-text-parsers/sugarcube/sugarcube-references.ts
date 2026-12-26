@@ -1,6 +1,8 @@
 import { Location, Position } from "vscode-languageserver";
 
 import { ProjectIndex } from "../../project-index";
+import { isCustomMacro } from "./macros";
+import { storyMacroExists } from "./sugarcube-story-macros";
 import { OSugarCubeSymbolKind, scriptLocalKinds } from "./types";
 
 const linkedTypes = {
@@ -10,8 +12,14 @@ const linkedTypes = {
     [OSugarCubeSymbolKind.PropertySet]: OSugarCubeSymbolKind.Property,
 };
 
-// Kinds recorded only for the script-local declaration check.
-const scriptLocalKindList: readonly number[] = Object.values(scriptLocalKinds);
+// Kinds that can't be navigated from or renamed: ones recorded only for the
+// script-local declaration check, story macro closing tags, and the shapes of
+// `Object.assign` targets
+const nonNavigableKinds: readonly number[] = [
+    ...Object.values(scriptLocalKinds),
+    OSugarCubeSymbolKind.StoryMacroClose,
+    OSugarCubeSymbolKind.ObjectAssignTarget,
+];
 
 /**
  * Can the symbol at a position be renamed?
@@ -25,9 +33,20 @@ export function isRenamableAt(
     position: Position,
     index: ProjectIndex,
 ): boolean {
-    const kind = index.getAllReferencesAt(documentUri, position)?.kind;
-    // Names recorded only for the script-local declaraction check can't be renamed
-    return kind === undefined || !scriptLocalKindList.includes(kind);
+    const refs = index.getAllReferencesAt(documentUri, position);
+    if (refs === undefined) return true;
+    // Built-in macros aren't defined in the story, and custom macros may not
+    // be. One that the story also defines is renamed in its config, too.
+    if (refs.kind === OSugarCubeSymbolKind.StoryMacro) {
+        return (
+            !isCustomMacro(refs.contents) ||
+            storyMacroExists(refs.contents, index)
+        );
+    }
+    return (
+        !nonNavigableKinds.includes(refs.kind) &&
+        refs.kind !== OSugarCubeSymbolKind.KnownMacro
+    );
 }
 
 export function getReferencesToSymbolAt(
@@ -45,8 +64,8 @@ export function getReferencesToSymbolAt(
         includeDeclaration,
     );
     const kind = refs?.kind;
-    // Don't return script-local names as we can't do anything with them
-    if (kind !== undefined && scriptLocalKindList.includes(kind))
+    // Don't return non-navigable kinds as we can't do anything with them
+    if (kind !== undefined && nonNavigableKinds.includes(kind))
         return undefined;
     if (
         refs === undefined ||

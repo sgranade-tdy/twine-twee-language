@@ -28,7 +28,7 @@
                     "default": [
                         "include"
                     ],
-                    "description": "Paths (relative to the project's root) whose contents will be included as-is alongside the built story.",
+                    "description": "Files and folders (relative to the project's root) to be copied as-is alongside the built story. A folder includes everything in it. Supports glob patterns; matching files keep their folder structure below the part of the path before the first wildcard.",
                     "type": "array",
                     "items": {
                         "type": "string",
@@ -127,14 +127,14 @@
                             "no-array-dereferencing-mid-expression",
                             "no-evaluation-directive",
                             "no-for-in-of",
+                            "no-macro-named-after-built-in",
+                            "no-multiple-macro-definitions",
                             "no-multiple-media-passage-tags",
-                            "no-multiple-widget-definitions",
                             "no-spaces-after-modifiers",
                             "no-spaces-before-modifiers",
                             "no-spaces-in-custom-insert-match",
                             "no-spaces-in-insert-properties",
                             "no-spaces-in-variable-names",
-                            "no-widget-with-built-in-macro-name",
                             "non-numeric-engine-extension-version",
                             "not-available-yet",
                             "not-exported",

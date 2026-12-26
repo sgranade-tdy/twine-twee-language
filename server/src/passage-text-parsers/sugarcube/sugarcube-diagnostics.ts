@@ -12,105 +12,126 @@ import {
 import { ProjectIndex } from "../../project-index";
 import { generateNeverAssignedToDiagnostics } from "../assignments";
 import { generateScriptLocalDeclarationDiagnostics } from "../script-local-declarations";
-import { allBuiltInMacros, allMacros } from "./macros";
+import { allMacros, isBuiltInChildTag, isBuiltInMacro } from "./macros";
 import {
     builtinVars,
     builtInVarsAndProperties,
+    prototypeMethodNames,
     storyDataObjects,
 } from "./sugarcube-api";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
+import { isStoryMacroEndTag } from "./sugarcube-macro-containment";
+import { isChildTag, storyMacroExists } from "./sugarcube-story-macros";
 import { OSugarCubeSymbolKind } from "./types";
 
 /**
- * Generate diagnostics involving macros.
+ * Generate diagnostics for story macro definitions that SugarCube throws on.
  *
- * @param document Document to validate and generate diagnostics against.
+ * @param uri URI of the document to generate diagnostics for.
  * @param index Index of the Twine project.
- * @param text Text of the document.
  * @returns List of diagnostic messages.
  */
-function generateMacroDiagnostics(
-    document: TextDocument,
+function generateMacroDefinitionDiagnostics(
+    uri: string,
     index: ProjectIndex,
 ): Diagnostic[] {
+    const macroDefs =
+        index.getDefinitions(uri, OSugarCubeSymbolKind.StoryMacro) ?? [];
+    if (macroDefs.length === 0) return [];
+
     const diagnostics: Diagnostic[] = [];
-    const macros = allMacros();
-    const builtInMacros = allBuiltInMacros();
-    const allMacroDefs = getSugarCubeDefinitions(
-        OSugarCubeSymbolKind.KnownMacro,
+    const storyMacroDefs = getSugarCubeDefinitions(
+        OSugarCubeSymbolKind.StoryMacro,
         index,
     );
-    const definedMacroNames = allMacroDefs.map((d) => d.contents);
 
-    // Check for bad macro (widget) definitions
-    const localMacroDefs = index.getDefinitions(
-        document.uri,
-        OSugarCubeSymbolKind.KnownMacro,
-    );
-    if (localMacroDefs?.length) {
-        for (const macroDef of localMacroDefs) {
-            // See if we're undefined and don't have the same name as a built-in macro
-            if (
-                builtInMacros[macroDef.contents] !== undefined &&
-                !index.diagnosticIsDisabled(
-                    document.uri,
-                    DiagnosticCodes.SugarCubeNoWidgetWithBuiltInMacroName,
-                    macroDef.location.range,
-                )
-            ) {
-                diagnostics.push(
-                    createDiagnosticFromRange(
-                        DiagnosticCodes.SugarCubeNoWidgetWithBuiltInMacroName,
-                        macroDef.location.range,
-                    ),
-                );
-            } else {
-                // See if we got defined twice
-                const ndx1 = definedMacroNames.indexOf(macroDef.contents);
-                const ndx2 = definedMacroNames.lastIndexOf(macroDef.contents);
-                if (
-                    ndx1 !== ndx2 &&
-                    !index.diagnosticIsDisabled(
-                        document.uri,
-                        DiagnosticCodes.SugarCubeNoMultipleWidgetDefinitions,
-                        macroDef.location.range,
-                    )
-                ) {
-                    const diagnostic = createDiagnosticFromRange(
-                        DiagnosticCodes.SugarCubeNoMultipleWidgetDefinitions,
-                        macroDef.location.range,
-                    );
-                    // Find the other location where it's been defined
-                    let loc = allMacroDefs[ndx1].location;
-                    if (
-                        loc.uri === macroDef.location.uri &&
-                        loc.range.start.line ===
-                            macroDef.location.range.start.line &&
-                        loc.range.start.character ===
-                            macroDef.location.range.start.character
-                    ) {
-                        loc = allMacroDefs[ndx2].location;
-                    }
-                    diagnostic.relatedInformation = [
-                        DiagnosticRelatedInformation.create(
-                            loc,
-                            `Other definition of "${macroDef.contents}"`,
-                        ),
-                    ];
-                    diagnostics.push(diagnostic);
-                }
-            }
+    for (const macroDef of macroDefs) {
+        const { contents: name, location } = macroDef;
+        // SugarCube allows the names of built-in child tags as child tags
+        const clashesWithBuiltIn =
+            isBuiltInMacro(name) &&
+            !(isChildTag(macroDef) && isBuiltInChildTag(name));
+        if (
+            clashesWithBuiltIn &&
+            !index.diagnosticIsDisabled(
+                uri,
+                DiagnosticCodes.SugarCubeNoMacroNamedAfterBuiltIn,
+                location.range,
+            )
+        ) {
+            diagnostics.push(
+                createDiagnosticFromRange(
+                    DiagnosticCodes.SugarCubeNoMacroNamedAfterBuiltIn,
+                    location.range,
+                ),
+            );
+            continue;
+        }
+
+        // See if we got defined twice. Macros can share child tags, so two
+        // child tags don't clash.
+        const other = storyMacroDefs.find(
+            (d) =>
+                d.contents === name &&
+                !(isChildTag(d) && isChildTag(macroDef)) &&
+                !(
+                    d.location.uri === location.uri &&
+                    d.location.range.start.line === location.range.start.line &&
+                    d.location.range.start.character ===
+                        location.range.start.character
+                ),
+        );
+        if (
+            other !== undefined &&
+            !index.diagnosticIsDisabled(
+                uri,
+                DiagnosticCodes.SugarCubeNoMultipleMacroDefinitions,
+                location.range,
+            )
+        ) {
+            const diagnostic = createDiagnosticFromRange(
+                DiagnosticCodes.SugarCubeNoMultipleMacroDefinitions,
+                location.range,
+            );
+            diagnostic.relatedInformation = [
+                DiagnosticRelatedInformation.create(
+                    other.location,
+                    `Other definition of "${name}"`,
+                ),
+            ];
+            diagnostics.push(diagnostic);
         }
     }
 
-    // See if we have unknown macros
+    return diagnostics;
+}
+
+/**
+ * Generate diagnostics involving macros. In script files, the only macro uses
+ * are the targets of aliases (`Macro.add("b", "a")`).
+ *
+ * @param uri URI of the document to generate diagnostics for.
+ * @param index Index of the Twine project.
+ * @returns List of diagnostic messages.
+ */
+export function generateMacroDiagnostics(
+    uri: string,
+    index: ProjectIndex,
+): Diagnostic[] {
+    const diagnostics = generateMacroDefinitionDiagnostics(uri, index);
+    const macros = allMacros();
+
+    // Unknown macros are story macro uses with no story macro definition. A
+    // use can be a closing tag (`<<endname>>`), but an alias's target can't.
     for (const macroRef of index.getReferences(
-        document.uri,
-        OSugarCubeSymbolKind.UnknownMacro,
+        uri,
+        OSugarCubeSymbolKind.StoryMacro,
     ) ?? []) {
         if (
             macros[macroRef.contents] === undefined &&
-            definedMacroNames.indexOf(macroRef.contents) === -1
+            !storyMacroExists(macroRef.contents, index) &&
+            (macroRef.isAliasTarget ||
+                !isStoryMacroEndTag(macroRef.contents, index, macros))
         ) {
             diagnostics.push(
                 ...referencesToDiagnostics(
@@ -145,9 +166,11 @@ export function generateDiagnostics(
             variableSetKind: OSugarCubeSymbolKind.VariableSet,
             propertyKind: OSugarCubeSymbolKind.Property,
             propertySetKind: OSugarCubeSymbolKind.PropertySet,
+            objectAssignTargetKind: OSugarCubeSymbolKind.ObjectAssignTarget,
             builtInVariables: builtinVars,
             builtInProperties: builtInVarsAndProperties,
             indexedBuiltInVariables: storyDataObjects,
+            builtInMethodNames: prototypeMethodNames,
             message:
                 "This isn't set in any <<set>> macro, setter link, or JavaScript section; make sure you've spelled it correctly.",
         }),
@@ -163,7 +186,7 @@ export function generateDiagnostics(
         }),
     );
     // Check for unrecognized macros
-    diagnostics.push(...generateMacroDiagnostics(document, index));
+    diagnostics.push(...generateMacroDiagnostics(document.uri, index));
 
     return diagnostics;
 }

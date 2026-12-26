@@ -118,6 +118,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["widget"];
 
@@ -131,7 +132,7 @@ describe("SugarCube Macros", () => {
                             "fake-uri",
                             Range.create(1, 1, 1, 6),
                         ),
-                        kind: OSugarCubeSymbolKind.KnownMacro,
+                        kind: OSugarCubeSymbolKind.StoryMacro,
                         container: false,
                     },
                 ]);
@@ -155,6 +156,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["widget"];
 
@@ -173,7 +175,7 @@ describe("SugarCube Macros", () => {
                             "fake-uri",
                             Range.create(1, 1, 1, 6),
                         ),
-                        kind: OSugarCubeSymbolKind.KnownMacro,
+                        kind: OSugarCubeSymbolKind.StoryMacro,
                         container: true,
                     },
                 ]);
@@ -196,6 +198,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["widget"];
 
@@ -230,6 +233,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["if"];
                 const kids: MacroLocationInfo[] = [
@@ -271,6 +275,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -315,6 +320,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -372,6 +378,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -430,6 +437,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -488,6 +496,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -525,6 +534,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -557,6 +567,7 @@ describe("SugarCube Macros", () => {
                     widgetMacroRanges: [],
                     widgetArgsReferences: [],
                     api,
+                    isBuiltInMacro: uut.isBuiltInMacro,
                 };
                 const macro = uut.allMacros()["for"];
 
@@ -575,6 +586,13 @@ describe("SugarCube Macros", () => {
 
     describe("custom macros and enums", () => {
         describe("add/delete", () => {
+            // Custom macros are global
+            afterEach(() => {
+                for (const uri of ["uri-1", "uri-2", "uri-3"]) {
+                    uut.removeCustomMacroDocument(uri);
+                }
+            });
+
             it("should make available custom macros from all documents in the all() function", () => {
                 const firstMacro = buildMacroInfo({ name: "first" });
                 const secondMacro = buildMacroInfo({
@@ -681,6 +699,62 @@ describe("SugarCube Macros", () => {
 
                 expect(result["first"]).to.be.undefined;
                 expect(result["second"]).to.eql(secondMacro);
+            });
+
+            const removeNumEnum: [string, () => void][] = [
+                [
+                    "is edited away",
+                    () =>
+                        uut.setCustomMacrosAndEnums("uri-1", {
+                            macros: [],
+                            enums: {},
+                        }),
+                ],
+                [
+                    "goes away with its document",
+                    () => uut.removeCustomMacroDocument("uri-1"),
+                ],
+            ];
+            for (const [how, removeEnum] of removeNumEnum) {
+                it(`should re-resolve other documents' parameters when an enum ${how}`, () => {
+                    uut.setCustomMacrosAndEnums("uri-1", {
+                        macros: [],
+                        enums: { num: "number" },
+                    });
+                    uut.setCustomMacrosAndEnums("uri-2", {
+                        macros: [{ name: "first", arguments: ["%num%"] }],
+                        enums: {},
+                    });
+                    const before = uut.allMacros()["first"].parsedArguments;
+
+                    removeEnum();
+
+                    expect(before).to.be.instanceOf(Parameters);
+                    expect(uut.allMacros()["first"].parsedArguments).to.be
+                        .undefined;
+                });
+            }
+
+            it("should re-resolve a macro that another document's macro was overriding", () => {
+                const macro = { name: "first", arguments: ["%num%"] };
+                uut.setCustomMacrosAndEnums("uri-1", {
+                    macros: [macro],
+                    enums: {},
+                });
+                uut.setCustomMacrosAndEnums("uri-2", {
+                    macros: [{ name: "first" }],
+                    enums: {},
+                });
+                uut.setCustomMacrosAndEnums("uri-3", {
+                    macros: [],
+                    enums: { num: "number" },
+                });
+
+                uut.removeCustomMacroDocument("uri-2");
+
+                expect(
+                    uut.allMacros()["first"].parsedArguments,
+                ).to.be.instanceOf(Parameters);
             });
         });
 
