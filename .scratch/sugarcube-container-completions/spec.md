@@ -1,0 +1,97 @@
+# Completing and closing SugarCube container macros
+
+**Status:** ready-for-agent
+
+## Problem
+
+In a SugarCube passage (`|` is the cursor):
+
+- Completing `<<for` gives `<<for>>|<</for>>`, so the author has to back up to type the loop's arguments. `<<if>>` and `<<switch>>` do the same. `macroCandidate` (`server/src/passage-text-parsers/sugarcube/sugarcube-completions.ts`) has a template with the cursor in the arguments, but uses it only for macros whose `MacroInfo.arguments` is truthy. These three leave it undefined because they validate their arguments another way.
+- After typing `<<for _i range 3>>` by hand, nothing offers `<</for>>`. The server does have that completion (the `after-macro` site), but `>` isn't a trigger character, so only Ctrl+Space shows it.
+- The `after-macro` completion offers `<</if>>` even in `<<if $x>>|<</if>>`, and never offers a closing tag for container widgets, as the classifier's `MacroRef.info` covers only known macros.
+- Pressing Enter between the tags doesn't indent the body.
+
+## Decisions
+
+### Templates
+
+A container's name completion inserts a snippet with a tab stop in the arguments and a final one in the body, so Tab goes from one to the other.
+
+| Container | Inserted text |
+| --- | --- |
+| Requires arguments (`<<if>>`, `<<switch>>`, `<<link>>`, ...) | `<<if ${1}>>${0}<</if>>` |
+| `<<for>>` | Same. Its arguments are optional, but an empty `<<for>>` is rare. |
+| `<<do>>` (optional arguments) | `<<do${1}>>${0}<</do>>` |
+| Unknown arguments: story macros, and custom macros with no `parameters` | `<<box${1}>>${0}<</box>>` |
+| `<<script>>` | `<<script>>${0}<</script>>`. Its language argument is rare, and code typed into the tag would be a mess. |
+| No arguments (`<<nobr>>`, `<<silent>>`, `<<silently>>`, `<<done>>`) | `<<nobr>>${0}<</nobr>>` |
+
+With no space before the stop, an author types a space to add arguments or presses Tab to skip them.
+
+### One line only
+
+Inserted text never contains a newline. SugarCube turns each newline in a container body into a `<br>` unless `nobr` applies (`<<for>>` trims a few, `<<if>>` none), so a multi-line template would change the story's output.
+
+Instead, Enter between an opening tag and a closing tag puts the body on its own indented line. The editor does this through an `onEnterRules` entry, so it works however the tags were typed.
+
+### When a container is unclosed
+
+Everything that inserts a closing tag uses one rule. Take the open containers of that name at the cursor, including the one being typed or completed. Read forward to the end of the passage, pairing up same-name tags that open and close after the cursor. The container is **unclosed** if fewer closing tags are left over than there are open containers.
+
+| Text | Unclosed? |
+| --- | --- |
+| `<<if $a>>\|` | Yes |
+| `<<if $a>>\|x<</if>>` | No |
+| `<<if $a>><<if $b>>\|<</if>>` | Yes |
+| `<<if $a>>\|x<</if>> <<if $c>>y` | No (the later `<<if>>` doesn't count) |
+| `<<if $a>>\|<<if $b>>x<</if>>` | Yes |
+
+`<<endif>>` counts as a closing tag. Tags that SugarCube wouldn't run (in comments, strings and other unparsed text) don't count.
+
+### Offering closing tags
+
+- **After an opening tag** (`<<if $x>>|`): offer `<</if>>` only if the container is unclosed. Include story macros that are containers.
+- **After `<<`**: if the innermost open container is unclosed, offer `/name` ahead of the other macros. Accepting it completes `<</name>>`. It's first only until a letter is typed. After `<<fo`, the client ranks by match, so `for` comes first, and nesting a `<<for>>` in another stays easy.
+- **After `<</`**: unchanged. Offer every open container, innermost first.
+- **Completing a name whose closing tag exists** (`<<|>>x<</if>>`): keep the arguments' tab stop but leave out the closing tag.
+
+### Inserting the closing tag automatically
+
+When the author types the `>>` that ends an unclosed container's opening tag, insert its closing tag after the cursor. The result matches the template.
+
+- Only for a typed `>`, not for paste, undo or redo, and only with a single cursor.
+- Only if the next character is whitespace, the end of the line, or the start of a `<<` tag. Typing `<<if $x>>` directly before other text usually means wrapping that text.
+- One undo removes only the closing tag.
+
+A `>` trigger character was rejected. Its popup would accept on Enter by default, so pressing Enter for a new line would insert the closing tag instead.
+
+### Extra `>>`
+
+VS Code doesn't type over a `>>` that a snippet inserted, so typing `>>` in a template gives `<<for x>>|>><</for>>`. The extension deletes the second `>>`.
+
+### Setting
+
+`twineTweeLanguage.sugarCube.autoCloseContainerMacros` (boolean, default `true`) controls automatic insertion and removing the extra `>>`. It doesn't affect completions or Enter.
+
+## Findings from VS Code 1.91.1 and 1.151.1
+
+Tested with a throwaway extension that used this repo's SugarCube language configuration:
+
+- VS Code auto-closes `<<` to `<<|>>`. Typing over that `>>` still sends a change event for each `>`, with `rangeLength` 1. With no auto-closed `>>`, `rangeLength` is 0. Handle both.
+- After `insertSnippet("$0<</for>>")`, 1.91.1 left the cursor before the closing tag and 1.151.1 reported it after. This may be a timing quirk of the test. Set the cursor explicitly and test both versions.
+- An `onEnterRules` entry with `indentOutdent` works, including straight after tabbing to a snippet's final stop. A `beforeText` that uses `[^>]*` misses `<<if $a > 1>>`.
+
+## Work Order
+
+02, 04, 01, 03, 05, 06.
+
+- 02 and 04 have no blockers and fix the most common annoyances.
+- 04 also adds typing tests in real VS Code, which 05 and 06 need.
+- 01 comes before 03 and 05, which use its rule. It rebases on 02's change to `macroCandidate`.
+- 06 needs both 02 and 05.
+
+## Out of Scope
+
+- Chapbook.
+- Indenting on Enter when no closing tag follows. Automatic insertion makes this rare, and an editor rule can't recognize the project's own containers.
+- Outdenting `<<else>>`, `<<case>>` and similar tags. See `../sugarcube-child-tag-outdent/spec.md`.
