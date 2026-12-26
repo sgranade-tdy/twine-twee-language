@@ -46,4 +46,16 @@
 			"end": "^\\s*<!--\\s*#?endregion\\b"
 		}
 	},
+	// Put the body on its own line when Enter is pressed between container tags.
+	// Once the server lists the known macros, `sc2EnterRules()` in
+	// `client/src/sc2-enter-rules.ts` replaces this. A unit test checks that the two agree.
+	"onEnterRules": [
+		{
+			// An opening tag. Its arguments can have a `>`, and a `>>` in a string.
+			// The second set of arguments is for unpaired quotes, like `[[Don't go]]`.
+			"beforeText": "<<[A-Za-z][\\w-]*(?:\\s(?:(?:\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|`(?:\\\\.|[^`\\\\])*`|[^>\"'`]|>(?!>))*|(?:[^>]|>(?!>))*))?>>\\s*$",
+			"afterText": "^\\s*<<(?:/[A-Za-z][\\w-]*)\\s*>>",
+			"action": { "indent": "indentOutdent" }
+		}
+	],
 }

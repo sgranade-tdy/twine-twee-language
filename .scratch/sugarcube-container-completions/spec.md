@@ -80,6 +80,7 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 - VS Code auto-closes `<<` to `<<|>>`. Typing over that `>>` still sends a change event for each `>`, with `rangeLength` 1. With no auto-closed `>>`, `rangeLength` is 0. Handle both.
 - After `insertSnippet("$0<</for>>")`, 1.91.1 left the cursor before the closing tag and 1.151.1 reported it after. This may be a timing quirk of the test. Set the cursor explicitly and test both versions.
 - An `onEnterRules` entry with `indentOutdent` works, including straight after tabbing to a snippet's final stop. A `beforeText` that uses `[^>]*` misses `<<if $a > 1>>`.
+- `onEnterRules` that the extension registers replace the JSON's, so `client/src/sc2-enter-rules.ts` has the same rule. See ticket 04.
 
 ## Work Order
 
