@@ -87,7 +87,7 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 
 ## Work Order
 
-02, 04, 01, 03, 05, 06, 07, 08.
+02, 04, 01, 03, 05, 06, 07, 08, 09, 10.
 
 - 02 and 04 have no blockers and fix the most common annoyances.
 - 04 also adds typing tests in real VS Code, which 05 and 06 need.
@@ -95,6 +95,7 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 - 06 needs both 02 and 05.
 - 07 came out of 05's review. It has no blockers but is minor.
 - 08 came out of 06. It has no blockers.
+- 09 and 10 came out of 07's review. They cover parsing, not container completions. 10 needs 09.
 
 ## Out of Scope
 
