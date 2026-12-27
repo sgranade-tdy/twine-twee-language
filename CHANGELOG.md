@@ -11,9 +11,9 @@ Changes to the extension.
 
 ### Changed
 
-- SugarCube: Completing the name of a container macro that can take arguments, like `<<if>>`, `<<for>>`, or a container widget, now leaves the cursor in its arguments, and Tab moves it between the opening and closing tags. `<<script>>` still puts the cursor between the tags, as its argument is rarely used.
+- SugarCube: Completing the name of a container macro that can take arguments, like `<<if>>`, `<<for>>`, or a container widget, now leaves the cursor in its arguments. If the completion added the closing tag, Tab then moves the cursor between the opening and closing tags. `<<script>>` still puts the cursor between the tags, as its argument is rarely used.
 - SugarCube: Pressing Enter between a container macro's opening and closing tags now puts the cursor on an indented line of its own for every container, including widgets and macros that your scripts add. If both tags are on one line with text between the cursor and either one, you get an ordinary new line. That includes text after a tag like `<<else>>`.
-- SugarCube: Completions now add a closing tag like `<</if>>` only if the container macro doesn't already have one. This applies both to completing a container macro's name and to the closing tag offered right after an opening tag. The closing tag is now also offered after container widgets and container macros that your scripts add.
+- SugarCube: Completions now add a closing tag like `<</if>>` only if the container macro doesn't already have one. This applies both to completing a container macro's name and to the closing tag offered right after an opening tag. If the closing tag's already there, completing a macro that can take arguments fills in only its name, so typing `>>` after the arguments doesn't leave an extra `>` or `>>`. The closing tag is now also offered after container widgets and container macros that your scripts add.
 - SugarCube: Typing `<<` inside a container macro that has no closing tag now lists its closing tag, like `/if`, ahead of the other macros.
 
 ### Fixed
