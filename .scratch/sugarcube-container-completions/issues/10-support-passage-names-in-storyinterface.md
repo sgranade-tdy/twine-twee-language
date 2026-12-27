@@ -2,9 +2,11 @@
 
 **What to build:** SugarCube shows passages in the `StoryInterface` elements that name them in a `data-passage` or `data-init-passage` attribute. The extension completes only the first and indexes neither, so renaming a passage breaks the interface without warning. Complete and index both.
 
-**Blocked by:** 09 (both change how the parser handles `StoryInterface`)
+**Blocked by:** none (09 is done)
 
 **Status:** ready-for-agent
+
+**Start here:** `parsePassageText` and `checkPassageTags` (`sugarcube-parser.ts`), `isNonMarkupPassage` (`sugarcube-special-names.ts`), and `classifyCompletionContext` and `dataPassageSiteAt` (`sugarcube-completion-context.ts`).
 
 **Seams:** the tables of cases in `sugarcube-completions.test.ts`, and `sugarcube-parser.test.ts` for the references.
 

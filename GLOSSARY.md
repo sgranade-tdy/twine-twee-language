@@ -260,6 +260,13 @@ follow it. _Avoid_: "alias", which is a local binding to the same object.
 
 ## SugarCube markup
 
+**Non-markup passage**: a passage whose text SugarCube never reads as markup,
+because it's something else (a `script` or `stylesheet` passage, a media
+passage, `StoryData`, `StoryTitle`, or `StoryInterface`, which is HTML) or
+because it's skipped (tagged `annotation` or `Twine.private`). Its name and tags
+still count as the project's. _Avoid_: "raw passage", "ignored passage", which
+fits only the skipped ones.
+
 **Container body**: the text between a SugarCube container macro's opening
 tag and the closing tag that ends it. A `<<script>>` body is a container
 body whose text is code, not markup. _Avoid_: "contents", "inner text".

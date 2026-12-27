@@ -4,7 +4,7 @@
 
 **Blocked by:** none (07 is done)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Start here:** `isNonMarkupPassage`, `nonMarkupPassageNames` and `nonMarkupPassageTags` (`sugarcube-completion-context.ts`), `findSpecialTag` and `completableNames` (`sugarcube-special-names.ts`), and `parsePassageText`, `checkPassageTags` and `checkForSpecialPassages` (`sugarcube-parser.ts`).
 
@@ -21,10 +21,10 @@
 
 ## Acceptance
 
-- [ ] `<<set $zz to 1>>[[Nope]]` in an `annotation`, `Twine.private` or media passage gives no variable, macro or passage references, and no diagnostics
-- [ ] Those passages' names and tags are still indexed
-- [ ] The diagnostics for unsupported media tags, more than one media tag, and special passages and tags that are deprecated or unsupported still work
-- [ ] The parser and `classifyCompletionContext` use the same function
-- [ ] `annotation`, `Twine.private` and `StoryData` aren't newly offered as names or tags
-- [ ] Stylesheets, scripts and `StoryInterface` parse as before
-- [ ] CHANGELOG entry
+- [x] `<<set $zz to 1>>[[Nope]]` in an `annotation`, `Twine.private` or media passage gives no variable, macro or passage references, and no diagnostics
+- [x] Those passages' names and tags are still indexed
+- [x] The diagnostics for unsupported media tags, more than one media tag, and special passages and tags that are deprecated or unsupported still work
+- [x] The parser and `classifyCompletionContext` use the same function
+- [x] `annotation`, `Twine.private` and `StoryData` aren't newly offered as names or tags
+- [x] Stylesheets, scripts and `StoryInterface` parse as before
+- [x] CHANGELOG entry
