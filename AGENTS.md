@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked as local Markdown files under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Issues are tracked as local Markdown files under `.scratch/`. Read `docs/agents/issue-tracker.md` before writing a spec, and before starting or finishing a ticket.
 
 ### Triage labels
 
@@ -20,7 +20,7 @@ How story variables and properties get from code to the index, stage by stage. R
 
 `npm test` runs the whole suite. `.mocharc.json` lists every test file under `spec`, so `npx mocha --require tsx <file>` also runs all of them. To run one file, bypass the config: `npx mocha --no-config --extension ts --require tsx server/src/test/<file>.test.ts` (`--import=tsx` fails on tests that import `validator.ts`).
 
-`npm run test:vscode` runs the startup tests (`client/vscode-tests`) in real VS Code, which `npm test` doesn't. Run it after changing `extension.ts`, the build tasks or how the config loads. On Linux without a display, prefix it with `xvfb-run -a`. To test the oldest VS Code that `package.json` allows, add `-- minimum`.
+`npm run test:vscode` runs the startup tests (`client/vscode-tests`) in real VS Code, which `npm test` doesn't. Run it after changing `extension.ts`, the build tasks or how the config loads. On Linux without a display, prefix it with `xvfb-run -a`. To test the oldest VS Code that `package.json` allows, add `-- minimum`. To run only some suites, list them after the version, as in `-- stable scripts`.
 
 ### Upstream T3LT changes
 
