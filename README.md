@@ -46,6 +46,7 @@ A VS Code extension for [Twine] (using the [Twee3] format) and the [Chapbook] an
 - Warnings about features that are deprecated or that your version of SugarCube doesn't have yet, with Quick Fixes for some deprecated ones
 - Support for macros
     - Autocomplete (both names and arguments)
+    - Automatically adds a container macro's closing tag, like `<</if>>`, when you type its opening tag. To turn this off, use the `twineTweeLanguage.sugarCube.autoCloseContainerMacros` setting.
     - Hover information
     - Highlight references to macros
     - Support for custom macros

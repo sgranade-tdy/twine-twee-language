@@ -69,6 +69,8 @@ const projects: Record<string, Record<string, string>> = {
         }),
         "story/story.twee":
             ':: StoryTitle\nTest Story\n\n:: StoryData\n{"ifid": "11111111-DEFA-4F70-B7A2-27742230C0FC", "format": "SugarCube", "format-version": "2.37.3", "start": "Start"}\n\n:: Start\n<<set $gold to 1>>\n',
+        "story/typing.twee":
+            ':: Box [widget]\n<<widget "box" container>>_contents<</widget>>\n\n:: Typing\n',
         "story/script.js": aliasScript,
         "elsewhere/other.js": aliasScript,
         // Keeps the extension from offering to download it
