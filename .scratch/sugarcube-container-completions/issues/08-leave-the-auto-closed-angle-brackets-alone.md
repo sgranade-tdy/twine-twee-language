@@ -4,7 +4,7 @@
 
 **Blocked by:** none (06 is done)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Start here:** `generateMacroNameCompletions` (its `macroCandidate` and `snippetRange`), `argumentStops` and `closingTagEdit` (`sugarcube-completions.ts`), and `typeInPassage` and the test "typing >> in a completed container macro doesn't leave an extra one" (`client/vscode-tests/startup.ts`).
 
@@ -40,9 +40,13 @@ Accepted costs:
 
 ## Acceptance
 
-- [ ] In real VS Code, with the closing tag further on, completing after `<<i`, `<<if`, `<<bo` and `<<box` and then typing arguments and `>>` leaves nothing extra
-- [ ] With no `>>` after the name, the completion doesn't add one
-- [ ] `<<nobr>>` and `<<script>>` complete as before
-- [ ] New containers complete as before, and 06's tests still pass
-- [ ] Passes `npm run test:vscode` on the current VS Code and with `-- minimum`
-- [ ] CHANGELOG entry
+- [x] In real VS Code, with the closing tag further on, completing after `<<i`, `<<if`, `<<bo` and `<<box` and then typing arguments and `>>` leaves nothing extra
+- [x] With no `>>` after the name, the completion doesn't add one
+- [x] `<<nobr>>` and `<<script>>` complete as before
+- [x] New containers complete as before, and 06's tests still pass
+- [x] Passes `npm run test:vscode` on the current VS Code and with `-- minimum`
+- [x] CHANGELOG entry
+
+## Comments
+
+- 2026-12-26: Done, in `macroCandidate`. A real completion leaves nothing over in 1.91.0 and 1.151.1, as `insertSnippet` did.
