@@ -6,6 +6,10 @@
 
 **Status:** ready-for-agent
 
+**Start here:** `insertClosingTagOnChange` and `typedTagEnd` (`client/src/auto-close-containers.ts`), `closingTagToInsert` and `argumentStops` (`sugarcube-completions.ts`), and `typeInPassage` (`client/vscode-tests/startup.ts`). Read the spec's findings on the cursor first.
+
+**Seams:** the typing tests in the `scripts` suite of `client/vscode-tests/startup.ts`. If the server decides what to delete, also the table of cases for `closingTagToInsert` in `sugarcube-completions.test.ts`.
+
 - [ ] Completing `for`, then typing `x>>`, gives `<<for x>>|<</for>>`
 - [ ] Applies only when the typed `>>` ends a container's opening tag and `>>` plus that container's closing tag come directly after it
 - [ ] Doesn't also insert a second closing tag

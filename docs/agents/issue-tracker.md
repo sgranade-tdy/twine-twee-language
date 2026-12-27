@@ -9,6 +9,11 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Seams and starting points
+
+- A spec has a `## Seams` section listing the test seams agreed with the user. Those are the pre-agreed seams for its tickets. A ticket has a `**Seams:**` line only where its seams differ.
+- When you finish a ticket, add a `**Start here:**` line to each ticket it unblocks, naming the three to five symbols to read first and their files. Whoever finishes the blocker writes it, since names chosen any earlier go stale.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).

@@ -87,12 +87,13 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 
 ## Work Order
 
-02, 04, 01, 03, 05, 06.
+02, 04, 01, 03, 05, 06, 07.
 
 - 02 and 04 have no blockers and fix the most common annoyances.
 - 04 also adds typing tests in real VS Code, which 05 and 06 need.
 - 01 comes before 03 and 05, which use its rule. It rebases on 02's change to `macroCandidate`.
 - 06 needs both 02 and 05.
+- 07 came out of 05's review. It has no blockers but is minor, so it goes last.
 
 ## Out of Scope
 
