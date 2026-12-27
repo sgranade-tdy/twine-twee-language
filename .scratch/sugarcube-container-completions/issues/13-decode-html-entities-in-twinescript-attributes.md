@@ -2,9 +2,11 @@
 
 **What to build:** The browser decodes HTML entities in an attribute before SugarCube evaluates it, so `data-setter="$n to &quot;a&quot;"` sets `$n` to `"a"`. We parse the undecoded text. Decode it first, and map every position back to the source.
 
-**Blocked by:** 12, which adds the decoder
+**Blocked by:** none (12 is done)
 
 **Status:** needs-triage
+
+**Start here:** `decodeHtmlEntities` and `splitAttributeValue` (`sugarcube-html-entities.ts`), `parseHtmlAttributesAndDirectives` (`sugarcube-parser.ts`), and `tokenizeTwineScript` (`sc2/sc2-twinescript.ts`).
 
 ## What happens now
 
