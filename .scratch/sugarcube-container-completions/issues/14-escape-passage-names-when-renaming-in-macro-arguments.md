@@ -29,4 +29,5 @@
 
 - [ ] Renaming to `The "X"` gives `<<goto "The \"X\"">>`, `<<goto 'The "X"'>>`, and `<<goto "The \"X\"">>` from `<<goto Menu>>`
 - [ ] Renaming a bareword to another plain word leaves it a bareword
+- [ ] Starting a rename on `<<goto "Say \"hi\"">>` offers `Say "hi"`, not the escaped text (`prepareRename` offers the name for any reference with `writtenIn`)
 - [ ] CHANGELOG entry
