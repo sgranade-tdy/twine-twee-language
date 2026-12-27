@@ -46,7 +46,9 @@ Everything that inserts a closing tag uses one rule. Take the open containers of
 | `<<if $a>>\|x<</if>> <<if $c>>y` | No (the later `<<if>>` doesn't count) |
 | `<<if $a>>\|<<if $b>>x<</if>>` | Yes |
 
-`<<endif>>` counts as a closing tag. Tags that SugarCube wouldn't run (in comments, strings and other unparsed text) don't count.
+`<<endif>>` counts as a closing tag. Pair tags as SugarCube does: it reads a container's body as raw text, so tags in comments and other unparsed text there count, but tags in macro arguments and `<<script>>` bodies don't.
+
+One exception: if the container's own closing tag is in unparsed text, it's still unclosed, as long as adding a closing tag leaves none of that name over after it. In `<<if $x>>|/* <</if>> */`, SugarCube ends the `<<if>>` partway through the comment, so the player sees `/*` and `*/`. Adding `<</if>>` at the cursor fixes that. In `<<if $a>>|<<if $b>>/* <</if>> */<</if>>`, it would leave the last `<</if>>` over, so offer nothing.
 
 ### Offering closing tags
 
