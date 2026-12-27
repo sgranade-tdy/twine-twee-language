@@ -6,13 +6,13 @@
 
 **Status:** ready-for-agent
 
-**Start here:** `classifyCompletionContext`, `isScriptPassageHeader` and `CompletionSite` (`sugarcube-completion-context.ts`), and `closingTagToInsert` and `nonMarkupPassageNames` (`sugarcube-completions.ts`).
+**Start here:** `classifyCompletionContext`, `isScriptPassageHeader` and `CompletionSite` (`sugarcube-completion-context.ts`), and `closingTagEdit` and `nonMarkupPassageNames` (`sugarcube-completions.ts`).
 
-**Seams:** the tables of cases for completions and `closingTagToInsert` in `sugarcube-completions.test.ts`.
+**Seams:** the tables of cases for completions and `closingTagEdit` in `sugarcube-completions.test.ts`.
 
 - [ ] No SugarCube completions are offered in these passages: macros, closing tags, variables or templates
 - [ ] CSS completions in stylesheets, and JSON completions in `StoryData`, still work
 - [ ] Other special passages, like `StoryCaption`, are still markup
-- [ ] `closingTagToInsert` drops its own check for these passages, and its tests still pass
+- [ ] `closingTagEdit` drops its own check for these passages, and its tests still pass
 - [ ] Checked against SugarCube v2.37.3 for any other passages that it doesn't read as markup
 - [ ] CHANGELOG entry
