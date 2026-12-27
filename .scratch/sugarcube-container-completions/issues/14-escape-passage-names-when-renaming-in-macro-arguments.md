@@ -2,9 +2,11 @@
 
 **What to build:** Rename writes a passage's new name as typed in macro arguments. Renaming `Menu` to `The "X"` turns `<<goto "Menu">>` into `<<goto "The "X"">>`, and `<<goto Menu>>` into `<<goto The "X">>`. Escape or quote the name to suit each argument.
 
-**Blocked by:** 12, which records how each reference is written
+**Blocked by:** none (12 is done)
 
 **Status:** needs-triage
+
+**Start here:** `WrittenIn` (`project-index.ts`), `renamedReferenceText` (`sugarcube-html-entities.ts`), `parsePassageReference` (`parser.ts`), `parseMacroArgs` (`sugarcube-parser.ts`), and `passageNameArgument` (`sugarcube-completions.ts`).
 
 ## What happens now
 

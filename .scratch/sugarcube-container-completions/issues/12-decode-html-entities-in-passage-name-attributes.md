@@ -4,7 +4,7 @@
 
 **Blocked by:** none (10 is done)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Start here:** `parseHtmlAttributesAndDirectives` and `parseStoryInterface` (`sugarcube-parser.ts`), `parsePassageReference` (`parser.ts`), `generateRenames` (`sugarcube-renames.ts`), and `generatePassageReferenceCompletions` (`sugarcube-completions.ts`). Read `docs/agents/symbol-pipeline.md` first.
 
@@ -36,14 +36,19 @@
 
 ## Acceptance
 
-- [ ] `data-passage="R&amp;D"` in markup, and in either attribute in `StoryInterface`, is a reference to `R&D`, with no warning if that passage exists
-- [ ] Each entity listed above is decoded, and any other is left as it is
-- [ ] The reference's range and semantic token cover the undecoded text
-- [ ] Find References and Rename include these references, from the passage's header or from any reference
-- [ ] Renaming to `The "X"` writes `The &quot;X&quot;` in double quotes, and `The "X"` in single quotes, in links and in headers
-- [ ] Renaming to `R&D` writes `R&D`, and renaming to `A&amp;B` writes `A&amp;amp;B` in attributes only
-- [ ] Renaming `data-passage=Menu` to `Main menu` writes `data-passage="Main menu"`, and to `Nav` writes `data-passage=Nav`
-- [ ] Completing a passage named `A&amp;B` in an attribute writes `A&amp;amp;B`
-- [ ] In markup, `data-passage="&quot;Room &quot; + $n"` gets no warning and no reference
-- [ ] Values without entities are indexed as before
-- [ ] CHANGELOG entry
+- [x] `data-passage="R&amp;D"` in markup, and in either attribute in `StoryInterface`, is a reference to `R&D`, with no warning if that passage exists
+- [x] Each entity listed above is decoded, and any other is left as it is
+- [x] The reference's range and semantic token cover the undecoded text
+- [x] Find References and Rename include these references, from the passage's header or from any reference
+- [x] Renaming to `The "X"` writes `The &quot;X&quot;` in double quotes, and `The "X"` in single quotes, in links and in headers
+- [x] Renaming to `R&D` writes `R&D`, and renaming to `A&amp;B` writes `A&amp;amp;B` in attributes only
+- [x] Renaming `data-passage=Menu` to `Main menu` writes `data-passage="Main menu"`, and to `Nav` writes `data-passage=Nav`
+- [x] Completing a passage named `A&amp;B` in an attribute writes `A&amp;amp;B`
+- [x] In markup, `data-passage="&quot;Room &quot; + $n"` gets no warning and no reference
+- [x] Values without entities are indexed as before
+- [x] CHANGELOG entry
+
+## Comments
+
+- Starting a rename from one of these attributes now offers the decoded name to edit (`prepareRename` in `renames.ts`). Editors otherwise offer the text in the range, so accepting `R&amp;D` would have renamed the passage to that.
+- Numeric entities follow the browser's rules for odd codes: 128 to 159 are Windows-1252 characters, and invalid codes become U+FFFD.
