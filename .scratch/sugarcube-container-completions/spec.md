@@ -55,7 +55,7 @@ One exception: if the container's own closing tag is in unparsed text, it's stil
 - **After an opening tag** (`<<if $x>>|`): offer `<</if>>` only if the container is unclosed. Include story macros that are containers.
 - **After `<<`**: if the innermost open container is unclosed, offer `/name` ahead of the other macros. Accepting it completes `<</name>>`. It's first only until a letter is typed. After `<<fo`, the client ranks by match, so `for` comes first, and nesting a `<<for>>` in another stays easy.
 - **After `<</`**: unchanged. Offer every open container, innermost first.
-- **Completing a name whose closing tag exists** (`<<|>>x<</if>>`): keep the arguments' tab stop but leave out the closing tag.
+- **Completing a name whose closing tag exists** (`<<|>>x<</if>>`): insert only the name, plus a space if arguments are expected, and leave any `>>` alone. VS Code then types over a `>>` that it auto-closed. Macros completed without arguments, like `<<nobr>>`, still get their `>>` and a cursor after it. See ticket 08.
 
 ### Inserting the closing tag automatically
 
@@ -87,13 +87,14 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 
 ## Work Order
 
-02, 04, 01, 03, 05, 06, 07.
+02, 04, 01, 03, 05, 06, 07, 08.
 
 - 02 and 04 have no blockers and fix the most common annoyances.
 - 04 also adds typing tests in real VS Code, which 05 and 06 need.
 - 01 comes before 03 and 05, which use its rule. It rebases on 02's change to `macroCandidate`.
 - 06 needs both 02 and 05.
-- 07 came out of 05's review. It has no blockers but is minor, so it goes last.
+- 07 came out of 05's review. It has no blockers but is minor.
+- 08 came out of 06. It has no blockers.
 
 ## Out of Scope
 
