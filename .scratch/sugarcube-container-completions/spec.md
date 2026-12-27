@@ -69,7 +69,7 @@ A `>` trigger character was rejected. Its popup would accept on Enter by default
 
 ### Extra `>>`
 
-VS Code doesn't type over a `>>` that a snippet inserted, so typing `>>` in a template gives `<<for x>>|>><</for>>`. The extension deletes the second `>>`.
+VS Code doesn't type over a `>>` that a snippet inserted, so typing `>>` in a template gives `<<for x>>|>><</for>>`. After a completion that replaced an auto-closed `>>`, it types over one `>`, which gives `<<for x>>|><</for>>`. The extension deletes the extra `>>` or `>`.
 
 ### Setting
 
