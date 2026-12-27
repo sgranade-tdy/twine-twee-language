@@ -16,7 +16,7 @@
 - Nothing in these passages' text is indexed or diagnosed: no variables, macros, templates or passage links. The passages' names and tags still are.
 - Accepted cost: renaming a variable or passage leaves the old name in a parked draft. Rejected: keeping only the references so that Rename updates drafts, as that needs a third kind of passage, read but never run.
 - This applies in every SugarCube version. SugarCube has skipped `annotation` and `Twine.private` passages since at least v2.31.0, the oldest version checked. Before v2.24.0, `Twine.audio`, `Twine.video` and `Twine.vtt` aren't supported, but their text is still a media source.
-- `script` still comes first: a passage tagged `script` is a script, whatever its name or other tags.
+- `script` still comes first: a passage tagged `script` is a script, except that `Twine.private` wins over it and `StoryTitle` and `StoryData` go by name (corrected by 11).
 - `readPassageHeader` stays in `sugarcube-completion-context.ts`. `parser.ts` and `twee-parser.ts` read headers too, but they mix in positions, metadata and errors, and only about three lines are repeated.
 
 ## Acceptance
