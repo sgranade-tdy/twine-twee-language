@@ -4,7 +4,7 @@
 
 **Blocked by:** none (09 is done)
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Start here:** `parsePassageText` and `checkPassageTags` (`sugarcube-parser.ts`), `isNonMarkupPassage` (`sugarcube-special-names.ts`), and `classifyCompletionContext` and `dataPassageSiteAt` (`sugarcube-completion-context.ts`).
 
@@ -30,13 +30,13 @@ In markup, `data-passage="$menu"` goes through `evalPassageId` (`src/markup/wiki
 
 ## Acceptance
 
-- [ ] Both attributes complete passage names in `StoryInterface`, in either kind of quotes
-- [ ] `data-passage` isn't completed there before v2.28.0, nor `data-init-passage` before v2.36.0
-- [ ] Both are indexed as passage references in every version, so Rename and Find References include them
-- [ ] A value that starts with `$` or `_` is a passage name, both when completed and when indexed, and isn't indexed as a variable
-- [ ] `data-passage="$menu"` and `data-init-passage="Typo"` get "Cannot find this passage" if there's no such passage
-- [ ] Spaces around a name aren't part of the reference, and an empty value gives no reference or warning
-- [ ] Nothing in an HTML comment is completed or indexed
-- [ ] `data-init-passage` in other passages isn't completed or indexed
-- [ ] Nothing else in `StoryInterface` is parsed as markup
-- [ ] CHANGELOG entry
+- [x] Both attributes complete passage names in `StoryInterface`, in either kind of quotes
+- [x] `data-passage` isn't completed there before v2.28.0, nor `data-init-passage` before v2.36.0
+- [x] Both are indexed as passage references in every version, so Rename and Find References include them
+- [x] A value that starts with `$` or `_` is a passage name, both when completed and when indexed, and isn't indexed as a variable
+- [x] `data-passage="$menu"` and `data-init-passage="Typo"` get "Cannot find this passage" if there's no such passage
+- [x] Spaces around a name aren't part of the reference, and an empty value gives no reference or warning
+- [x] Nothing in an HTML comment is completed or indexed
+- [x] `data-init-passage` in other passages isn't completed or indexed
+- [x] Nothing else in `StoryInterface` is parsed as markup
+- [x] CHANGELOG entry
