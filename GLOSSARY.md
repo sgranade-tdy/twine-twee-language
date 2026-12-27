@@ -306,7 +306,8 @@ macro".
 
 **Special attribute**: an HTML attribute SugarCube acts on: `data-passage`
 (a link or media passage) and `data-setter` (TwineScript run when the link
-is used). Names match in any case.
+is used). In `StoryInterface`, it's an attribute that names a passage to show
+in the element: `data-passage` or `data-init-passage`. Names match in any case.
 
 **Attribute directive**: an `@` or `sc-eval:` prefix on an HTML attribute
 name, which makes SugarCube evaluate the value as TwineScript and set the
