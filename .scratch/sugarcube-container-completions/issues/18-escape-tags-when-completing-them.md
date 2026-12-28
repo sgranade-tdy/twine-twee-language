@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `completions.test.ts`
 
@@ -48,11 +48,11 @@ Finding the tag list and the text to replace already works with escapes.
 
 **Acceptance criteria:**
 
-- [ ] Completing the tag `a]b` inserts `a\]b`, and `a\b` inserts `a\\b`, with and without client item defaults
-- [ ] The label is the unescaped tag
-- [ ] The item for `a]b` can match both `a\]` and a plain `a`
-- [ ] A plain tag's completion item is unchanged
-- [ ] CHANGELOG entry
+- [x] Completing the tag `a]b` inserts `a\]b`, and `a\b` inserts `a\\b`, with and without client item defaults
+- [x] The label is the unescaped tag
+- [x] The item for `a]b` can match both `a\]` and a plain `a`
+- [x] A plain tag's completion item is unchanged
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
