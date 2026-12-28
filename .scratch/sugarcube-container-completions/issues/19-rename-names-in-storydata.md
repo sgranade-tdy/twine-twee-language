@@ -6,9 +6,9 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
-**Seams:** `parser.test.ts` for how the names are indexed, `renames.test.ts` for renames and the offered name, and `validator.test.ts` for a missing starting passage.
+**Seams:** `parser.test.ts` for how the names are indexed, `renames.test.ts` for renames and the offered name, `validator.test.ts` for a missing starting passage, and `story-loader.test.ts` for building with an empty `start`.
 
 **Start here:**
 
@@ -20,6 +20,7 @@
 ## Decisions
 
 - Report a `start` that names a missing passage, as the build fails on it.
+- An empty `start` counts as no `start`, in the build as well as the editor, as Tweego does. An empty tag name in `tag-colors` isn't a reference either.
 - With no `start`, a build starts at the passage named `Start`, so renaming that passage breaks the build. That's left out of this ticket.
 - If `tag-colors` already has the new tag, Rename leaves both entries for the author to sort out, since the tags themselves have merged.
 - Find References shows a color for a tag that no passage uses. Tag completion doesn't change, as `getAllPassageTags` reads only passages' own tags.
@@ -61,15 +62,16 @@ Reproduced in SugarCube, in Chapbook and with an unknown story format, with this
 
 **Acceptance criteria:**
 
-- [ ] Renaming `Menu` to `Say "hi"` gives `"start": "Say \"hi\""`, in all three kinds of story
-- [ ] Renaming the tag `foo` to `a]b` gives `"a]b": "red"` in `tag-colors`, and `a\]b` in headers
-- [ ] Both can be renamed from `StoryData`, and it offers the decoded name
-- [ ] Find References includes both
-- [ ] A `start` that names a missing passage gets "Cannot find this passage", and one that names an existing passage doesn't
-- [ ] If `tag-colors` has both `foo` and `bar`, renaming the tag `foo` to `bar` leaves two `bar` entries
-- [ ] Tag completion offers the same tags as before
-- [ ] A `start` that isn't a string isn't a reference
-- [ ] CHANGELOG entry
+- [x] Renaming `Menu` to `Say "hi"` gives `"start": "Say \"hi\""`, in all three kinds of story
+- [x] Renaming the tag `foo` to `a]b` gives `"a]b": "red"` in `tag-colors`, and `a\]b` in headers
+- [x] Both can be renamed from `StoryData`, and it offers the decoded name
+- [x] Find References includes both
+- [x] A `start` that names a missing passage gets "Cannot find this passage", and one that names an existing passage doesn't
+- [x] If `tag-colors` has both `foo` and `bar`, renaming the tag `foo` to `bar` leaves two `bar` entries
+- [x] Tag completion offers the same tags as before
+- [x] A `start` that isn't a string isn't a reference
+- [x] An empty `start` builds from `Start` and gets no diagnostic, and an empty tag name isn't a reference
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
