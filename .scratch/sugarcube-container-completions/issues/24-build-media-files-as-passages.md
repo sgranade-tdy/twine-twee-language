@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `story-loader.test.ts`, for how each media file loads. `story-output.test.ts`, for where a loaded media file goes in the HTML.
 
@@ -47,12 +47,12 @@ Each media file is a content passage: a `tw-passagedata` with the file's `data:`
 
 **Acceptance criteria:**
 
-- [ ] Image, audio, video and `.vtt` files load with `isStylesheet: false`, and their names, tags and text are unchanged
-- [ ] A loaded media file gets a `tw-passagedata` with its tag, and isn't in the stylesheet
-- [ ] CSS files and fonts still go in the stylesheet
-- [ ] In a SugarCube story built from the files above, `[img[pic]]` loads the image and the first rule in `style.css` applies
-- [ ] The near-identical media tests in `story-loader.test.ts` are one table
-- [ ] CHANGELOG entry
+- [x] Image, audio, video and `.vtt` files load with `isStylesheet: false`, and their names, tags and text are unchanged
+- [x] A loaded media file gets a `tw-passagedata` with its tag, and isn't in the stylesheet
+- [x] CSS files and fonts still go in the stylesheet
+- [x] In a SugarCube story built from the files above, `[img[pic]]` loads the image and the first rule in `style.css` applies
+- [x] The near-identical media tests in `story-loader.test.ts` are one table
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
