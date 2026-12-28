@@ -30,22 +30,15 @@ Each ticket records, under `## Culled tests`:
 
 - Every deleted test, beside the test that covers it.
 - Test counts before and after. The drop must equal the number of deleted tests, as merging keeps every case.
-- Branch coverage of the server code before and after, from all the server tests. It mustn't drop.
+- Branch coverage of the server code before and after, from the whole suite. It mustn't drop.
 
 For each deletion in any file but `js-parser.test.ts`, also break the code under test briefly and confirm that the surviving test fails. Undo the break afterwards.
 
-Measure coverage with this command, which adds no dependency:
+Measure coverage with `npm run coverage`, then get the server's totals with:
 
 ```sh
-npx c8 --include 'server/src/**/*.ts' --exclude 'server/src/test/**' -r text -r json-summary \
-    --temp-directory <dir>/tmp --reports-dir <dir>/report \
-    node --no-experimental-require-module --import=tsx node_modules/mocha/bin/mocha.js \
-    --no-config --extension ts --reporter dot 'server/src/test/**/*.test.ts'
+npx c8 report --include 'server/src/**' --reporter=text-summary
 ```
-
-Don't use `npm run coverage`, or `c8` around `npm test`. Mocha loads each test file with `require()` first. For many files that fails partway, on `vscode-json-languageservice`, and Mocha loads them again with `import()`. `nyc` measures only the failed load, so it reports 1% of `chapbook-parser.ts` covered. `c8` mixes up the two loads and reports 49%. `--no-experimental-require-module` skips the first load, and the same file then shows 97%.
-
-The command leaves out the client tests because eight of them fail with that flag. They don't test server code.
 
 ## Lessons
 
