@@ -54,17 +54,17 @@ Read these instead of the finished tickets. When you finish a ticket, update thi
 - Work through one `describe` at a time, and don't read the whole file at once.
 - Most of the savings come from a helper that does the setup and returns results as strings. Write it first, then the tables.
 - `server/src/test/passage-text-parsers/describe-results.ts` describes references, tokens, `passageTokens` entries, ranges and errors as strings. They include every property, so a merged test checks at least as much as the old ones. The exception is errors, which leave out `source`, `data` and any others besides severity, range, code, message and tags.
-- To check merges, use a throwaway script outside the repo to record each test's input and full results before and after. Every old test should match a new one, apart from deletions and the input changes you list. Run it with `node --no-experimental-require-module --import=tsx node_modules/mocha/bin/mocha.js`, as `--require tsx` fails outside the repo.
+- To check merges, use a throwaway script outside the repo to record each test's input and full results before and after. Every old test should match a new one, apart from deletions and the input changes you list. Run it with `node --no-experimental-require-module --import=tsx node_modules/mocha/bin/mocha.js`, as `--require tsx` fails outside the repo. A copy of a test file there must import packages by the path of their main file, such as `node_modules/vscode-languageserver/lib/node/main.js`.
 - Change an input only if its table needs it, and list the change in the ticket.
 - Tests with the same input may check different output, such as tokens and references. Delete one only once the other checks both.
-- Check each title against its test when merging. Four so far were wrong, and one test passed even with the code in its title broken.
+- Check each title against its test when merging. Six so far were wrong or unclear, and one test passed even with the code in its title broken.
 - The number of branches can differ by one between coverage runs, as V8 splits a `switch` differently. Compare which branches are uncovered.
 
 ## Order
 
-Tickets 01 to 04 are done. The first three cut the test files from 56,610 lines to 46,641, and 04 cut about 1,100 more.
+Tickets 01 to 05 are done. The first three cut the test files from 56,610 lines to 46,641. Since then, 04 cut about 1,100 more and 05 cut 568.
 
-Tickets 05 and 06 are the last, and can go in either order.
+Ticket 06 is the last.
 
 ## Decision: stop after 06
 
