@@ -2,7 +2,7 @@
 
 **What to build:** Some passage names can't go in some links. Renaming `Menu` to `a|b` turns `[[Menu]]` into `[[a|b]]`, which links to `b`. Refuse the rename, with a message, if a link to the passage would no longer lead to it. This covers SugarCube and Chapbook.
 
-**Blocked by:** none (14 and 17 are done)
+**Blocked by:** none (14, 15 and 17 are done)
 
 **Category:** bug
 
@@ -13,7 +13,7 @@
 **Start here:**
 
 - Recording a link's form: `WrittenIn` (`project-index.ts`), `parseSugarCubeTwineLink` (`sc2/sc2-lexer-parser.ts`), and `findAndParseLinks` and `splitLink` (`parser.ts`). Tests: "should capture the passage reference for a [[target]] link", and the same for the other forms, in `sugarcube-parser.test.ts`, `chapbook-parser.test.ts` and `parser.test.ts`.
-- Checking a name, SugarCube: the passage case in `generateRenames` (`sugarcube-renames.ts`), and `parseSquareBracketedMarkup` (`sc2/sc2-lexer-parser.ts`), whose signature and result are what matter. Tests: the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
+- Checking a name, SugarCube: the passage case in `generateRenames` (`sugarcube-renames.ts`), which calls `renamePassage` (`rename-edits.ts`) as Chapbook's does, and `parseSquareBracketedMarkup` (`sc2/sc2-lexer-parser.ts`), whose signature and result are what matter. Tests: the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
 - Checking a name, Chapbook: the passage case in `generateRenames`, and `renamedReferenceText` (`chapbook-renames.ts`). Tests: the table under "Passages" that starts "Each row is [passage's name, its new name" in `renames.test.ts`. Its last row renames links to `It's "X"`.
 - Refusals: `refuseRename` (`passage-text-parsers/types.ts`). Only its signature matters.
 
@@ -66,7 +66,7 @@ With no known story format, links aren't indexed, so Rename doesn't change them.
 - The message names both passages and shows a link that would break, like ``Can't rename `Menu` to `a|b`: `[[a|b]]` wouldn't link to `a|b`.`` For other forms, show the form, with any display text.
 - The check covers every link to the passage in the project, wherever the rename starts.
 - A name breaks a link if the format's link parser doesn't read the same name back from it. In Chapbook, that includes a name that's read as a URL. In SugarCube, use only the link markup's target, and ignore whether it looks like TwineScript or a URL.
-- Ignore spaces around the new name in the check, as links drop them.
+- Ignore spaces around the new name in the check, as links drop them. `generateRenames` in `renames.ts` already trims the name before it calls the story format.
 - Any other rename gives the same edits as before.
 
 **Key interfaces:**
