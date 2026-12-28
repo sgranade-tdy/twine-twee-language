@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `chapbook-parser.test.ts` for how names are indexed, and `renames.test.ts` for renames and the name a rename offers.
 
@@ -65,15 +65,15 @@ All of these were reproduced by indexing a story and renaming from the passage's
 
 **Acceptance criteria:**
 
-- [ ] Renaming `Menu` to `It's "X"` gives `{embed passage: 'It\'s "X"'}` and `{reveal link: 'x', passage: "It's \"X\""}`
-- [ ] Renaming to `a\b` writes `a\\b`
-- [ ] `{embed passage: 'It\'s'}` is indexed as `It's`, with a range and semantic token that cover the source text
-- [ ] For that reference, there's no "Cannot find this passage" if the passage exists, and Find References and Rename work from the header and from the reference
-- [ ] `{embed passage: 'a\u12'}` and `{embed passage: 'Me' + 'nu'}` give no passage reference
-- [ ] `{link to: "Menu"}` is indexed once, and renaming `Menu` makes one edit there. `{link to: "https://example.com"}` still isn't a reference.
-- [ ] Starting a rename on `{embed passage: 'It\'s'}` offers `It's`
-- [ ] Links are indexed and renamed as before
-- [ ] CHANGELOG entry
+- [x] Renaming `Menu` to `It's "X"` gives `{embed passage: 'It\'s "X"'}` and `{reveal link: 'x', passage: "It's \"X\""}`
+- [x] Renaming to `a\b` writes `a\\b`
+- [x] `{embed passage: 'It\'s'}` is indexed as `It's`, with a range and semantic token that cover the source text
+- [x] For that reference, there's no "Cannot find this passage" if the passage exists, and Find References and Rename work from the header and from the reference
+- [x] `{embed passage: 'a\u12'}` and `{embed passage: 'Me' + 'nu'}` give no passage reference
+- [x] `{link to: "Menu"}` is indexed once, and renaming `Menu` makes one edit there. `{link to: "https://example.com"}` still isn't a reference.
+- [x] Starting a rename on `{embed passage: 'It\'s'}` offers `It's`
+- [x] Links are indexed and renamed as before
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
@@ -81,3 +81,9 @@ All of these were reproduced by indexing a story and renaming from the passage's
 - Links (ticket 16) and passage headers (ticket 15)
 - Names in arguments to custom inserts, which aren't indexed now
 - A new warning for strings that aren't valid JavaScript
+
+### Implementation notes
+
+- `parseStringLiteral` (`js-strings.ts`) takes a `strict` option, on by default. Chapbook turns it off, so `'a\101'` is a reference to `aA`.
+- `link to`'s own `parse` no longer does anything. `parseFunctionArgument` tests the decoded string with Chapbook's own URL regex, so `"https:\/\/example.com"` isn't a reference either.
+- Chapbook's `generateRenames` now handles passages itself, including links and headers, which are still written as typed (tickets 15 and 16).

@@ -2,7 +2,7 @@
 
 **What to build:** Special characters in a passage header are escaped with a backslash, so `:: A \[b\]` names the passage `A [b]`. When a rename starts from a header, offer the real name to edit, not the escaped text. When Rename writes a name in a header, escape it. This covers passage names and tags, in every story format.
 
-**Blocked by:** none, but tickets 14, 16 and 17 also change how passages are renamed
+**Blocked by:** none (14 and 17 are done), but ticket 16 also changes how passages are renamed
 
 **Category:** bug
 
@@ -14,7 +14,7 @@
 
 - Reading headers: `unescapeHeaderText`, `openMetaCharRegex`, `closeTagListRegex` and `closeMetaCharRegex` (`shared/src/twee-header.ts`), and `parsePassageHeader` (`server/src/parser.ts`). Tests: "should properly decode escaped characters" and the table that starts "Tags as [contents, start, end]" in `parser.test.ts`, and the escaped tag tests in `client/src/test/build/twee-parser.test.ts`. The `shared` package has no tests of its own.
 - The offered name: `prepareRename` (`server/src/renames.ts`). Tests: "Prepare Renames" in `renames.test.ts`.
-- Writing headers: `generateRenames` (`server/src/renames.ts`), and the passage case in `generateRenames` (`sugarcube-renames.ts`). Tests: "Generate Renames" in `renames.test.ts`, and the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
+- Writing headers: `generateRenames` (`server/src/renames.ts`), and the passage cases in `generateRenames` (`sugarcube-renames.ts` and `chapbook-renames.ts`). Tests: "Generate Renames" in `renames.test.ts`, including its table of Chapbook passage renames, and the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
 - Refusals: `refuseRename` (`passage-text-parsers/types.ts`). Only its signature matters.
 
 ## Decisions
@@ -69,7 +69,8 @@ These were reproduced in SugarCube, in Chapbook and with no known story format:
 - A function that escapes header text, beside `unescapeHeaderText()` in the shared package.
 - `openMetaCharRegex`, `closeTagListRegex` and `closeMetaCharRegex`: need to count the backslashes. Check other places that look for an unescaped bracket in a header, including tag completion and the check for misplaced tags.
 - `prepareRename()`: returns only a range for a definition, and for a reference without `writtenIn`. Tags are indexed as references, and passage names as definitions.
-- `generateRenames()`: SugarCube makes its own edits for passages. Chapbook's passages, and tags in every format, use the general code. Both need to know which edits are in a header.
+- `generateRenames()`: SugarCube and Chapbook each make their own edits for passages. Tags in every format, and passages with no known story format, use the general code. All of them need to know which edits are in a header.
+- The passage cases in SugarCube's and Chapbook's `generateRenames()` are nearly the same: only `getReferencesToSymbolAt()` and `renamedReferenceText()` differ. Trimming and header escapes would go in both, so consider merging them first, such as into a helper in `rename-edits.ts` that takes the locations and a function for a reference's new text. Ticket 16 changes both, too.
 - `refuseRename()`: makes the refusals.
 
 **Acceptance criteria:**

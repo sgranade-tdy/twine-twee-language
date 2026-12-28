@@ -2,7 +2,7 @@
 
 **What to build:** Some passage names can't go in some links. Renaming `Menu` to `a|b` turns `[[Menu]]` into `[[a|b]]`, which links to `b`. Refuse the rename, with a message, if a link to the passage would no longer lead to it. This covers SugarCube and Chapbook.
 
-**Blocked by:** none, but ticket 14 also adds values to `WrittenIn`
+**Blocked by:** none (14 and 17 are done)
 
 **Category:** bug
 
@@ -14,7 +14,7 @@
 
 - Recording a link's form: `WrittenIn` (`project-index.ts`), `parseSugarCubeTwineLink` (`sc2/sc2-lexer-parser.ts`), and `findAndParseLinks` and `splitLink` (`parser.ts`). Tests: "should capture the passage reference for a [[target]] link", and the same for the other forms, in `sugarcube-parser.test.ts`, `chapbook-parser.test.ts` and `parser.test.ts`.
 - Checking a name, SugarCube: the passage case in `generateRenames` (`sugarcube-renames.ts`), and `parseSquareBracketedMarkup` (`sc2/sc2-lexer-parser.ts`), whose signature and result are what matter. Tests: the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
-- Checking a name, Chapbook: `generateRenames` (`chapbook-renames.ts`). Tests: "Generate Renames" in `renames.test.ts`. No test there renames a Chapbook passage from its text.
+- Checking a name, Chapbook: the passage case in `generateRenames`, and `renamedReferenceText` (`chapbook-renames.ts`). Tests: the table under "Passages" that starts "Each row is [passage's name, its new name" in `renames.test.ts`. Its last row renames links to `It's "X"`.
 - Refusals: `refuseRename` (`passage-text-parsers/types.ts`). Only its signature matters.
 
 ## Decisions

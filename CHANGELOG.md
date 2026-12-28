@@ -27,6 +27,9 @@ Changes to the extension.
 - SugarCube: Renaming a passage no longer breaks these attributes if the new name has quotes, spaces or an entity in it. Quotes are encoded where needed, and an unquoted value gets quotes. Completing a passage whose name has an entity in it, like `A&amp;B`, now encodes it too.
 - SugarCube: Renaming a passage no longer breaks macro arguments like `<<goto "Menu">>` if the new name has quotes, backslashes or spaces in it. Quotes and backslashes are escaped where needed, and an unquoted name gets quotes if SugarCube would misread it.
 - SugarCube: Escapes in macro arguments that name a passage are now decoded, as SugarCube does. Before, `<<goto "a\\b">>` and `<<goto "caf\u00e9">>` got a false "Cannot find this passage", Find References and Rename missed them, and renaming `<<goto "Say \"hi\"">>` left part of the old name behind.
+- Chapbook: Renaming a passage no longer breaks inserts like `{embed passage: 'Menu'}` if the new name has quotes or backslashes in it. They're escaped where needed.
+- Chapbook: Escapes in inserts that name a passage are now decoded, as Chapbook does. Before, `{embed passage: 'It\'s'}` got a false "Cannot find this passage", and Find References and Rename missed it. An expression like `'Me' + 'nu'` is no longer taken as a passage name.
+- Chapbook: Renaming a passage no longer makes two edits to the same text in `{link to: "Menu"}`.
 - Passages tagged `Twine.private` no longer have their text checked, indexed or completed in any story format, even if they're also tagged `script` or `stylesheet`, as they're left out of the built story. Renaming no longer changes their text.
 - A passage tagged both `script` and `stylesheet` is now checked as a script, which is how it's built.
 
