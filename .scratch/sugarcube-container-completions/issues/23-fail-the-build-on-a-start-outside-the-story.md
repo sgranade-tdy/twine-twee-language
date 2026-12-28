@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `story-loader.test.ts`, for which starting passages fail the build and with what error
 
@@ -61,12 +61,12 @@ If more than one applies, use the first in the table, which is the order `storyT
 
 **Acceptance criteria:**
 
-- [ ] Each of the five starts above fails the build with its error in the table
-- [ ] A start tagged both `script` and `Twine.private` gets the `Twine.private` error
-- [ ] So does a passage named `Start` with one of those tags, if `StoryData` has no `start`
-- [ ] A start that names an ordinary passage still builds, and a missing one still fails with "Starting passage … not found"
-- [ ] The HTML of stories that build is unchanged
-- [ ] CHANGELOG entry
+- [x] Each of the five starts above fails the build with its error in the table
+- [x] A start tagged both `script` and `Twine.private` gets the `Twine.private` error
+- [x] So does a passage named `Start` with one of those tags, if `StoryData` has no `start`
+- [x] A start that names an ordinary passage still builds, and a missing one still fails with "Starting passage … not found"
+- [x] The HTML of stories that build is unchanged
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
