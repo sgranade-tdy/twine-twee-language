@@ -18,7 +18,9 @@ How story variables and properties get from code to the index, stage by stage. R
 
 ### Running tests
 
-`npm test` runs the whole suite, printing dots and any failures. To see test names, add `-- --reporter spec`. `.mocharc.json` lists every test file under `spec`, so `npx mocha --require tsx <file>` also runs all of them. To run one file, bypass the config: `npx mocha --no-config --extension ts --require tsx server/src/test/<file>.test.ts` (`--import=tsx` fails on tests that import `validator.ts`).
+`npm test` runs the whole suite, printing dots and any failures. To see test names, add `-- --reporter spec`. `.mocharc.json` lists every test file under `spec`, so `npx mocha <file>` also runs all of them. To run one file, bypass the config: `npx mocha --no-config --extension ts --require tsx server/src/test/<file>.test.ts`.
+
+`npm run coverage` runs the whole suite, prints each file's coverage and writes `coverage.lcov`. Files that no test loads, like `extension.ts` and `server.ts`, are left out. The figures are right only while each file loads once, which `no-experimental-require-module` in `.mocharc.json` ensures. `mochaExplorer.nodeArgv` in `.vscode/settings.json` repeats the `node-option` flags, so change both together. For the totals of one part afterwards, run `npx c8 report --include 'server/src/**' --reporter=text-summary`.
 
 `npm run test:vscode` runs the startup tests (`client/vscode-tests`) in real VS Code, which `npm test` doesn't. Run it after changing `extension.ts`, the build tasks or how the config loads. On Linux without a display, prefix it with `xvfb-run -a`. To test the oldest VS Code that `package.json` allows, add `-- minimum`. To run only some suites, list them after the version, as in `-- stable scripts`.
 
