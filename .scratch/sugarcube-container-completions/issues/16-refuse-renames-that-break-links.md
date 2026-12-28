@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `sugarcube-renames.test.ts` for SugarCube, `renames.test.ts` for Chapbook, and the existing link tests in the parser test files, which should pass with only `writtenIn` added.
 
@@ -79,16 +79,16 @@ With no known story format, links aren't indexed, so Rename doesn't change them.
 
 **Acceptance criteria:**
 
-- [ ] For each new name in the table, a rename with one link is refused in each format and form that it breaks, and otherwise makes the edits
-- [ ] The same holds for SugarCube links with a setter, in macro arguments, and in image links
-- [ ] Renaming to `a|b` is refused if one of several links would break, even if it's in another file, and makes no edits
-- [ ] Renaming to `a|b` works if the passage's only references are `<<goto "Menu">>` or `data-passage="Menu"`
-- [ ] Renaming to `The "X"` still works in SugarCube links, as its quotes are paired
-- [ ] Renaming to `$x` or `12` isn't refused in SugarCube
-- [ ] The refusal is the same from the passage's header, a link or another reference
-- [ ] The message shows the link that would break
-- [ ] Find References, "Cannot find this passage" and semantic tokens are unchanged for links
-- [ ] CHANGELOG entry
+- [x] For each new name in the table, a rename with one link is refused in each format and form that it breaks, and otherwise makes the edits
+- [x] The same holds for SugarCube links with a setter, in macro arguments, and in image links
+- [x] Renaming to `a|b` is refused if one of several links would break, even if it's in another file, and makes no edits
+- [x] Renaming to `a|b` works if the passage's only references are `<<goto "Menu">>` or `data-passage="Menu"`
+- [x] Renaming to `The "X"` still works in SugarCube links, as its quotes are paired
+- [x] Renaming to `$x` or `12` isn't refused in SugarCube
+- [x] The refusal is the same from the passage's header, a link or another reference
+- [x] The message shows the link that would break
+- [x] Find References, "Cannot find this passage" and semantic tokens are unchanged for links
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
@@ -97,3 +97,11 @@ With no known story format, links aren't indexed, so Rename doesn't change them.
 - Completion in links
 - Trimming the new name, and header escapes (ticket 15)
 - Escaping names in macro arguments (ticket 14) and inserts (ticket 17)
+
+### Implementation notes
+
+- `twine-links.ts` has the link forms. `refuseBrokenLinks` (`rename-edits.ts`) writes a link in each form and reads it back with `readTwineLink` (`parser.ts`) or `readSugarCubeLink` (`sugarcube-passage-names.ts`).
+- The index doesn't have a link's display text, so the message shows `text` in its place, like `[[text|a]]b]]`.
+- "A setter or a macro doesn't change which names work" has rare exceptions, which we don't handle. In a macro argument, SugarCube reads the brackets before the link, taking `\` as an escape and ignoring quotes. So a name that ends in a backslash (`a\`), or has `]]` in paired quotes (`a "]]" b`), works in `[[Menu]]` but breaks `<<link [[Menu]]>>`, and the rename isn't refused.
+- `[[~Menu]]` could take `~a`, as SugarCube drops only the first `~`, but we refuse it like `[[Menu]]`.
+- In Chapbook, `[[ Menu ]]` could take `a[b]`, `a]` or `[a]`, as the space keeps the name's `]` from the link's. We refuse them like `[[Menu]]`, since the index doesn't record the spaces.
