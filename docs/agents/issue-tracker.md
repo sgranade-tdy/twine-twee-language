@@ -9,6 +9,14 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
+## Finding open specs and tickets
+
+Finished work stays in place, marked `done`, `resolved`, `closed` or `wontfix`. To list only what's open, run this from the repo root:
+
+```sh
+grep -rniE '^\**Status:' --include='*.md' .scratch | grep -viE 'Status:\**[[:space:]]*(done|resolved|closed|wontfix)'
+```
+
 ## Seams and starting points
 
 **Before you start a ticket whose seams are missing or proposed, ask the user to agree them, then update its `Seams` line.**
