@@ -1,6 +1,6 @@
 # Speeding up `npm test`
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem
 
@@ -35,3 +35,9 @@ The default `spec` reporter prints over 5,300 lines a run. The slower machine's 
 ## Finishing
 
 Each ticket records `time npm test` before and after, in a terminal, using the second of two runs so tsx's cache is warm. Time only on the machine doing the work: the slower machine's numbers above are background, and no ticket needs new ones. Compare before and after on the same machine. Printing less may barely show on the faster machine, and that doesn't count against ticket 01. Once all three are done, decide with the maintainer whether loading time is worth tackling.
+
+## Outcome
+
+On 2026-12-28, the three fixes took `npm test` from about 4.6 s to 4.35 s on the faster machine. The slower one wasn't timed again.
+
+The maintainer decided to leave loading time, about 1.3 s, as it is. The main way to cut it is to bundle the tests first, which adds a build step and makes failures harder to trace.
