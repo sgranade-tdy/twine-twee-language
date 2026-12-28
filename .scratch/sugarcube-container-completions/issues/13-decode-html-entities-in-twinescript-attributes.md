@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Start here:** `decodeHtmlEntities` and `splitAttributeValue` (`sugarcube-html-entities.ts`), `parseHtmlAttributesAndDirectives` (`sugarcube-parser.ts`), and `tokenizeTwineScript` (`sc2/sc2-twinescript.ts`).
 
@@ -64,19 +64,28 @@ Reproduced in the parser and in completions:
 
 **Acceptance criteria:**
 
-- [ ] Each example above gets no warning, and its variables are references at their places in the source
-- [ ] Entity names like `quot` and `amp` aren't indexed, even as unbound names
-- [ ] `$n` in `data-passage="&quot;Room &quot; + $n"` is indexed
-- [ ] In `@title="'a&amp;b' + $m"`, the string's semantic token covers `'a&amp;b'`, and `$m` is at the right place
-- [ ] Real errors after an entity are reported at the right place, and `@title="$n &gt;"` reports the operator as `&gt;`, with the range covering it
-- [ ] Find References and Rename include variables and properties in these values, and Rename leaves the entities around them alone
-- [ ] `@title="&quot;Sa|"` offers the same as `@title="'Sa|"`, and `@title="&quot;a&quot; |"` the same as `@title="'a' |"`. The same holds in `data-setter`.
-- [ ] `@title="$gold &gt; $go|"` still offers `$gold`, and `@title="$gold &n|"` offers nothing
-- [ ] Values without entities are parsed and completed as before, and entities we don't decode are left as they are
-- [ ] CHANGELOG entry
+- [x] Each example above gets no warning, and its variables are references at their places in the source
+- [x] Entity names like `quot` and `amp` aren't indexed, even as unbound names
+- [x] `$n` in `data-passage="&quot;Room &quot; + $n"` is indexed
+- [x] In `@title="'a&amp;b' + $m"`, the string's semantic token covers `'a&amp;b'`, and `$m` is at the right place
+- [x] Real errors after an entity are reported at the right place, and `@title="$n &gt;"` reports the operator as `&gt;`, with the range covering it
+- [x] Find References and Rename include variables and properties in these values, and Rename leaves the entities around them alone
+- [x] `@title="&quot;Sa|"` offers the same as `@title="'Sa|"`, and `@title="&quot;a&quot; |"` the same as `@title="'a' |"`. The same holds in `data-setter`.
+- [x] `@title="$gold &gt; $go|"` still offers `$gold`, and `@title="$gold &n|"` offers nothing
+- [x] Values without entities are parsed and completed as before, and entities we don't decode are left as they are
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
 - Variable completions in a `data-passage` expression. `data-passage="'Room ' + $go|"` offers none without entities either.
 - Decoding more entities than ticket 12 does
 - `StoryInterface`, links and macro arguments, whose text isn't decoded and evaluated this way
+
+### Implementation notes
+
+- `tokenizeTwineScriptAttribute` (`sc2/sc2-twinescript.ts`) wraps `tokenizeTwineScript`: it tokenizes the decoded text as its own document, then maps every position to the source.
+- "Partly typed entity" is judged from the source, so `$gold &amp;&n|` offers nothing, though it decodes to `$gold &&n`.
+- If an entity spells part of a name (`&#36;n`), editors offer the undecoded text as the name to edit when a rename starts. Accepting it unchanged is refused, as it isn't a valid name.
+- Known gap: a message about an unmatched opening bracket written as an entity (`&#40;`) quotes it as `(`, not as the source.
+- Known gap: a completion replaces the rest of the name after the cursor only up to an entity, so completing `$go|&#108;d` leaves `&#108;d`.
+- Completions also offer nothing right after the `&` of a whole entity (`&|gt;`), as accepting one would break it.

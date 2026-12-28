@@ -14,7 +14,7 @@ How a name in story code becomes an indexed symbol, and what to change when you 
     | Chapbook expression code (vars sections, conditions, inserts) | `extractSymbols`, the default                                 |
 
 2. **Label.** `tokenizeJavaScript` in `js-parser.ts` turns occurrences into labels positioned in the document. It copies fields one by one, so a new occurrence field is lost until it's copied here.
-3. **Resugar** (TwineScript only). `tokenizeTwineScript` parses desugared text, then maps names and positions back. Every label field that holds a path or an offset needs mapping here. Labels that aren't story state are filtered out at the end.
+3. **Resugar** (TwineScript only). `tokenizeTwineScript` parses desugared text, then maps names and positions back. Every label field that holds a path or an offset needs mapping here. Labels that aren't story state are filtered out at the end. For an HTML attribute's value, `tokenizeTwineScriptAttribute` wraps this: it decodes HTML entities first, then maps positions back to the undecoded text, so a new label field that holds an offset needs mapping there too.
 4. **Reference.** Each format has its own `createVariableAndPropertyReferences` (`sugarcube-utils.ts`, `chapbook-parser.ts`), which picks a label's symbol kind and emits it. It also copies fields one by one.
 5. **Index.** `collateReferences` in `indexer.ts` groups references by kind, name and flags. A flag missing from its list is dropped.
 6. **Use.** Features query the index by kind: never-set checks (`assignments.ts`, `shape-sources.ts`), completions, references, renames and definitions.
