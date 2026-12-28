@@ -32,7 +32,7 @@ Each ticket records, under `## Culled tests`:
 - Test counts before and after. The drop must equal the number of deleted tests, as merging keeps every case.
 - Branch coverage of the server code before and after, from all the server tests. It mustn't drop.
 
-For each deletion in `sugarcube-parser.test.ts` or `chapbook-parser.test.ts`, also break the code under test briefly and confirm that the surviving test fails. Undo the break afterwards.
+For each deletion in any file but `js-parser.test.ts`, also break the code under test briefly and confirm that the surviving test fails. Undo the break afterwards.
 
 Measure coverage with this command, which adds no dependency:
 
@@ -47,6 +47,30 @@ Don't use `npm run coverage`, or `c8` around `npm test`. Mocha loads each test f
 
 The command leaves out the client tests because eight of them fail with that flag. They don't test server code.
 
+## Lessons
+
+Read these instead of the finished tickets. When you finish a ticket, update this list with anything the next one needs: change or replace a point before adding one, and keep it to ten. Details of one file belong in its ticket.
+
+- Work through one `describe` at a time, and don't read the whole file at once.
+- Most of the savings come from a helper that does the setup and returns results as strings. Write it first, then the tables.
+- `server/src/test/passage-text-parsers/describe-results.ts` describes references, tokens and errors as strings that include every property, so a merged test checks at least as much as the old ones.
+- To check merges, use a throwaway script outside the repo to record each test's input and full results before and after. Every old test should match a new one, apart from deletions and the input changes you list.
+- Change an input only if its table needs it, and list the change in the ticket.
+- Tests with the same input may check different output, such as tokens and references. Those aren't duplicates.
+- Check each title against its test when merging. Three in the Chapbook file were wrong.
+- The number of branches can differ by one between coverage runs, as V8 splits a `switch` differently. Compare which branches are uncovered.
+
 ## Order
 
-One ticket per file, in any order. Then decide with the maintainer whether the rest is worth doing. That review includes `script-file-corpus.test.ts`: `test-suite-speed` keeps all its tests for now, but its upkeep, such as the long lists of expected occurrences, is still in question.
+Tickets 01 to 03 are done. They cut the test files from 56,610 lines to 46,641.
+
+Tickets 04 to 06 are the last. 05 follows 04, and 06 can go at any time.
+
+## Decision: stop after 06
+
+A second scan on 2026-12-28 found 371 repeated `it()` calls (about 5,200 lines) in 119 groups. The maintainer agreed to cull four more files, which hold about 1,600 of those lines, and leave the rest:
+
+- `js-file-features.test.ts`: the repeated tests sampled are already short calls to a helper.
+- `renames.test.ts`: nearly half its repeated lines are one pair of tests that share a fixture. Merge them when next working in the file.
+- Other files: too little repetition to justify the proof.
+- `script-file-corpus.test.ts`: stays as it is. Three feature or fix commits have changed it since it was added, by 19 lines in all. Its long lists are its only check that a whole story file yields exactly the right occurrences.
