@@ -1,6 +1,6 @@
 # Completing and closing SugarCube container macros
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Problem
 
