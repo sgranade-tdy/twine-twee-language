@@ -14,11 +14,13 @@
 - Renaming `Menu` to `A [b]` writes `:: A [b]`, which is a passage named `A` with the tag `b`.
 - Tags have both problems: `[a\[b]` is the tag `a[b`, but the box shows `a\[b`, and a new tag is written without escapes.
 - Nothing escapes header text today. `unescapeHeaderText` only removes escapes.
+- Renaming `Menu` to ` a ` writes the spaces everywhere. The header and links drop them, but strings like `<<goto " a ">>` keep them, so those name a passage that doesn't exist.
 
 ## Decisions
 
 - Fix both problems together. If only the box is fixed, editing the name it offers breaks the header.
 - This is separate from ticket 12 (HTML attributes) and ticket 14 (macro arguments), as it affects every story format.
+- Trim spaces from both ends of the new name in every passage rename, for every reference and not only the header.
 - `prepareRename` can already return a `placeholder`. Ticket 12 uses it for references in HTML attributes.
 
 ## Open questions
@@ -29,8 +31,9 @@
 ## Acceptance
 
 - [ ] Starting a rename on `:: A \[b\]` offers `A [b]`
-- [ ] Renaming `Menu` to `A [b]` writes `:: A \[b\]` in the header and `[[A [b]]]` in links
+- [ ] Renaming `Menu` to `A [b]` writes `:: A \[b\]` in the header, and `[[A [b]]]` in SugarCube links. Chapbook can't read that link, so ticket 16 refuses the rename there if the passage has one.
 - [ ] A name with a backslash in it is the same name after it's renamed and indexed again
+- [ ] Renaming `Menu` to ` a ` writes `a` in the header and in every reference
 - [ ] The same works for tags
 - [ ] It works in SugarCube, in Chapbook, and with no known story format
 - [ ] CHANGELOG entry
