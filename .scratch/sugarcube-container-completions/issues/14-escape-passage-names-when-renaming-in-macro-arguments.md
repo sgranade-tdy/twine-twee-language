@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `sugarcube-parser.test.ts` for how names are indexed, `sugarcube-renames.test.ts` for renames, and `renames.test.ts` for the name a rename offers.
 
@@ -75,15 +75,15 @@ Names are indexed wrongly, so Rename and Find References miss them or change the
 
 **Acceptance criteria:**
 
-- [ ] Renaming `Menu` to `The "X"` gives `<<goto "The \"X\"">>`, `<<goto 'The "X"'>>`, and `<<goto "The \"X\"">>` from `<<goto Menu>>`
-- [ ] Renaming to `a\b` writes `a\\b` in strings, and turns the bareword `Menu` into `"a\\b"`
-- [ ] Renaming the bareword `Menu` to `Nav` leaves a bareword, and renaming it to `true`, `$x`, `12` or `Main menu` gives a string
-- [ ] `"Say \"hi\""`, `"a\\b"`, `"caf\u00e9"`, and the barewords `a\b` and `007` are indexed as `Say "hi"`, `a\b`, `café`, `a\b` and `7`, with ranges and semantic tokens that cover the source text
-- [ ] For each of those, there's no "Cannot find this passage" if the passage exists, and Find References and Rename work from the header and from the reference
-- [ ] `<<goto "a\u12">>` gives no passage reference
-- [ ] Starting a rename on `<<goto "Say \"hi\"">>` offers `Say "hi"`
-- [ ] Links and HTML attributes are indexed and renamed as before
-- [ ] CHANGELOG entry
+- [x] Renaming `Menu` to `The "X"` gives `<<goto "The \"X\"">>`, `<<goto 'The "X"'>>`, and `<<goto "The \"X\"">>` from `<<goto Menu>>`
+- [x] Renaming to `a\b` writes `a\\b` in strings, and turns the bareword `Menu` into `"a\\b"`
+- [x] Renaming the bareword `Menu` to `Nav` leaves a bareword, and renaming it to `true`, `$x`, `12` or `Main menu` gives a string
+- [x] `"Say \"hi\""`, `"a\\b"`, `"caf\u00e9"`, and the barewords `a\b` and `007` are indexed as `Say "hi"`, `a\b`, `café`, `a\b` and `7`, with ranges and semantic tokens that cover the source text
+- [x] For each of those, there's no "Cannot find this passage" if the passage exists, and Find References and Rename work from the header and from the reference
+- [x] `<<goto "a\u12">>` gives no passage reference
+- [x] Starting a rename on `<<goto "Say \"hi\"">>` offers `Say "hi"`
+- [x] Links and HTML attributes are indexed and renamed as before
+- [x] CHANGELOG entry
 
 **Out of scope:**
 
@@ -92,3 +92,10 @@ Names are indexed wrongly, so Rename and Find References miss them or change the
 - Passage headers (ticket 15)
 - Names in backtick expressions (``<<goto `"Menu"`>>``) or in template literals, neither of which is indexed now
 - A new warning for strings that aren't valid JavaScript
+
+### Implementation notes
+
+- `parseStringLiteral` and `renamedStringText` (`js-strings.ts`) read and write names in strings. Both are for Chapbook too.
+- `passageNameArgument` and `renamedReferenceText` moved to `sugarcube-passage-names.ts`, so that completion and Rename share them.
+- `parseStringLiteral` reads strings in strict mode, as SugarCube's bundle is strict (`template/intro.js`, v2.37.3). A legacy octal escape like `"a\07"` isn't a reference.
+- `argumentTokenToT3LTArg` didn't need to change.
