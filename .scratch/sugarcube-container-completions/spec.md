@@ -87,7 +87,7 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 
 ## Work Order
 
-02, 04, 01, 03, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14.
+02, 04, 01, 03, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17.
 
 - 02 and 04 have no blockers and fix the most common annoyances.
 - 04 also adds typing tests in real VS Code, which 05 and 06 need.
@@ -98,6 +98,7 @@ Tested with a throwaway extension that used this repo's SugarCube language confi
 - 09 and 10 came out of 07's review. They cover parsing, not container completions. 10 needs 09.
 - 11 came out of 09. It has no other blockers.
 - 12 came out of 10's review, and 13 and 14 came out of planning 12. They cover how names are written in attributes and macro arguments, not container completions. 13 and 14 need 12. Do 12 before the next release, as 10 added a false warning that it fixes.
+- 15 and 16 came out of planning and triaging 12 to 14, and have no blockers. 17 was split from 14, and needs it.
 
 ## Out of Scope
 

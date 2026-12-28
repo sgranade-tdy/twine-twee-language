@@ -11,8 +11,24 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 
 ## Seams and starting points
 
-- A spec has a `## Seams` section listing the test seams agreed with the user. Those are the pre-agreed seams for its tickets. A ticket has a `**Seams:**` line only where its seams differ.
-- When you finish a ticket, add a `**Start here:**` line to each ticket it unblocks, naming the three to five symbols to read first and their files. Whoever finishes the blocker writes it, since names chosen any earlier go stale.
+**Before you start a ticket whose seams are missing or proposed, ask the user to agree them, then update its `Seams` line.**
+
+A `ready-for-agent` ticket has a `**Seams:**` line and a `**Start here:**` line, whichever skill wrote or triaged it. Each ticket has its own, even if another ticket or the spec says the same.
+
+**Seams** are the test files or suites where the work is tested, as agreed with the user. Write the line as `**Seams (proposed):**` until they agree.
+
+**Start here** is what to read first. For each seam, name:
+
+- the functions to change, with their files
+- the tests to extend: a table of cases, or else the nearest `describe` or test. If there are none, say so.
+
+The pointers are complete when each acceptance criterion leads to at least one of them. Use names, not line numbers, and search for each name to check that it exists. If only a symbol's signature matters, say so.
+
+When you finish a ticket, write or refresh this line on each ticket it unblocks, since names chosen earlier go stale.
+
+## Ticket size
+
+Split a ticket if its acceptance criteria need two features that share little code, such as parsing and completions. Put the shared code in the first ticket.
 
 ## When a skill says "publish to the issue tracker"
 
