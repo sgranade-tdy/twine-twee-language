@@ -50,6 +50,7 @@ Changes to the extension.
 - A line with only `::` on it no longer takes the next line as its passage name. This applies to story builds, too.
 - An empty tag list in a passage header, as in `:: Menu []`, no longer causes a "Cannot read properties of undefined" error. The Quick Action to disable a diagnostic for the passage now adds its tags inside the empty list.
 - Story builds: An empty `start` in `StoryData` now starts the story at the `Start` passage, as Tweego does. Before, the build failed.
+- Story builds: The build now fails if the starting passage can't be one, and the error says why. That's a passage tagged `script`, `stylesheet` or `Twine.private`, or `StoryTitle` or `StoryData`. Before, the build succeeded, but the story had no starting passage.
 - Passages tagged `Twine.private` no longer have their text checked, indexed or completed in any story format, even if they're also tagged `script` or `stylesheet`, as they're left out of the built story. Renaming no longer changes their text.
 - A passage tagged both `script` and `stylesheet` is now checked as a script, which is how it's built.
 
