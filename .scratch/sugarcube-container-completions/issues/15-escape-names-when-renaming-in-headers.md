@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `renames.test.ts` for renames and the name a rename offers, `sugarcube-renames.test.ts` for SugarCube's own passage renames, `parser.test.ts` for reading headers, and the story builder's `twee-parser.test.ts`.
 
@@ -75,17 +75,17 @@ These were reproduced in SugarCube, in Chapbook and with no known story format:
 
 **Acceptance criteria:**
 
-- [ ] Starting a rename on `:: A \[b\]` offers `A [b]`, and on the tag in `:: P [a\[b]` offers `a[b`
-- [ ] Renaming `Menu` to `A [b]` writes `:: A \[b\]` in the header, and `[[A [b]]]` in SugarCube links. Chapbook can't read that link, so ticket 16 refuses the rename there if the passage has one.
-- [ ] Renaming the tag `foo` to `a]b` writes `[a\]b]` at every use of the tag
-- [ ] Names and tags with each of `[`, `]`, `{`, `}` and `\`, at the start, middle and end, are the same after they're renamed and indexed again
-- [ ] Renaming the passage in `::Menu` to `:x` writes `::\:x`, which names `:x`
-- [ ] Renaming `Menu` to ` a ` writes `a` in the header and in every reference
-- [ ] Renaming a passage or tag to nothing or only spaces, or a tag to `x y`, is refused with a message and makes no edits
-- [ ] The tags in `:: P [z a\\]` are `z` and `a\`, and `::a\\[t]` names `a\` with the tag `t`, in both the server and the story builder
-- [ ] A plain name is renamed as before
-- [ ] Header renames work in SugarCube, in Chapbook, and with no known story format. With no known format, links aren't indexed, so only headers change.
-- [ ] CHANGELOG entries, including one for the story builder
+- [x] Starting a rename on `:: A \[b\]` offers `A [b]`, and on the tag in `:: P [a\[b]` offers `a[b`
+- [x] Renaming `Menu` to `A [b]` writes `:: A \[b\]` in the header, and `[[A [b]]]` in SugarCube links. Chapbook can't read that link, so ticket 16 refuses the rename there if the passage has one.
+- [x] Renaming the tag `foo` to `a]b` writes `[a\]b]` at every use of the tag
+- [x] Names and tags with each of `[`, `]`, `{`, `}` and `\`, at the start, middle and end, are the same after they're renamed and indexed again
+- [x] Renaming the passage in `::Menu` to `:x` writes `::\:x`, which names `:x`
+- [x] Renaming `Menu` to ` a ` writes `a` in the header and in every reference
+- [x] Renaming a passage or tag to nothing or only spaces, or a tag to `x y`, is refused with a message and makes no edits
+- [x] The tags in `:: P [z a\\]` are `z` and `a\`, and `::a\\[t]` names `a\` with the tag `t`, in both the server and the story builder
+- [x] A plain name is renamed as before
+- [x] Header renames work in SugarCube, in Chapbook, and with no known story format. With no known format, links aren't indexed, so only headers change.
+- [x] CHANGELOG entries, including one for the story builder
 
 **Out of scope:**
 
@@ -93,3 +93,11 @@ These were reproduced in SugarCube, in Chapbook and with no known story format:
 - Names that can't go in links (ticket 16)
 - Warnings for unescaped characters that we accept but Tweego rejects
 - Renaming to a name that another passage already has
+
+### Implementation notes
+
+- `escapeHeaderName` and `escapeHeaderTag` (`shared/src/twee-header.ts`) write names and tags. Only a name's leading colon is escaped.
+- `generateRenames` (`renames.ts`) trims and refuses names before it calls the story format, so each format gets a trimmed name.
+- `renamePassage` (`rename-edits.ts`) is the passage case that SugarCube, Chapbook and the general code now share. A passage location with no reference in the index is its header.
+- `metadataRegex` is unchanged. Metadata is JSON, where `"\\}"` is a backslash and a brace inside a string.
+- The TextMate grammars still take a bracket after `\\` as escaped, which only affects highlighting.
