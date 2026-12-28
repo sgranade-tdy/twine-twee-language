@@ -2,7 +2,7 @@
 
 **What to build:** `sc2-twinescript.test.ts` loses any duplicate tests, and tests that differ only in their literals become tables.
 
-**Blocked by:** 04, which adds the function that describes `passageTokens` entries
+**Blocked by:** none (04 is done)
 
 **Category:** enhancement
 
@@ -10,7 +10,7 @@
 
 **Seams:** `server/src/test/passage-text-parsers/sugarcube/sc2/sc2-twinescript.test.ts`
 
-**Start here:** Read `../spec.md`, including its lessons. Skip the finished tickets. No server code changes. The "tokenize TwineScript" suite is most of the file. It calls `tokenizeTwineScript` and reads `passageTokens`. The "desugar" and "is TwineScript" suites already have tables to add to.
+**Start here:** Read `../spec.md`, including its lessons. Skip the finished tickets. No server code changes. The "tokenize TwineScript" suite is most of the file. It calls `tokenizeTwineScript` and reads `passageTokens`, which `describePassageTokens` in `describe-results.ts` describes as strings. The "desugar" and "is TwineScript" suites already have tables to add to.
 
 The largest groups of matching code, by first test:
 
