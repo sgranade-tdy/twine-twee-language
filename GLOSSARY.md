@@ -389,6 +389,19 @@ setting, only an assignment does, unless the new setting also reads the
 same value as the old one. `_args` is one for `$args` only in a widget that
 never assigns a new value to `$args` as a whole.
 
+## Story builds
+
+**Content passage**: a passage that the built story has as a passage (a
+`tw-passagedata` element), so the only sort that can be the starting passage.
+`passageKind` is the rule. The story format may still skip it, as SugarCube does
+one tagged `annotation`, so a content passage can be a **non-markup passage**.
+_Avoid_: "ordinary passage", "normal passage".
+
+**Special passage**: `StoryTitle` or `StoryData`, which tell the build about the
+story and aren't in it as passages. Passages that a story format gives a meaning
+to, like SugarCube's `StoryInit`, are content passages; what's special is the
+name, so call it a **special passage name**.
+
 ## Workspace files
 
 **Resolved file sets**: the three URI lists the client resolves from the
