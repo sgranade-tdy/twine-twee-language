@@ -41,6 +41,9 @@ Changes to the extension.
 - Story builds: The same goes for headers when building a story, which gave the wrong passage name or a "Tags aren't formatted correctly" error.
 - Passage headers with an escaped backslash right before a bracket, like `:: P [script a\\]`, are now highlighted correctly, in every story format. Before, the whole line was highlighted as the passage name, and a script's JavaScript wasn't highlighted.
 - Passages are now highlighted as scripts or stylesheets only if they're tagged exactly `script` or `stylesheet`. Before, tags like `my-script` or `stylesheet-old` counted, too.
+- A passage whose name only starts with `StoryData`, like `:: StoryData old`, is no longer read as the story's `StoryData`. Before, it could change the project's story format, and the real `StoryData` got "This replaces existing StoryData".
+- `StoryData` is now read even if its header has an escape in it, like `:: Story\Data`, or is the last line of the file.
+- A line with only `::` on it no longer takes the next line as its passage name. This applies to story builds, too.
 - An empty tag list in a passage header, as in `:: Menu []`, no longer causes a "Cannot read properties of undefined" error. The Quick Action to disable a diagnostic for the passage now adds its tags inside the empty list.
 - Story builds: An empty `start` in `StoryData` now starts the story at the `Start` passage, as Tweego does. Before, the build failed.
 - Passages tagged `Twine.private` no longer have their text checked, indexed or completed in any story format, even if they're also tagged `script` or `stylesheet`, as they're left out of the built story. Renaming no longer changes their text.
