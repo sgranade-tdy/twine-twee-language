@@ -39,6 +39,8 @@ Changes to the extension.
 - Renaming a passage or tag now drops spaces around the new name. An empty name, or a tag with a space in it, is refused.
 - A bracket or brace after an escaped backslash in a passage header, like the last one in `:: P [z a\\]`, is no longer taken as escaped.
 - Story builds: The same goes for headers when building a story, which gave the wrong passage name or a "Tags aren't formatted correctly" error.
+- Passage headers with an escaped backslash right before a bracket, like `:: P [script a\\]`, are now highlighted correctly, in every story format. Before, the whole line was highlighted as the passage name, and a script's JavaScript wasn't highlighted.
+- Passages are now highlighted as scripts or stylesheets only if they're tagged exactly `script` or `stylesheet`. Before, tags like `my-script` or `stylesheet-old` counted, too.
 - Story builds: An empty `start` in `StoryData` now starts the story at the `Start` passage, as Tweego does. Before, the build failed.
 - Passages tagged `Twine.private` no longer have their text checked, indexed or completed in any story format, even if they're also tagged `script` or `stylesheet`, as they're left out of the built story. Renaming no longer changes their text.
 - A passage tagged both `script` and `stylesheet` is now checked as a script, which is how it's built.
