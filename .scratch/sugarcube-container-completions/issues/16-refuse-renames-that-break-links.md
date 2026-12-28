@@ -8,11 +8,18 @@
 
 **Status:** ready-for-agent
 
-**Start here:** `WrittenIn` (`project-index.ts`), `findAndParseLinks` and `splitLink` (`parser.ts`), `parseSugarCubeTwineLink` and `parseSquareBracketedMarkup` (`sc2/sc2-lexer-parser.ts`), and `generateRenames` (`sugarcube-renames.ts` and `chapbook-renames.ts`).
+**Seams:** `sugarcube-renames.test.ts` for SugarCube, `renames.test.ts` for Chapbook, and the existing link tests in the parser test files, which should pass with only `writtenIn` added.
+
+**Start here:**
+
+- Recording a link's form: `WrittenIn` (`project-index.ts`), `parseSugarCubeTwineLink` (`sc2/sc2-lexer-parser.ts`), and `findAndParseLinks` and `splitLink` (`parser.ts`). Tests: "should capture the passage reference for a [[target]] link", and the same for the other forms, in `sugarcube-parser.test.ts`, `chapbook-parser.test.ts` and `parser.test.ts`.
+- Checking a name, SugarCube: the passage case in `generateRenames` (`sugarcube-renames.ts`), and `parseSquareBracketedMarkup` (`sc2/sc2-lexer-parser.ts`), whose signature and result are what matter. Tests: the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
+- Checking a name, Chapbook: `generateRenames` (`chapbook-renames.ts`). Tests: "Generate Renames" in `renames.test.ts`. No test there renames a Chapbook passage from its text.
+- Refusals: `refuseRename` (`passage-text-parsers/types.ts`). Only its signature matters.
 
 ## Decisions
 
-- This is separate from ticket 14, where names can be escaped.
+- This is separate from tickets 14 and 17, where names can be escaped.
 - Refuse only if a link to the passage would break. A passage that's reached only by `<<goto>>` can be named `a|b`.
 - Which names break depends on the story format and the form of the link, so don't keep a list of characters. Put the new name in a link of the same form, and check that the format's own link parser reads the same name back.
 - Don't write SugarCube's quoted form, `[["a|b"]]`. SugarCube evaluates it to the right name, but we index it as TwineScript, so the next rename would miss it.
@@ -89,4 +96,4 @@ With no known story format, links aren't indexed, so Rename doesn't change them.
 - Indexing links to passages named like TwineScript
 - Completion in links
 - Trimming the new name, and header escapes (ticket 15)
-- Escaping names in macro arguments and inserts (ticket 14)
+- Escaping names in macro arguments (ticket 14) and inserts (ticket 17)

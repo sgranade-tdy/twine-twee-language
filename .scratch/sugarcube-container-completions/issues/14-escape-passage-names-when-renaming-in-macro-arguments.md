@@ -1,6 +1,6 @@
-# 14: Escape passage names in macro arguments and Chapbook inserts
+# 14: Escape passage names in macro arguments
 
-**What to build:** SugarCube macros and Chapbook inserts both take passage names as JavaScript strings. We index the string's raw text (SugarCube's without its backslashes), and Rename writes the new name as typed. Read the name the string stands for, and have Rename escape or quote the new name to suit each argument.
+**What to build:** SugarCube macros take passage names as JavaScript strings. We index the string's text without its backslashes, and Rename writes the new name as typed. Read the name the string stands for, and have Rename escape or quote the new name to suit each argument. Ticket 17 does the same for Chapbook's inserts.
 
 **Blocked by:** none (12 is done)
 
@@ -8,21 +8,24 @@
 
 **Status:** ready-for-agent
 
-**Start here:** `WrittenIn` (`project-index.ts`), `renamedReferenceText` (`sugarcube-html-entities.ts`), `parseMacroArgs` (`sugarcube-parser.ts`), `parseFunctionArgument` (`chapbook-parser.ts`), and `passageNameArgument` (`sugarcube-completions.ts`).
+**Seams:** `sugarcube-parser.test.ts` for how names are indexed, `sugarcube-renames.test.ts` for renames, and `renames.test.ts` for the name a rename offers.
+
+**Start here:**
+
+- Shared: `WrittenIn` (`project-index.ts`), `renamedReferenceText` (`sugarcube-html-entities.ts`), and `escapeStringText` (`utilities.ts`).
+- Indexing: `parseMacroArgs` (`sugarcube-parser.ts`). Tests: "should capture a passage reference for every passage argument in" and the test for bareword passage names in `sugarcube-parser.test.ts`.
+- Renames: the passage case in `generateRenames` (`sugarcube-renames.ts`), and `passageNameArgument` (`sugarcube-completions.ts`), which completion uses. Tests: the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
+- The offered name: `prepareRename` (`renames.ts`). Tests: "Prepare Renames" in `renames.test.ts`.
 
 ## Decisions
 
 - This is separate from ticket 12, as it has nothing to do with HTML entities.
-- Fix SugarCube and Chapbook together. Both formats evaluate the string as JavaScript (`Scripting.evalJavaScript` in SugarCube, `new Function` in Chapbook), so they can share the code that reads a string and the code that writes one.
+- Put the code that reads a string and the code that writes one where Chapbook can use them. Both formats evaluate the string as JavaScript (`Scripting.evalJavaScript` in SugarCube, `new Function` in Chapbook). Chapbook itself is ticket 17, split from this one to keep each a manageable size.
 - Reuse ticket 12's flag for how a reference is written, with new values for strings and barewords.
 - Rename writes names the way completion does, with the same functions. A string keeps its quotes, so renaming `The "X"` back to `Menu` leaves `"Menu"`.
 - Fix how these names are indexed here too, as Rename can't be right without that.
-- Decode every JavaScript escape, not only quotes and backslashes. If a string isn't valid JavaScript, index no reference, as the story format can't read it either.
+- Decode every JavaScript escape, not only quotes and backslashes. If a string isn't valid JavaScript, index no reference, as SugarCube can't read it either.
 - Links can't escape a name, so they're ticket 16.
-
-## Accepted costs
-
-- Chapbook takes any quote after a backslash as escaped, so it can't read `'a\\'`. Renaming a passage to a name that ends in a backslash breaks its inserts, as completing one already does.
 
 ## Acceptance
 
@@ -35,7 +38,7 @@ See the agent brief below.
 ### Agent Brief
 
 **Category:** bug
-**Summary:** Read and write passage names as JavaScript strings in SugarCube macro arguments and Chapbook inserts
+**Summary:** Read and write passage names as JavaScript strings in SugarCube macro arguments
 
 **Current behavior:**
 
@@ -48,53 +51,44 @@ Rename writes the new name as typed:
 | `<<goto "Menu">>` | `The "X"` | `<<goto "The "X"">>` |
 | `<<goto Menu>>` | `Main menu` | `<<goto Main menu>>` |
 | `<<goto Menu>>` | `true` or `$x` | `<<goto true>>` or `<<goto $x>>`, which don't name a passage |
-| `{reveal link: 'x', passage: "Menu"}` | `It's "X"` | `{reveal link: 'x', passage: "It's "X""}` |
 
 Names are indexed wrongly, so Rename and Find References miss them or change the wrong text:
 
-- SugarCube: every backslash is removed. `"a\\b"` and the bareword `a\b` both name `a\b`, but are indexed as `ab`. `"caf\u00e9"` is indexed as `cafu00e9`.
-- SugarCube: the range has the indexed name's length, not the source's. Renaming `<<goto "Say \"hi\"">>` to `Menu` gives `<<goto "Menu\"">>`. `<<goto 007>>` names `7`, and renaming that to `Menu` gives `<<goto Menu07>>`.
-- Chapbook: escapes are kept. `{embed passage: 'It\'s'}` is indexed as `It\'s`.
-- Chapbook: any argument that starts with a quote is taken as one string. `{embed passage: 'Me' + 'nu'}` is indexed as `Me' + 'nu`.
-- Chapbook: `{link to: "Menu"}` is indexed twice, once by the general argument parsing and once by the insert's own `parse`. Any rename then has two edits for the same text.
+- Every backslash is removed. `"a\\b"` and the bareword `a\b` both name `a\b`, but are indexed as `ab`. `"caf\u00e9"` is indexed as `cafu00e9`.
+- The range has the indexed name's length, not the source's. Renaming `<<goto "Say \"hi\"">>` to `Menu` gives `<<goto "Menu\"">>`. `<<goto 007>>` names `7`, and renaming that to `Menu` gives `<<goto Menu07>>`.
 
 **Desired behavior:**
 
 - A reference's contents are the name the story format reads, and its range and semantic token cover the source text. For a string, that's the text inside the quotes.
 - A string is decoded as a JavaScript string literal. A string that isn't valid JavaScript, like `"a\u12"`, isn't a reference.
-- A SugarCube bareword is read literally, backslashes included. A number names its value as SugarCube converts it, so `007` names `7`.
-- A Chapbook argument is a reference only if the whole argument is one string literal in single or double quotes.
-- Each Chapbook argument is indexed once. Whether `link to` takes a URL or a passage is decided by the general argument parsing.
+- A bareword is read literally, backslashes included. A number names its value as SugarCube converts it, so `007` names `7`.
 - Rename escapes backslashes and the string's own quote in a string. It leaves a bareword as a bareword if the new name is a plain word that SugarCube reads as a string, and otherwise writes a double-quoted string.
 - Starting a rename from one of these references offers the decoded name.
 
 **Key interfaces:**
 
 - `WrittenIn`: needs values for a double-quoted string, a single-quoted string and a SugarCube bareword (numbers count as barewords). Its doc comment covers only HTML attributes now.
-- `renamedReferenceText()`: handles the new values. It's in a SugarCube module about HTML entities, and Chapbook now needs it too, so it should move somewhere shared.
+- `renamedReferenceText()`: handles the new values. It's in a SugarCube module about HTML entities, and Chapbook will need its string cases in ticket 17, so put those somewhere shared.
 - `escapeStringText()` and `passageNameArgument()`: completion uses these already. Rename should call the same functions, not copies.
 - `parsePassageReference()`: already takes source text that differs from the name.
-- Chapbook's `generateRenames()` returns null for passages, so the general rename code writes the new name as typed. That code ignores `writtenIn`.
 - `argumentTokenToT3LTArg()` is adapted from T3LT. If you change it, follow "Upstream T3LT changes" in `AGENTS.md`.
 
 **Acceptance criteria:**
 
 - [ ] Renaming `Menu` to `The "X"` gives `<<goto "The \"X\"">>`, `<<goto 'The "X"'>>`, and `<<goto "The \"X\"">>` from `<<goto Menu>>`
-- [ ] Renaming `Menu` to `It's "X"` gives `{embed passage: 'It\'s "X"'}` and `{reveal link: 'x', passage: "It's \"X\""}`
-- [ ] Renaming to `a\b` writes `a\\b` in strings in both formats, and turns the bareword `Menu` into `"a\\b"`
+- [ ] Renaming to `a\b` writes `a\\b` in strings, and turns the bareword `Menu` into `"a\\b"`
 - [ ] Renaming the bareword `Menu` to `Nav` leaves a bareword, and renaming it to `true`, `$x`, `12` or `Main menu` gives a string
 - [ ] `"Say \"hi\""`, `"a\\b"`, `"caf\u00e9"`, and the barewords `a\b` and `007` are indexed as `Say "hi"`, `a\b`, `café`, `a\b` and `7`, with ranges and semantic tokens that cover the source text
-- [ ] `{embed passage: 'It\'s'}` is indexed as `It's`
 - [ ] For each of those, there's no "Cannot find this passage" if the passage exists, and Find References and Rename work from the header and from the reference
-- [ ] `"a\u12"` in either format, and `{embed passage: 'Me' + 'nu'}`, give no passage reference
-- [ ] `{link to: "Menu"}` is indexed once, and renaming `Menu` makes one edit there. `{link to: "https://example.com"}` still isn't a reference.
-- [ ] Starting a rename on `<<goto "Say \"hi\"">>` offers `Say "hi"`, and on `{embed passage: 'It\'s'}` offers `It's`
+- [ ] `<<goto "a\u12">>` gives no passage reference
+- [ ] Starting a rename on `<<goto "Say \"hi\"">>` offers `Say "hi"`
 - [ ] Links and HTML attributes are indexed and renamed as before
-- [ ] CHANGELOG entries for both formats
+- [ ] CHANGELOG entry
 
 **Out of scope:**
 
+- Chapbook's inserts (ticket 17)
 - Links, including links in macro arguments like `<<link [[Menu]]>>` (ticket 16)
 - Passage headers (ticket 15)
-- Names in backtick expressions (``<<goto `"Menu"`>>``), in template literals, or in arguments to custom inserts, none of which are indexed now
+- Names in backtick expressions (``<<goto `"Menu"`>>``) or in template literals, neither of which is indexed now
 - A new warning for strings that aren't valid JavaScript

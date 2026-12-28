@@ -2,13 +2,20 @@
 
 **What to build:** Special characters in a passage header are escaped with a backslash, so `:: A \[b\]` names the passage `A [b]`. When a rename starts from a header, offer the real name to edit, not the escaped text. When Rename writes a name in a header, escape it. This covers passage names and tags, in every story format.
 
-**Blocked by:** none, but tickets 14 and 16 also change how passages are renamed
+**Blocked by:** none, but tickets 14, 16 and 17 also change how passages are renamed
 
 **Category:** bug
 
 **Status:** ready-for-agent
 
-**Start here:** `prepareRename` and `generateRenames` (`server/src/renames.ts`), `generateRenames` (`sugarcube-renames.ts`), `unescapeHeaderText` and the header patterns (`shared/src/twee-header.ts`), and `parsePassageHeader` (`server/src/parser.ts`).
+**Seams:** `renames.test.ts` for renames and the name a rename offers, `sugarcube-renames.test.ts` for SugarCube's own passage renames, `parser.test.ts` for reading headers, and the story builder's `twee-parser.test.ts`.
+
+**Start here:**
+
+- Reading headers: `unescapeHeaderText`, `openMetaCharRegex`, `closeTagListRegex` and `closeMetaCharRegex` (`shared/src/twee-header.ts`), and `parsePassageHeader` (`server/src/parser.ts`). Tests: "should properly decode escaped characters" and the table that starts "Tags as [contents, start, end]" in `parser.test.ts`, and the escaped tag tests in `client/src/test/build/twee-parser.test.ts`. The `shared` package has no tests of its own.
+- The offered name: `prepareRename` (`server/src/renames.ts`). Tests: "Prepare Renames" in `renames.test.ts`.
+- Writing headers: `generateRenames` (`server/src/renames.ts`), and the passage case in `generateRenames` (`sugarcube-renames.ts`). Tests: "Generate Renames" in `renames.test.ts`, and the table that starts "Each row is [passage's name, its new name" in `sugarcube-renames.test.ts`.
+- Refusals: `refuseRename` (`passage-text-parsers/types.ts`). Only its signature matters.
 
 ## Decisions
 
@@ -81,7 +88,7 @@ These were reproduced in SugarCube, in Chapbook and with no known story format:
 
 **Out of scope:**
 
-- Escaping names in macro arguments and inserts (ticket 14)
+- Escaping names in macro arguments (ticket 14) and inserts (ticket 17)
 - Names that can't go in links (ticket 16)
 - Warnings for unescaped characters that we accept but Tweego rejects
 - Renaming to a name that another passage already has
