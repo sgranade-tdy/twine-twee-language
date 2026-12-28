@@ -17,6 +17,10 @@ Changes to the extension.
 - SugarCube: Completions now add a closing tag like `<</if>>` only if the container macro doesn't already have one. This applies both to completing a container macro's name and to the closing tag offered right after an opening tag. If the closing tag's already there, completing a macro that can take arguments fills in only its name, so typing `>>` after the arguments doesn't leave an extra `>` or `>>`. The closing tag is now also offered after container widgets and container macros that your scripts add.
 - SugarCube: Typing `<<` inside a container macro that has no closing tag now lists its closing tag, like `/if`, ahead of the other macros.
 
+### Removed
+
+- The `build.startPassage` setting in `tt3.config.json`, which never had any effect. To set the starting passage, use `start` in `StoryData`.
+
 ### Fixed
 
 - SugarCube: Pressing Enter after an opening container tag or a tag like `<<else>>` now indents every time. Before, it depended on how quickly the extension started.

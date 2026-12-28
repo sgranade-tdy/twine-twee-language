@@ -6,7 +6,7 @@
 
 **Category:** bug
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Seams:** `config.test.ts`, for loading a config file that still has the setting
 
@@ -51,9 +51,9 @@ The setting is gone from the config schema, the JSON schema and the docs. A conf
 
 **Acceptance criteria:**
 
-- [ ] `startPassage` isn't in `Tt3ConfigSchema`, the regenerated JSON schema or `docs/configuration-file.md`
-- [ ] A config file with `startPassage` and another setting loads without an error, and the other setting applies. The test for this replaces "should update build.startPassage"
-- [ ] CHANGELOG entry, which says that the setting never had any effect and to use `start` in `StoryData`
+- [x] `startPassage` isn't in `Tt3ConfigSchema`, the regenerated JSON schema or `docs/configuration-file.md`
+- [x] A config file with `startPassage` and another setting loads without an error, and the other setting applies. The test for this replaces "should update build.startPassage"
+- [x] CHANGELOG entry, which says that the setting never had any effect and to use `start` in `StoryData`
 
 **Out of scope:**
 
