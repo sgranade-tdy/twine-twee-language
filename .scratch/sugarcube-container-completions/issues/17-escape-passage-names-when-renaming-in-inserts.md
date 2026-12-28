@@ -2,7 +2,7 @@
 
 **What to build:** Chapbook inserts take passage names as JavaScript strings. We index the string's raw text, and Rename writes the new name as typed. Read the name the string stands for, and have Rename escape the new name. Ticket 14 does the same for SugarCube's macro arguments, and adds the code to share.
 
-**Blocked by:** 14
+**Blocked by:** none (14 is done)
 
 **Category:** bug
 
@@ -10,9 +10,9 @@
 
 **Seams:** `chapbook-parser.test.ts` for how names are indexed, and `renames.test.ts` for renames and the name a rename offers.
 
-**Start here:** (refresh this once 14 is done)
+**Start here:**
 
-- Shared: `WrittenIn` (`project-index.ts`), `renamedReferenceText` (`sugarcube-html-entities.ts`, or wherever 14 moves its string cases), and `escapeStringText` (`utilities.ts`).
+- Shared: `WrittenIn` (`project-index.ts`), and `parseStringLiteral` and `renamedStringText` (`js-strings.ts`). `parseStringLiteral` returns undefined unless the whole text is one valid string, and its result can be passed to `parsePassageReference` as the source. It reads strings in strict mode, as SugarCube does, but `new Function` code isn't strict, so it needs an option to allow legacy octal escapes like `'\07'` here.
 - Indexing: `parseFunctionArgument` (`chapbook-parser.ts`). Tests: "should create a passage reference for a first arg that's a passage" and the `urlOrPassage` tests after it in `chapbook-parser.test.ts`, once under `modifiers` and once under `inserts`.
 - Renames, and the offered name: `generateRenames` and `prepareRename` (`renames.ts`), and `generateRenames` (`chapbook-renames.ts`). Tests: "Generate Renames" and "Prepare Renames" in `renames.test.ts`. No test there renames a Chapbook passage from its text.
 
@@ -59,7 +59,7 @@ All of these were reproduced by indexing a story and renaming from the passage's
 **Key interfaces:**
 
 - `WrittenIn`: ticket 14 adds values for double-quoted and single-quoted strings.
-- `renamedReferenceText()` and `escapeStringText()`: use the same functions as SugarCube, not copies.
+- `parseStringLiteral()` and `renamedStringText()`: use the same functions as SugarCube, not copies.
 - `parsePassageReference()`: already takes source text that differs from the name.
 - Chapbook's `generateRenames()` returns null for passages, so the general rename code writes the new name as typed. That code ignores `writtenIn`.
 
