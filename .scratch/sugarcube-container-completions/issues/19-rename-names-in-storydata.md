@@ -2,7 +2,7 @@
 
 **What to build:** `StoryData` can name the starting passage in `start`, and tags in `tag-colors`. Neither is indexed, so Rename leaves the old name there. Index them as references, and have Rename update them.
 
-**Blocked by:** none, but ticket 16 also changes how passages are renamed
+**Blocked by:** none (16 is done)
 
 **Category:** bug
 
@@ -14,7 +14,7 @@
 
 - Indexing: `parseStoryDataPassage` (`server/src/parser.ts`), which reads both properties but keeps no locations. `parsePassageHeader` in the same file shows how tags are recorded as references. Tests: "should call back on StoryData with the start passage included" and "should call back on StoryData with the tag colors included" in `parser.test.ts`.
 - How a name is written: `WrittenIn` (`server/src/project-index.ts`), and `renamedReferenceText` in `sugarcube-passage-names.ts` and `chapbook-renames.ts`. Both list every `WrittenIn` value, so a new one won't compile until they handle it.
-- Renames: `renamePassage` (`rename-edits.ts`), and `generateRenames` and `prepareRename` (`renames.ts`). Tests: the "Headers" `describe` in `renames.test.ts`, which runs renames in SugarCube, Chapbook and an unknown format.
+- Renames: `renamePassage` and `refuseBrokenLinks` (`rename-edits.ts`; the second checks only references in links), and `generateRenames` and `prepareRename` (`renames.ts`). Tests: the "Headers" `describe` in `renames.test.ts`, which runs renames in SugarCube, Chapbook and an unknown format.
 - Missing passages: `validator.ts`, where it reads `TwineSymbolKind.Passage` references. Tests: the one that expects "Cannot find this passage" in `validator.test.ts`.
 
 ## Decisions

@@ -6,6 +6,7 @@ import {
 } from "vscode-languageserver";
 
 import { renamedStringText } from "../../js-strings";
+import { readTwineLink } from "../../parser";
 import { ProjectIndex, TwineSymbolKind, WrittenIn } from "../../project-index";
 import { isIdentifierName, isReservedWord } from "../../script-analysis";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../types";
 import {
     findReferenceAt,
+    refuseBrokenLinks,
     renamedText,
     renameOccurrences,
     renamePassage,
@@ -84,11 +86,16 @@ function renamedReferenceText(
         case "double-quoted-string":
         case "single-quoted-string":
             return renamedStringText(name, writtenIn);
-        // Chapbook references are never written in SugarCube's ways
+        // Chapbook references are never written in SugarCube's ways, and links
+        // can't escape a name (c.f. `refuseBrokenLinks`)
         case "double-quoted-attribute":
         case "single-quoted-attribute":
         case "unquoted-attribute":
         case "sugarcube-bareword":
+        case "link-target-only":
+        case "link-after-bar":
+        case "link-after-arrow":
+        case "link-before-arrow":
         case undefined:
             return name;
     }
@@ -145,12 +152,15 @@ export function generateRenames(
             true,
         );
         if (locations === undefined) return undefined;
-        return renamePassage(
-            symbol.contents,
-            locations,
-            index,
-            newName,
-            renamedReferenceText,
+        return (
+            refuseBrokenLinks(symbol.contents, index, newName, readTwineLink) ??
+            renamePassage(
+                symbol.contents,
+                locations,
+                index,
+                newName,
+                renamedReferenceText,
+            )
         );
     }
     if (propertyKinds.includes(symbol.kind)) {

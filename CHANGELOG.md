@@ -30,6 +30,7 @@ Changes to the extension.
 - Chapbook: Renaming a passage no longer breaks inserts like `{embed passage: 'Menu'}` if the new name has quotes or backslashes in it. They're escaped where needed.
 - Chapbook: Escapes in inserts that name a passage are now decoded, as Chapbook does. Before, `{embed passage: 'It\'s'}` got a false "Cannot find this passage", and Find References and Rename missed it. An expression like `'Me' + 'nu'` is no longer taken as a passage name.
 - Chapbook: Renaming a passage no longer makes two edits to the same text in `{link to: "Menu"}`.
+- SugarCube, Chapbook: Renaming a passage is now refused if a link to it can't take the new name, and the message shows a link that would break. Before, renaming `Menu` to `a|b` turned `[[Menu]]` into `[[a|b]]`, which links to `b`. Which names a link can take depends on the story format and how the link's written.
 - Renaming a passage or tag now escapes brackets, braces and backslashes where it's written in a passage header, in every story format. Before, renaming `:: Menu` to `A [b]` gave a passage named `A` with the tag `b`. A colon at the start of a passage name is escaped, too.
 - Renaming a passage or tag whose name is escaped in its header, like `:: A \[b\]`, now offers its real name to edit, `A [b]`. Before, it offered the escaped text, which ended up in links.
 - Renaming a passage or tag now drops spaces around the new name. An empty name, or a tag with a space in it, is refused.
