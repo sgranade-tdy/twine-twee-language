@@ -6,6 +6,7 @@ import {
     TokenizedJS,
     tokenizeJavaScript,
 } from "../../js-parser";
+import { parseStringLiteral } from "../../js-strings";
 import { tokenize } from "../../js-tokenize";
 import {
     createSymbolFor,
@@ -42,15 +43,25 @@ import {
 } from "./sugarcube-audio";
 import {
     ClaimedMarkup,
+    htmlAttrRegex,
     MacroWalk,
     scriptMacroLanguage,
 } from "./sugarcube-macro-walk";
+import {
+    decodeHtmlEntities,
+    splitAttributeValue,
+    trimAttributeText,
+} from "./sugarcube-html-entities";
 import { createSugarCubeScriptExtractor } from "./sugarcube-script-symbols";
 import {
     findSpecialPassage,
     findSpecialTag,
+    hasNonMarkupTag,
     isDeprecated,
+    isNonMarkupPassage,
+    isStoryInterface,
     isSupported,
+    storyInterfaceAttributes,
 } from "./sugarcube-special-names";
 import {
     areTemplatesAvailable,
@@ -65,6 +76,7 @@ import {
     SugarCubeSymbolKind,
 } from "./types";
 import {
+    eraseHtmlComments,
     createVariableAndPropertyReferences,
     macroUseKind,
     reportDeprecatedWidgetArgs,
@@ -75,15 +87,16 @@ import {
     MacroParse,
     parseSquareBracketedMarkup,
     parseSugarCubeImageSource,
-    parseSugarCubePassageRefOrTwinescriptExpr,
     parseSugarCubeTwineLink,
     tokenizeMacroArguments,
 } from "./sc2/sc2-lexer-parser";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 import {
+    isTwineScriptExpression,
     startIsVarRegexp,
     sugarCubeExcludedGlobals,
     tokenizeTwineScript,
+    tokenizeTwineScriptAttribute,
 } from "./sc2/sc2-twinescript";
 import {
     Arg as T3LTArg,
@@ -768,17 +781,27 @@ function parseMacroArgs(
             ) {
                 // A bareword, string (the passage name is in the string), NaN, or number (sure),
                 // or a variable, setup property or setting that names the passage at runtime
-                let passageName: string | undefined;
-                let passageAt = sc2Token.at;
+                // Name of the passage if the argument is a bareword
+                let barewordName: string | undefined;
                 if (t3ltArg.type === T3LTArgType.Bareword) {
-                    passageName = t3ltArg.value;
+                    barewordName = t3ltArg.value;
                 } else if (t3ltArg.type === T3LTArgType.String) {
-                    passageName = t3ltArg.text;
-                    passageAt++; // To skip the leading quote
+                    // SugarCube can't read an invalid string, so it isn't a
+                    // passage reference
+                    const literal = parseStringLiteral(sc2Token.text);
+                    if (literal !== undefined) {
+                        parsePassageReference(
+                            literal.contents,
+                            sc2Token.at + 1, // To skip the leading quote
+                            state,
+                            sugarcubeState,
+                            literal,
+                        );
+                    }
                 } else if (t3ltArg.type === T3LTArgType.NaN) {
-                    passageName = String(NaN);
+                    barewordName = String(NaN);
                 } else if (t3ltArg.type === T3LTArgType.Number) {
-                    passageName = String(t3ltArg.value);
+                    barewordName = String(t3ltArg.value);
                 } else if (
                     t3ltArg.type === T3LTArgType.Variable ||
                     t3ltArg.type === T3LTArgType.SettingsSetupAccess
@@ -796,13 +819,16 @@ function parseMacroArgs(
                         sugarcubeState,
                     );
                 }
-                if (passageName !== undefined) {
-                    passageName = passageName.replace(/\\/g, "");
+                if (barewordName !== undefined) {
                     parsePassageReference(
-                        passageName,
-                        passageAt,
+                        barewordName,
+                        sc2Token.at,
                         state,
                         sugarcubeState,
+                        {
+                            text: sc2Token.text,
+                            writtenIn: "sugarcube-bareword",
+                        },
                     );
                 }
             } else if (t3ltArg.type === T3LTArgType.Expression) {
@@ -1697,23 +1723,37 @@ function parseHtmlAttributesAndDirectives(
             const attrName = m1[1];
             const lowerAttrName = attrName.toLowerCase();
             const evalDirective = m1[2];
-            let attrContents = m1[3];
-            let attrContentsIndex =
-                attrIndex + m1[0].length - attrContents.length;
-            if (attrContents[0] === '"' || attrContents[0] === "'") {
-                attrContents = attrContents.slice(1, -1);
-                attrContentsIndex++;
-            }
+            const attrValue = splitAttributeValue(m1[3]);
+            const attrContents = attrValue.text;
+            // The value ends the match
+            const attrContentsIndex =
+                attrIndex + m1[0].length - m1[3].length + attrValue.at;
 
             // data-passage can be a passage or TwineScript.
             // Everything else gets treated as TwineScript.
             if (lowerAttrName === "data-passage") {
-                parseSugarCubePassageRefOrTwinescriptExpr(
-                    attrContents,
-                    textIndex + attrContentsIndex,
-                    state,
-                    sugarcubeState,
-                );
+                const decoded = decodeHtmlEntities(attrContents);
+                if (!isTwineScriptExpression(decoded)) {
+                    parsePassageReference(
+                        decoded,
+                        textIndex + attrContentsIndex,
+                        state,
+                        sugarcubeState,
+                        attrValue,
+                    );
+                } else {
+                    createVariableAndPropertyReferences(
+                        tokenizeTwineScriptAttribute(
+                            attrContents,
+                            textIndex + attrContentsIndex,
+                            state.textDocument,
+                            sugarcubeState,
+                            { isProgram: false }, // SC2 checks it as an expression
+                        ),
+                        state,
+                        sugarcubeState,
+                    );
+                }
                 // Make sure we don't have an href attribute, too
                 if (hrefAttr.test(tag)) {
                     logDiagnosticFor(
@@ -1727,7 +1767,7 @@ function parseHtmlAttributesAndDirectives(
                 const isDataSetter = lowerAttrName.endsWith("data-setter");
 
                 createVariableAndPropertyReferences(
-                    tokenizeTwineScript(
+                    tokenizeTwineScriptAttribute(
                         attrContents,
                         textIndex + attrContentsIndex,
                         state.textDocument,
@@ -1760,12 +1800,56 @@ function parseHtmlAttributesAndDirectives(
 }
 
 /**
- * Check for special passages and whether the special passage doesn't require additional processing.
+ * Parse the passage names in the attributes of `StoryInterface`'s elements.
+ *
+ * Every SugarCube version's names are indexed, so renaming a passage never
+ * misses one.
+ *
+ * @param passageText Passage text to parse.
+ * @param textIndex Index of the text in the document (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ */
+function parseStoryInterface(
+    passageText: string,
+    textIndex: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): void {
+    for (const tag of eraseHtmlComments(passageText).matchAll(htmlTagRegex)) {
+        for (const m of tag[0].matchAll(htmlAttrRegex)) {
+            const attrName = m[1].toLowerCase();
+            if (!storyInterfaceAttributes.some((a) => a.name === attrName))
+                continue;
+            const value = m[2] ?? "";
+            const { text, at, writtenIn } = splitAttributeValue(value);
+            // SugarCube trims the name and, unlike in markup, never evaluates
+            // it as TwineScript
+            const trimmed = trimAttributeText(text);
+            if (trimmed.text === "") continue;
+            // Rename may put quotes around an unquoted value, so it's
+            // covered whole
+            const source =
+                writtenIn === "unquoted-attribute" ? { text, at: 0 } : trimmed;
+            // The value ends the match
+            const valueIndex = tag.index + m.index + m[0].length - value.length;
+            parsePassageReference(
+                decodeHtmlEntities(trimmed.text),
+                textIndex + valueIndex + at + source.at,
+                state,
+                sugarcubeState,
+                { text: source.text, writtenIn },
+            );
+        }
+    }
+}
+
+/**
+ * Check for special passages that are deprecated or unsupported.
  *
  * @param state Parsing state.
- * @returns True if the passage shouldn't be further processed.
  */
-function checkForSpecialPassages(state: ParsingState): boolean {
+function checkForSpecialPassages(state: ParsingState): void {
     const passageName = state.currentPassage?.name;
     const formatVersion = state.storyFormat?.formatVersion;
     const specialPassage = findSpecialPassage(passageName?.contents);
@@ -1795,9 +1879,6 @@ function checkForSpecialPassages(state: ParsingState): boolean {
             );
         }
     }
-
-    // We do no additional parsing for StoryInterface passages, as it's treated as raw HTML
-    return state.currentPassage?.name.contents === "StoryInterface";
 }
 
 /**
@@ -1815,10 +1896,10 @@ function checkPassageTags(
     state: ParsingState,
     sugarcubeState: SugarCubeParsingState,
 ): void {
-    let isHtmlPassage = true;
-
     const tags = state.currentPassage?.tags ?? [];
     const tagNames = tags.map((t) => t.contents);
+    // `StoryInterface` isn't markup, but it's still HTML
+    let isHtmlPassage = !hasNonMarkupTag(tagNames);
     const mediaTags = tags.filter((x) => findSpecialTag(x.contents)?.isMedia);
     if (tagNames.includes("script")) {
         // We'll tokenize the contents as a program, but not capture variable and
@@ -1832,7 +1913,6 @@ function checkPassageTags(
         );
         isHtmlPassage = false;
     } else if (mediaTags.length === 1) {
-        isHtmlPassage = false;
         const mediaTag = findSpecialTag(mediaTags[0].contents);
         if (
             mediaTag !== undefined &&
@@ -1849,7 +1929,6 @@ function checkPassageTags(
             );
         }
     } else if (mediaTags.length > 1) {
-        isHtmlPassage = false;
         // We only allow one media tag
         for (const tag of mediaTags) {
             logRawDiagnostic(
@@ -1923,6 +2002,54 @@ export function parseStylesheetPassage(
 }
 
 /**
+ * Parse the text of a passage that SugarCube reads as markup.
+ *
+ * @param passageText Passage text to parse.
+ * @param textIndex Index of the text in the document (zero-based).
+ * @param state Parsing state.
+ * @param sugarcubeState SugarCube-specific parsing state.
+ */
+function parseMarkup(
+    passageText: string,
+    textIndex: number,
+    state: ParsingState,
+    sugarcubeState: SugarCubeParsingState,
+): void {
+    // This parsing order mostly matches that of the SC2 Wikifier Parser (`parserlib.js`)
+
+    // The macro walk erases <script>, <style>, verbatim <html>, no-wiki
+    // text, and comments.
+    passageText = parseAndRemoveMacros(
+        passageText,
+        textIndex,
+        state,
+        sugarcubeState,
+    );
+
+    passageText = parseHtmlAttributesAndDirectives(
+        passageText,
+        textIndex,
+        state,
+        sugarcubeState,
+    );
+
+    passageText = parseAndRemoveTwineLinks(
+        passageText,
+        textIndex,
+        state,
+        sugarcubeState,
+    );
+
+    parseCustomStyles(passageText, textIndex, state, sugarcubeState);
+
+    parseNakedVariables(passageText, textIndex, state, sugarcubeState);
+
+    parseTemplates(passageText, textIndex, state);
+
+    reportDeprecatedWidgetArgs(state, sugarcubeState);
+}
+
+/**
  * Parse the text of a SugarCube passage.
  *
  * @param passageText Passage text to parse.
@@ -1965,41 +2092,17 @@ export function parsePassageText(
         // Check for special tags and create any needed embedded documents
         checkPassageTags(passageText, textIndex, state, sugarcubeState);
 
-        // Check for special passages, and stop processing if the special passage processing is done
-        if (checkForSpecialPassages(state)) return;
+        checkForSpecialPassages(state);
 
-        // This parsing order mostly matches that of the SC2 Wikifier Parser (`parserlib.js`)
-
-        // The macro walk erases <script>, <style>, verbatim <html>, no-wiki
-        // text, and comments.
-        passageText = parseAndRemoveMacros(
-            passageText,
-            textIndex,
-            state,
-            sugarcubeState,
-        );
-
-        passageText = parseHtmlAttributesAndDirectives(
-            passageText,
-            textIndex,
-            state,
-            sugarcubeState,
-        );
-
-        passageText = parseAndRemoveTwineLinks(
-            passageText,
-            textIndex,
-            state,
-            sugarcubeState,
-        );
-
-        parseCustomStyles(passageText, textIndex, state, sugarcubeState);
-
-        parseNakedVariables(passageText, textIndex, state, sugarcubeState);
-
-        parseTemplates(passageText, textIndex, state);
-
-        reportDeprecatedWidgetArgs(state, sugarcubeState);
+        // Of the passages that aren't markup, only `StoryInterface` has
+        // anything to index
+        const name = state.currentPassage?.name.contents;
+        const tags = (state.currentPassage?.tags ?? []).map((t) => t.contents);
+        if (isStoryInterface(name, tags)) {
+            parseStoryInterface(passageText, textIndex, state, sugarcubeState);
+        } else if (!isNonMarkupPassage(name, tags)) {
+            parseMarkup(passageText, textIndex, state, sugarcubeState);
+        }
     }
 
     // Submit semantic tokens in document order

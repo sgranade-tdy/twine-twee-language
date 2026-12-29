@@ -1,6 +1,12 @@
 // For interfaces and constants that need to be the same on client and server side
 
-import { RequestType, RequestType0, URI } from "vscode-languageserver-protocol";
+import {
+    Position,
+    RequestType,
+    RequestType0,
+    TextEdit,
+    URI,
+} from "vscode-languageserver-protocol";
 
 /**
  * An `includeSourcePaths` entry whose files couldn't be found.
@@ -68,6 +74,21 @@ export const ReadDocumentRequest: RequestType<
     { text: string; version: number | null },
     unknown
 > = new RequestType("twee3/readDocument");
+
+/**
+ * Request from the client for the edit that puts a closing tag at a position,
+ * just after its opening tag, which the author has finished typing.
+ *
+ * The edit inserts the closing tag at the position, or deletes text between the
+ * position and a closing tag that's already there. The version is that of the
+ * document the position is in. The result is null if no edit is needed or the
+ * server has a different version.
+ */
+export const ClosingTagEditRequest: RequestType<
+    { uri: URI; version: number; position: Position },
+    TextEdit | null,
+    unknown
+> = new RequestType("twee3/closingTagEdit");
 
 /**
  * Request from the server that the client get a file's on-disk size in bytes.

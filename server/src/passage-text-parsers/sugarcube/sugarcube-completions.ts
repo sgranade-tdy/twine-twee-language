@@ -21,7 +21,7 @@ import { EmbeddedDocument } from "../../embedded-languages";
 import { LexedToken, tokenize } from "../../js-tokenize";
 import { ProjectIndex } from "../../project-index";
 import { escapeStringText, isVersionAtLeast, rangeOf } from "../../utilities";
-import { MacroInfo, MacroParent } from "./macros";
+import { ArgumentUse, MacroInfo, MacroParent } from "./macros";
 import {
     AudioArgument,
     AudioIdKind,
@@ -44,11 +44,14 @@ import {
     classifyCompletionContext,
     CompletionContext,
     CompletionSite,
+    MacroClose,
     OpenContainer,
     Path,
     scriptFileSiteAt,
 } from "./sugarcube-completion-context";
+import { encodeForAttribute } from "./sugarcube-html-entities";
 import { getSugarCubeDefinitions } from "./sugarcube-parser";
+import { passageNameArgument } from "./sugarcube-passage-names";
 import {
     accessedObjectBefore,
     isSigil,
@@ -68,6 +71,10 @@ import { desugar } from "./sc2/sc2-twinescript";
 import { Arg, ArgType, argumentTokenToT3LTArg } from "./sc2/t3lt-parameters";
 import * as SC2Patterns from "./sc2/sc2-patterns";
 import { macroContainment } from "./sugarcube-macro-containment";
+import {
+    innermostUnclosedContainer,
+    unclosedContainersAt,
+} from "./sugarcube-unclosed-containers";
 import { isChildTag } from "./sugarcube-story-macros";
 
 // Right now we can't tell if we're in a macro (TwineScript) or passage
@@ -251,23 +258,150 @@ function generateStoryPathCompletions(
 }
 
 /**
+ * Is a macro tag a container's opening tag?
+ *
+ * @param macro Macro tag.
+ * @param index Project index.
+ * @param macros Known macros (`SugarCubeParserAPI.allMacros()`).
+ * @returns True if it opens a container, false otherwise.
+ */
+function opensContainer(
+    { name, isClosing }: SiteOf<"after-macro">["macro"],
+    index: ProjectIndex,
+    macros: Readonly<Record<string, MacroInfo>>,
+): boolean {
+    return !isClosing && macroContainment(name, index, macros) === "container";
+}
+
+/**
+ * Get the closing tag that a macro needs right after its opening tag.
+ *
+ * @param document Document with the macro.
+ * @param site After-macro site just past the opening tag.
+ * @param position The site's position.
+ * @param index Project index.
+ * @param macros Known macros (`SugarCubeParserAPI.allMacros()`).
+ * @returns The closing tag, or undefined if the macro doesn't open a container
+ * or the container is already closed.
+ */
+function neededClosingTag(
+    document: TextDocument,
+    { macro }: SiteOf<"after-macro">,
+    position: Position,
+    index: ProjectIndex,
+    macros: Readonly<Record<string, MacroInfo>>,
+): string | undefined {
+    if (!opensContainer(macro, index, macros)) return undefined;
+    const isUnclosed = unclosedContainersAt(
+        document.getText(),
+        macro.start,
+        document.offsetAt(position),
+        index,
+        macros,
+    );
+    return isUnclosed(macro.name) ? `<</${macro.name}>>` : undefined;
+}
+
+/**
  * Generate completions to close a SugarCube container <<macro>>.
  *
+ * @param document Document in which to generate the completions.
  * @param site The position's after-macro site.
- * @returns Completions, or null if the macro doesn't open a container.
+ * @param position Completion position.
+ * @param index Project index.
+ * @param api SugarCube parser API.
+ * @returns Completions, or null if the macro doesn't open a container or the
+ * container is already closed.
  */
-function generateMacroContainerCloseCompletions({
-    macro,
-}: SiteOf<"after-macro">): GeneratedCompletions | null {
-    if (!macro.info?.container || macro.isClosing) return null;
-    return {
-        candidates: [
-            {
-                label: `<</${macro.info.name}>>`,
-                kind: CompletionItemKind.Function,
-            },
-        ],
-    };
+function generateMacroContainerCloseCompletions(
+    document: TextDocument,
+    site: SiteOf<"after-macro">,
+    position: Position,
+    index: ProjectIndex,
+    api: SugarCubeParserAPI,
+): GeneratedCompletions | null {
+    const label = neededClosingTag(
+        document,
+        site,
+        position,
+        index,
+        api.allMacros(),
+    );
+    if (label === undefined) return null;
+    return { candidates: [{ label, kind: CompletionItemKind.Function }] };
+}
+
+/**
+ * Get the edit that puts a container macro's closing tag right after its
+ * opening tag, which the author has just finished typing.
+ *
+ * It inserts the closing tag if the container needs one. If the closing tag is
+ * there but has an extra `>>` before it, as when the author types the `>>` that
+ * a completion already added, the edit deletes that instead. The extra is a lone
+ * `>` if VS Code typed over the other.
+ *
+ * There's none if other text comes right after the opening tag, as the author
+ * is probably wrapping that text.
+ *
+ * @param document Document the author's typing in.
+ * @param position Position just after the typed text.
+ * @param index Project index.
+ * @param api SugarCube parser API.
+ * @returns Insertion at the position or deletion just after it, or undefined if
+ * neither is needed.
+ */
+export function closingTagEdit(
+    document: TextDocument,
+    position: Position,
+    index: ProjectIndex,
+    api: SugarCubeParserAPI,
+): TextEdit | undefined {
+    const offset = document.offsetAt(position);
+    const after = document.getText().slice(offset);
+    const extra = /^>>?(?=<<)/.exec(after)?.[0];
+    if (extra === undefined && !/^(?:\s|<<|$)/.test(after)) return undefined;
+
+    const macros = api.allMacros();
+    const { site } = classifyCompletionContext(
+        document,
+        position,
+        macros,
+        index.getStoryData()?.storyFormat?.formatVersion,
+    );
+    if (site.kind !== "after-macro") return undefined;
+
+    if (extra !== undefined) {
+        const { name } = site.macro;
+        const isClosedNext =
+            opensContainer(site.macro, index, macros) &&
+            [`<</${name}>>`, `<<end${name}>>`].some((tag) =>
+                after.startsWith(tag, extra.length),
+            );
+        return isClosedNext
+            ? TextEdit.del(rangeOf(offset, offset + extra.length, document))
+            : undefined;
+    }
+    const closingTag = neededClosingTag(
+        document,
+        site,
+        position,
+        index,
+        macros,
+    );
+    return closingTag === undefined
+        ? undefined
+        : TextEdit.insert(position, closingTag);
+}
+
+/**
+ * Get the text that completes a closing macro after its `<</`.
+ *
+ * @param name Name of the macro to close.
+ * @param close The closing macro's `>>`, if it has one on the name's line.
+ * @returns The name, plus a `>>` unless it's already there.
+ */
+function closingNameText(name: string, close: MacroClose | undefined): string {
+    return close?.followsName ? name : `${name}>>`;
 }
 
 /**
@@ -286,8 +420,6 @@ function generateMacroCloseNameCompletions(
     const partialName = document
         .getText()
         .slice(site.nameStart, document.offsetAt(position));
-    // Close the macro unless its `>>` is already there
-    const close = site.close?.followsName ? "" : ">>";
     const range = rangeOf(site.nameStart, site.nameEnd, document);
     const names = site.closable
         .map((c) => c.name)
@@ -298,7 +430,10 @@ function generateMacroCloseNameCompletions(
         candidates: names.map((name) => ({
             label: name,
             kind: CompletionItemKind.Function,
-            textEdit: TextEdit.replace(range, name + close),
+            textEdit: TextEdit.replace(
+                range,
+                closingNameText(name, site.close),
+            ),
         })),
         keepOrder: true,
     };
@@ -342,39 +477,13 @@ function isMacroUsableIn(
     return openContainers.some((c) => parentNames.includes(c.name));
 }
 
-/**
- * Make a completion candidate for a macro's name. A container macro gets a
- * snippet that closes it.
- *
- * @param name The macro's name.
- * @param isContainer True if the macro is a container.
- * @param hasArguments True if the macro takes arguments, which puts the
- * snippet's tab stop before its `>>`, not in its body.
- * @param snippetRange Range a container macro's snippet replaces, or
- * undefined if the macro gets no snippet.
- * @returns The candidate.
- */
-function macroCandidate(
-    name: string,
-    isContainer: boolean,
-    hasArguments: boolean,
-    snippetRange: Range | undefined,
-): CompletionCandidate {
-    const candidate: CompletionCandidate = {
-        label: name,
-        kind: CompletionItemKind.Function,
-    };
-    if (isContainer && snippetRange !== undefined) {
-        candidate.insertTextFormat = InsertTextFormat.Snippet;
-        candidate.textEdit = TextEdit.replace(
-            snippetRange,
-            hasArguments
-                ? `${name} \${0}>><</${name}>>`
-                : `${name}>>\${0}<</${name}>>`,
-        );
-    }
-    return candidate;
-}
+// What a container macro's snippet has between its name and `>>`. Optional
+// arguments get no space, so that tabbing past them doesn't leave one.
+const argumentStops: Record<ArgumentUse, string> = {
+    expected: " ${1}",
+    optional: "${1}",
+    none: "",
+};
 
 /**
  * Generate completions for a SugarCube <<macro>>.
@@ -408,12 +517,74 @@ function generateMacroNameCompletions(
     const macros = api.allMacros();
     const isContainer = (name: string) =>
         macroContainment(name, index, macros) === "container";
+    const isUnclosed = unclosedContainersAt(
+        document.getText(),
+        nameStart - "<<".length,
+        close?.end ?? nameEnd,
+        index,
+        macros,
+    );
+    // A container macro gets a snippet that closes it if it's unclosed or if
+    // its argument use is `"none"`. For any other use, the snippet's first tab
+    // stop is in the arguments, before the final one in the body.
+    //
+    // One that can take arguments and is already closed gets only its name plus
+    // a space where `argumentStops` has one. That leaves alone any `>>` that VS
+    // Code auto-closed, so that VS Code still types over it.
+    const macroCandidate = (
+        name: string,
+        argumentUse: ArgumentUse,
+    ): CompletionCandidate => {
+        const candidate: CompletionCandidate = {
+            label: name,
+            kind: CompletionItemKind.Function,
+        };
+        if (snippetRange === undefined || !isContainer(name)) return candidate;
+
+        const needsClosing = isUnclosed(name);
+        if (needsClosing || argumentUse === "none") {
+            const closingTag = needsClosing ? `<</${name}>>` : "";
+            candidate.insertTextFormat = InsertTextFormat.Snippet;
+            candidate.textEdit = TextEdit.replace(
+                snippetRange,
+                `${name}${argumentStops[argumentUse]}>>\${0}${closingTag}`,
+            );
+        } else if (argumentUse === "expected") {
+            candidate.textEditText = `${name} `;
+        }
+        return candidate;
+    };
+
+    // Right after the `<<`, the innermost container's closing tag comes first
+    // if it needs one. `openContainers` can't say which container that is, as
+    // it leaves out container story macros.
+    const unclosedName =
+        partialMacroName === ""
+            ? innermostUnclosedContainer(
+                  document.getText(),
+                  nameStart - "<<".length,
+                  index,
+                  macros,
+              )
+            : undefined;
+    const closingCandidates: CompletionCandidate[] =
+        unclosedName === undefined
+            ? []
+            : [
+                  {
+                      label: `/${unclosedName}`,
+                      kind: CompletionItemKind.Function,
+                      sortTier: "closing-tag",
+                      textEditText: `/${closingNameText(unclosedName, close)}`,
+                  },
+              ];
 
     const formatVersion = index.getStoryData()?.storyFormat?.formatVersion;
     // The list builder drops duplicates in case of overlaps between known
     // macros (via T3LT definition files) and macro definitions (from
     // <<widget>> macros)
     return rangedCompletions(document, nameStart, nameEnd, [
+        ...closingCandidates,
         // Known macros the project's SugarCube version offers
         ...Object.values(macros)
             .filter(
@@ -423,29 +594,17 @@ function generateMacroNameCompletions(
                     isMacroUsableIn(info, openContainers),
             )
             .map((info) =>
-                macroCandidate(
-                    info.name,
-                    isContainer(info.name),
-                    Boolean(info.arguments),
-                    snippetRange,
-                ),
+                macroCandidate(info.name, MacroInfo.usualArgumentUse(info)),
             ),
-        // Story macros, whose snippets leave out arguments. Child tags are
-        // left out, as they're only valid inside their macro.
+        // Story macros, whose arguments aren't known. Child tags are left
+        // out, as they're only valid inside their macro.
         ...getSugarCubeDefinitions(OSugarCubeSymbolKind.StoryMacro, index)
             .filter(
                 (def) =>
                     !isChildTag(def) &&
                     def.contents.startsWith(partialMacroName),
             )
-            .map((def) =>
-                macroCandidate(
-                    def.contents,
-                    isContainer(def.contents),
-                    false,
-                    snippetRange,
-                ),
-            ),
+            .map((def) => macroCandidate(def.contents, "optional")),
     ]);
 }
 
@@ -731,30 +890,6 @@ function argumentParameterType(
     return parameters.validate(args).info.argFormatTypes[args.length - 1];
 }
 
-// Words SugarCube reads as something other than a passage name
-const nonPassageBarewords = new Set([
-    "null",
-    "undefined",
-    "true",
-    "false",
-    "NaN",
-    "Infinity",
-]);
-
-/**
- * Convert a passage name to a macro argument that SugarCube reads as that
- * name.
- *
- * @param name Passage name.
- * @returns The argument text.
- */
-function passageNameArgument(name: string): string {
-    // Return the name as a bareword if it's a plain word, or else a string.
-    return /^[A-Za-z][\w-]*$/.test(name) && !nonPassageBarewords.has(name)
-        ? name
-        : `"${escapeStringText(name, '"')}"`;
-}
-
 /**
  * Could the argument at a position be a bareword, such as a passage name or
  * audio ID?
@@ -837,13 +972,10 @@ function generatePassageArgumentCompletions(
     );
 }
 
-// HTML entity for each quote an attribute value can be in
-const quoteEntities = { '"': "&quot;", "'": "&#39;" } as const;
-
 /**
- * Generate passage name completions for a passage reference in markup. In
- * an attribute value, a name's quotes that match the value's are written as
- * HTML entities.
+ * Generate passage name completions for a passage reference in markup or
+ * `StoryInterface`. In an attribute value, a name's characters that the
+ * browser would misread are written as HTML entities.
  *
  * @param document Document in which to generate the completions.
  * @param site The position's passage-reference site.
@@ -860,9 +992,7 @@ function generatePassageReferenceCompletions(
         rangeOf(site.start, site.end, document),
         index,
         (name) =>
-            quote === undefined
-                ? name
-                : name.replaceAll(quote, quoteEntities[quote]),
+            quote === undefined ? name : encodeForAttribute(name, quote),
     );
 }
 
@@ -947,14 +1077,15 @@ function operatorsAt(
         !/^[A-Za-z]*$/.test(path.text)
     )
         return [];
-    const [start, isFor] =
+    const [code, isFor] =
         site.kind === "argument"
-            ? [site.argumentsStart, site.macro.name === "for"]
-            : [site.start, false];
+            ? [
+                  document.getText().slice(site.argumentsStart, path.start),
+                  site.macro.name === "for",
+              ]
+            : [site.codeBefore, false];
     // As JavaScript so that e.g. TwineScript's `to` is `=`
-    const before = desugar(
-        document.getText().slice(start, path.start),
-    ).desugared;
+    const before = desugar(code).desugared;
     const { tokens, complete } = tokenize(before);
     // A lexing fault, such as an unterminated string, hides what comes next
     if (!complete) return [];
@@ -1169,6 +1300,7 @@ function generateMarkupTwineScriptCompletions(
     widget: Widget,
     index: ProjectIndex,
 ): GeneratedCompletions | null {
+    if (site.in === "partial-entity") return null;
     return withKeywordsFirst(
         document,
         site.path,
@@ -1304,7 +1436,13 @@ export function generateCompletions(
             );
             break;
         case "after-macro":
-            generated = generateMacroContainerCloseCompletions(site);
+            generated = generateMacroContainerCloseCompletions(
+                document,
+                site,
+                position,
+                index,
+                api,
+            );
             break;
         case "argument":
             generated = generateArgumentCompletions(
@@ -1331,6 +1469,7 @@ export function generateCompletions(
             );
             break;
         case "header":
+        case "not-markup":
         case "svg-block":
             break;
     }

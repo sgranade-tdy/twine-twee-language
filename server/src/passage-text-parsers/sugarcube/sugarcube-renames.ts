@@ -5,7 +5,7 @@ import {
     TextEdit,
 } from "vscode-languageserver";
 
-import { ProjectIndex } from "../../project-index";
+import { ProjectIndex, TwineSymbolKind } from "../../project-index";
 import { isIdentifierName } from "../../script-analysis";
 import {
     ConfigFileText,
@@ -14,8 +14,10 @@ import {
     refuseRename,
 } from "../types";
 import {
+    refuseBrokenLinks,
     renamedText,
     renameOccurrences,
+    renamePassage,
     renameProperty,
 } from "../rename-edits";
 import {
@@ -29,6 +31,10 @@ import {
     MacroConfigRename,
     renameInMacroConfig,
 } from "./macros";
+import {
+    readSugarCubeLink,
+    renamedReferenceText,
+} from "./sugarcube-passage-names";
 import { getReferencesToSymbolAt } from "./sugarcube-references";
 import { isTemplateName } from "./sugarcube-templates";
 import { isStoryMacroEndTag } from "./sugarcube-macro-containment";
@@ -293,6 +299,30 @@ export function generateRenames(
         index.getReferenceAt(documentUri, position) ??
         index.getDefinitionAt(documentUri, position);
     if (symbol === undefined) return null;
+    if (symbol.kind === TwineSymbolKind.Passage) {
+        const locations = getReferencesToSymbolAt(
+            documentUri,
+            position,
+            index,
+            true,
+        );
+        if (locations === undefined) return undefined;
+        return (
+            refuseBrokenLinks(
+                symbol.contents,
+                index,
+                newName,
+                readSugarCubeLink,
+            ) ??
+            renamePassage(
+                symbol.contents,
+                locations,
+                index,
+                newName,
+                renamedReferenceText,
+            )
+        );
+    }
     if (symbol.kind === OSugarCubeSymbolKind.Template) {
         // Let regular rename logic take care of it as long as SugarCube
         // would take the new name

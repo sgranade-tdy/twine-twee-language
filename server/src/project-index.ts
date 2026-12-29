@@ -96,6 +96,45 @@ export function shorthandValueFlag(isValue: boolean): Shorthand {
 }
 
 /**
+ * Tracks how a reference is written, if that affects how its name is escaped or
+ * which names it can have.
+ */
+export interface WrittenIn {
+    /**
+     * The kind of HTML attribute value, JavaScript string, SugarCube bareword
+     * argument, JSON string (in `StoryData`) or link the reference is in, if
+     * it's in one. The reference's contents are the name that the source text
+     * stands for, with any HTML entities, JavaScript escapes or JSON escapes
+     * decoded. Its location covers the text as it's written, without the
+     * quotes. Numbers count as barewords, so `007` is a bareword whose contents
+     * are `7`.
+     *
+     * For a link, it's the link's form, which limits the names it can take.
+     * An image's link takes the same names as `[[text|target]]`, so it counts
+     * as that form.
+     */
+    writtenIn?:
+        | "double-quoted-attribute"
+        | "single-quoted-attribute"
+        | "unquoted-attribute"
+        | "double-quoted-string"
+        | "single-quoted-string"
+        | "sugarcube-bareword"
+        | "json-string"
+        | "link-target-only"
+        | "link-after-bar"
+        | "link-after-arrow"
+        | "link-before-arrow";
+}
+
+/**
+ * Spread-ready `writtenIn` flag that's absent unless set.
+ */
+export function writtenInFlag(source: WrittenIn): WrittenIn {
+    return source.writtenIn ? { writtenIn: source.writtenIn } : {};
+}
+
+/**
  * Tracks whether a reference is the macro an alias copies, such as `a` in
  * SugarCube's `Macro.add("b", "a")`.
  */
@@ -148,7 +187,7 @@ export function shapeFlags(source: ValueShape): ValueShape {
 }
 
 /**
- * A label with additional symbol information (kind, callable, sigiled, shorthand, alias target, opaque).
+ * A label with additional symbol information (kind, callable, sigiled, shorthand, written, alias target, opaque).
  */
 export interface ProjSymbol
     extends
@@ -157,6 +196,7 @@ export interface ProjSymbol
         Callable,
         Sigiled,
         Shorthand,
+        WrittenIn,
         AliasTarget,
         ValueShape {}
 
@@ -173,7 +213,14 @@ export enum TwineSymbolKind {
  * References, which have contents, locations, and information about its contents.
  */
 export interface References
-    extends Kind, Callable, Sigiled, Shorthand, AliasTarget, ValueShape {
+    extends
+        Kind,
+        Callable,
+        Sigiled,
+        Shorthand,
+        WrittenIn,
+        AliasTarget,
+        ValueShape {
     contents: string;
     locations: Location[];
 }
@@ -223,6 +270,8 @@ export interface Passage {
     isScript: boolean;
     isStylesheet: boolean;
     tags?: Label[];
+    // Where to add a tag if the header has a tag list with no tags, like `[]`
+    emptyTagListPosition?: Position;
     metadata?: PassageMetadata;
 }
 

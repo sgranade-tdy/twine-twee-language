@@ -66,12 +66,6 @@ export const Tt3ConfigSchema = z
                 ]).describe(
                     "Path to story formats directory. Story formats are contained in subdirectories whose name matches the pattern <format>-<major>-<minor>-<patch>. Path is relative to the project's root.",
                 ),
-                startPassage: z
-                    .string()
-                    .optional()
-                    .describe(
-                        "Name of the starting passage. Will override the one set in the game's StoryData passage.",
-                    ),
             })
             .prefault({}),
         tt3: z
@@ -85,15 +79,24 @@ export const Tt3ConfigSchema = z
 type Tt3Config = z.infer<typeof Tt3ConfigSchema>;
 
 /**
+ * Get default TT3 config.
+ *
+ * @returns Default config
+ */
+export function getDefaultConfig(): Tt3Config {
+    return Tt3ConfigSchema.parse({});
+}
+
+/**
  * Current TT3 project configuration.
  */
-export let currentConfig: Readonly<Tt3Config> = Tt3ConfigSchema.parse({});
+export let currentConfig: Readonly<Tt3Config> = getDefaultConfig();
 
 /**
  * Reset the project's config to the defaults.
  */
 export function resetConfig() {
-    currentConfig = Tt3ConfigSchema.parse({});
+    currentConfig = getDefaultConfig();
 }
 
 /**

@@ -5,7 +5,9 @@ import {
     TextEdit,
 } from "vscode-languageserver";
 
-import { ProjectIndex } from "../../project-index";
+import { renamedStringText } from "../../js-strings";
+import { readTwineLink } from "../../parser";
+import { ProjectIndex, TwineSymbolKind } from "../../project-index";
 import { isIdentifierName, isReservedWord } from "../../script-analysis";
 import {
     RenameRefusal,
@@ -14,8 +16,11 @@ import {
 } from "../types";
 import {
     findReferenceAt,
+    PassageTextWrittenIn,
+    refuseBrokenLinks,
     renamedText,
     renameOccurrences,
+    renamePassage,
     renameProperty,
 } from "../rename-edits";
 import {
@@ -69,6 +74,33 @@ function describeLocationPassageOrFile(
 }
 
 /**
+ * Get the text that replaces a passage reference to give it a new name.
+ *
+ * @param name The new name.
+ * @param writtenIn How the reference is written, if that affects its text.
+ */
+function renamedReferenceText(
+    name: string,
+    writtenIn: PassageTextWrittenIn,
+): string {
+    switch (writtenIn) {
+        case "double-quoted-string":
+        case "single-quoted-string":
+            return renamedStringText(name, writtenIn);
+        case "double-quoted-attribute":
+        case "single-quoted-attribute":
+        case "unquoted-attribute":
+        case "sugarcube-bareword":
+        case "link-target-only":
+        case "link-after-bar":
+        case "link-after-arrow":
+        case "link-before-arrow":
+        case undefined:
+            return name;
+    }
+}
+
+/**
  * Can the symbol at a position be renamed?
  *
  * @param documentUri Document URI.
@@ -111,6 +143,25 @@ export function generateRenames(
         index.getAllReferencesAt(documentUri, position) ??
         index.getDefinitionAt(documentUri, position);
     if (symbol === undefined) return null;
+    if (symbol.kind === TwineSymbolKind.Passage) {
+        const locations = getReferencesToSymbolAt(
+            documentUri,
+            position,
+            index,
+            true,
+        );
+        if (locations === undefined) return undefined;
+        return (
+            refuseBrokenLinks(symbol.contents, index, newName, readTwineLink) ??
+            renamePassage(
+                symbol.contents,
+                locations,
+                index,
+                newName,
+                renamedReferenceText,
+            )
+        );
+    }
     if (propertyKinds.includes(symbol.kind)) {
         const refusal = refuseInvalidPropertyName(symbol.contents, newName);
         if (refusal !== undefined) return refusal;

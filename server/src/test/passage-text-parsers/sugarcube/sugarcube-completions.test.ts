@@ -4,6 +4,7 @@ import {
     CompletionItemKind,
     CompletionList,
     Location,
+    Position,
     Range,
     TextEdit,
 } from "vscode-languageserver";
@@ -56,15 +57,16 @@ interface ProjectOptions {
 }
 
 /**
- * Completions at the `|` in a passage w/SugarCube's macros.
+ * A passage with SugarCube's macros, in a project.
  *
  * @param textWithCursor Document text with `|` at the cursor. A `:: Passage`
  * header goes before it unless it starts with `::`.
  * @param formatVersion SugarCube version.
  * @param options What the project holds.
- * @returns The passage's document and the list, if there is one.
+ * @returns The passage's document, the cursor's position, the project's index,
+ * and the SugarCube parser.
  */
-function completionListAt(
+function projectAt(
     textWithCursor: string,
     formatVersion: string | undefined,
     {
@@ -74,7 +76,7 @@ function completionListAt(
         passages = [],
         references = [],
     }: ProjectOptions = {},
-): { doc: TextDocument; list: CompletionList | null | undefined } {
+) {
     const fullText = textWithCursor.startsWith("::")
         ? textWithCursor
         : `:: Passage\n${textWithCursor}`;
@@ -138,21 +140,43 @@ function completionListAt(
         })),
     );
     updateProjectIndex(doc, ParseLevel.Full, index);
-    const list = uut
-        .getSugarCubeParser(
-            formatVersion,
-            macros === undefined
-                ? undefined
-                : {
-                      allMacros: () =>
-                          Object.fromEntries(
-                              macros.map((info) => [info.name, info]),
-                          ),
-                      allMacroEnums: () => ({}),
-                  },
-        )
-        ?.generateCompletions(doc, doc.positionAt(offset), [], index);
-    return { doc, list };
+    const parser = uut.getSugarCubeParser(
+        formatVersion,
+        macros === undefined
+            ? undefined
+            : {
+                  allMacros: () =>
+                      Object.fromEntries(
+                          macros.map((info) => [info.name, info]),
+                      ),
+                  allMacroEnums: () => ({}),
+              },
+    );
+    return { doc, position: doc.positionAt(offset), index, parser };
+}
+
+/**
+ * Completions at the `|` in a passage w/SugarCube's macros.
+ *
+ * @param textWithCursor Document text with `|` at the cursor.
+ * @param formatVersion SugarCube version.
+ * @param options What the project holds.
+ * @returns The passage's document and the list, if there is one.
+ */
+function completionListAt(
+    textWithCursor: string,
+    formatVersion: string | undefined,
+    options?: ProjectOptions,
+): { doc: TextDocument; list: CompletionList | null | undefined } {
+    const { doc, position, index, parser } = projectAt(
+        textWithCursor,
+        formatVersion,
+        options,
+    );
+    return {
+        doc,
+        list: parser?.generateCompletions(doc, position, [], index),
+    };
 }
 
 /**
@@ -253,6 +277,13 @@ function textAfterCompleting(
         : completed.slice(completed.indexOf("\n") + 1);
 }
 
+// A passage that defines a `<<box>>` story macro, up to the start of the next
+// passage's text
+const boxWidget = (container: string) =>
+    `:: Box [widget]\n<<widget "box" ${container}>>x<</widget>>\n\n:: Passage\n`;
+const boxMacro = (tags: string) =>
+    `:: Box [script]\nMacro.add("box", { ${tags} handler() {} });\n\n:: Passage\n`;
+
 // A project with only the story data
 const emptyProject = { project: "empty" } as const;
 
@@ -284,6 +315,16 @@ const audioSelectorLabels = [
     ":playing",
     ":stopped",
     ":not(",
+];
+
+// Passages the fixture project offers in `StoryInterface`
+const interfaceNames = [
+    "Audio",
+    "Other",
+    "StoryData",
+    "StoryInit",
+    "StoryInterface",
+    "Templates",
 ];
 
 describe("SugarCube Completions", () => {
@@ -379,6 +420,54 @@ describe("SugarCube Completions", () => {
             ["<<set $x to 1>>|", []],
             ["<<if $x>><</if>>|", []],
             ["<<if $x>><<endif>>|", []],
+            // Only if the container is unclosed
+            ["<<if $a>>|x<</if>>", []],
+            ["<<if $a>>|<<endif>>", []],
+            ["<<if $a>><<if $b>>|<</if>>", ["<</if>>"]],
+            ["<<if $a>><<if $b>>|<</if>><</if>>", []],
+            ["<<if $a>>|x<</if>> <<if $c>>y", []],
+            ["<<if $a>>|<<if $b>>x<</if>>", ["<</if>>"]],
+            ['<<link "a">><<if $x>>|<</link>>', ["<</if>>"]],
+            ["<<if $x>>|\n\n:: Next\n<</if>>", ["<</if>>"]],
+            // SugarCube counts tags in unparsed text inside a container's body
+            ["<<if $a>>|<<if $b>>/* <</if>> */<</if>>", []],
+            ["<<if $a>>/* <</if>> */<<if $b>>|<</if>>", []],
+            ["<<if $a>><<if $b>>|/* <</if>> */<</if>>", []],
+            [
+                "<<if $a>>|<<if $b>><!-- <<if $c>> --><</if>><</if>>",
+                ["<</if>>"],
+            ],
+            // But a closing tag there doesn't stop the offer if there's no
+            // other for the container and the offered tag leaves none over
+            ["<<if $x>>|/* <</if>> */", ["<</if>>"]],
+            ["<<if $x>>|<!-- <</if>> -->", ["<</if>>"]],
+            ["<<if $x>>|{{{ <</if>> }}}", ["<</if>>"]],
+            ["<<if $x>>|a /* <</if>> */ b<</if>>", []],
+            ["<<if $x>>|<!-- <</if>> --><</if>>", []],
+            ["/* <<if $a>> */<<if $b>>|<</if>>", []],
+            ["<<if $x>>|<nowiki><</if>></nowiki>", ["<</if>>"]],
+            // Tags in macro arguments and script bodies don't count
+            // A URL runs into the tag after it, but SugarCube still finds the tag
+            ["<<if $x>>|https://example.com<</if>>", []],
+            ["<<if $a>>https://a.com<</if>><<if $b>>|<</if>>", []],
+            ["<<if $a>>|https://a.com<<if $b>>x<</if>>", ["<</if>>"]],
+            ['<<if $x>>|<<print "<</if>>">>', ["<</if>>"]],
+            ["<<if $x>>|<<script>><</if>><</script>>", ["<</if>>"]],
+            // A script body is code, not markup
+            ["<<script>>/* <<if $a>> */<</script>><<if $b>>|<</if>>", []],
+            ["<<script>>|x", ["<</script>>"]],
+            ["<<script>>|let s = '[[a'; // <!-- \n<</script>>", []],
+            ["<<script>>|<</script>><<script>>x", []],
+            // Container story macros
+            [`${boxWidget("container")}<<box 1>>|`, ["<</box>>"]],
+            [`${boxWidget("container")}<<box 1>>|<</box>>`, []],
+            [`${boxWidget("container")}<<box 1>>|<<endbox>>`, []],
+            [`${boxWidget("container")}<<box>><<box>>|<</box>>`, ["<</box>>"]],
+            [`${boxWidget("container")}<<box>><</box>>|`, []],
+            [`${boxWidget("container")}<<box>><<endbox>>|`, []],
+            [`${boxWidget("")}<<box 1>>|`, []],
+            [`${boxMacro("tags: null,")}<<box 1>>|`, ["<</box>>"]],
+            [`${boxMacro("")}<<box 1>>|`, []],
             // Child macros only inside an open parent
             ["<<els|", []],
             ["<<if true>><<els|", ["elseif", "else"]],
@@ -415,6 +504,84 @@ describe("SugarCube Completions", () => {
             ["<<script>>x<</s|", ["script"]],
             // A script passage has no macros to close
             [":: P [script]\n<</setu|", ["setup"]],
+            // Nothing in passages SugarCube doesn't read as markup
+            [":: S [stylesheet]\n<<if $x>>|", []],
+            [":: S [a stylesheet]\n<<pr|", []],
+            [":: S [stylesheet]\n<<if $x>>x<</|", []],
+            [":: S [stylesheet]\n$go|", []],
+            [":: S [stylesheet]\n<<= $go|", []],
+            [":: S [stylesheet]\n?yo|", []],
+            [":: S [stylesheet]\n<<script>>Sa|", []],
+            [":: StoryData\n<<if $x>>|", []],
+            [":: StoryInterface\n<<pr|", []],
+            [':: StoryInterface {"position":"1,2"}\n$go|', []],
+            [":: StoryTitle\n?yo|", []],
+            [":: S [Twine.image]\n<<pr|", []],
+            [":: S [Twine.audio]\n$go|", []],
+            [":: S [Twine.private]\n<<pr|", []],
+            [":: S [annotation]\n<<pr|", []],
+            // SugarCube does read this attribute in `StoryInterface`
+            [':: StoryInterface\n<div data-passage="|"></div>', interfaceNames],
+            [':: StoryInterface\n<!-- <div data-passage="|"></div> -->', []],
+            [
+                ":: StoryInterface\n<div data-passage='Oth|'></div>",
+                interfaceNames,
+            ],
+            [
+                ':: StoryInterface\n<div data-init-passage="|"></div>',
+                interfaceNames,
+            ],
+            [
+                ":: StoryInterface\n<div DATA-INIT-PASSAGE='Oth|'></div>",
+                interfaceNames,
+            ],
+            [
+                ':: StoryInterface\n<!-- <div data-init-passage="|"></div> -->',
+                [],
+            ],
+            // A sigil doesn't start a variable there
+            [
+                ':: StoryInterface\n<div data-passage="$|"></div>',
+                interfaceNames,
+            ],
+            [
+                ':: StoryInterface\n<div data-init-passage="_t|"></div>',
+                interfaceNames,
+            ],
+            // Each attribute's first version
+            [':: StoryInterface\n<div data-passage="|"></div>', [], "2.27.0"],
+            [
+                ':: StoryInterface\n<div data-passage="|"></div>',
+                interfaceNames,
+                "2.28.0",
+            ],
+            [
+                ':: StoryInterface\n<div data-init-passage="|"></div>',
+                [],
+                "2.35.0",
+            ],
+            [
+                ':: StoryInterface\n<div data-init-passage="|"></div>',
+                interfaceNames,
+                "2.36.0",
+            ],
+            [
+                ':: StoryInterface\n<div data-init-passage="|"></div>',
+                interfaceNames,
+                undefined,
+            ],
+            // SugarCube doesn't load this passage
+            [
+                ':: StoryInterface [annotation]\n<div data-passage="|"></div>',
+                [],
+            ],
+            // Only `StoryInterface` has this attribute
+            ['<div data-init-passage="|"></div>', []],
+            // Other special passages are markup
+            [":: StoryCaption\n<<if $x>>|", ["<</if>>"]],
+            [":: StoryCaption\n$go|", ["$gold"]],
+            [":: StoryInit [nobr]\n<<pr|", ["print", "prepend"]],
+            [":: stylesheet\n<<pr|", ["print", "prepend"]],
             // SugarCube wikifies a link's text, so a string still gets
             // variables, but a `<<` in it doesn't open a macro
             ['<<link "$x|', ["$x"]],
@@ -480,6 +647,13 @@ describe("SugarCube Completions", () => {
             ],
             ['<svg><a data-passage="P" @title="$go|"></a></svg>', ["$gold"]],
             ['<svg><rect @title="$go|"/></svg>', []],
+            // HTML entities in TwineScript attributes
+            ['<b @title="$gold &gt; $go|">', ["$gold"]],
+            ['<b @title="&quot;a&quot; ne|">', ["neq"]],
+            // One that's partly typed
+            ['<b @title="$gold &n|">', []],
+            ['<b @title="$gold &amp;&n|">', []],
+            ['<b @title="$gold &&n|">', ["not", "ndef"]],
             ['<svg><rect data-passage="|"/></svg>', []],
             // A malformed attribute before `data-passage` breaks the tag
             ['<a "x" data-passage="Sa|', []],
@@ -752,9 +926,100 @@ describe("SugarCube Completions", () => {
         });
     }
 
+    // The browser decodes HTML entities in an attribute before SugarCube
+    // evaluates it. Each row is [TwineScript with entities up to the position,
+    // the same decoded, whether it has completions].
+    for (const [encoded, decoded, hasCompletions] of [
+        ["&quot;Sa", "'Sa", false],
+        ["&quot;a&quot; ", "'a' ", true],
+        ["&quot;a&quot; n", "'a' n", true],
+        ["&quot;a&quot; + Sa", "'a' + Sa", true],
+        ["$gold &gt; $go", "$gold gt $go", true],
+        ["$gold &amp;&amp; n", "$gold and n", true],
+        ["$n to &quot;a&quot; ", "$n to 'a' ", true],
+    ] as const) {
+        for (const attribute of ["@title", "data-setter"]) {
+            it(`should suggest the same at ${encoded} as at ${decoded} in ${attribute}`, () => {
+                const labelsAt = (code: string) =>
+                    completionLabelsAt(
+                        `<a ${attribute}="${code}|">`,
+                        "2.37.3",
+                    ) ?? [];
+
+                const result = labelsAt(encoded);
+
+                expect(result).to.have.members(labelsAt(decoded));
+                expect(result.length > 0).to.equal(hasCompletions);
+            });
+        }
+    }
+
     // Each row is [text, label, kind, completed text], at SugarCube 2.37.3,
     // or with a version after them
     for (const [group, rows] of Object.entries({
+        // The completed text has the snippet's tab stops
+        "Container names": [
+            // If there's already a closing tag, a macro that can take arguments
+            // gets only its name
+            ["<<i|>>x<</if>>", "if", "Function", "<<if >>x<</if>>"],
+            ["<<i|>>x<<endif>>", "if", "Function", "<<if >>x<<endif>>"],
+            ["<<i|\nx<</if>>", "if", "Function", "<<if \nx<</if>>"],
+            ["<<i| $x>>y<</if>>", "if", "Function", "<<if $x>>y<</if>>"],
+            ["<<d|>>x<</do>>", "do", "Function", "<<do>>x<</do>>"],
+            ["<<d|\nx<</do>>", "do", "Function", "<<do\nx<</do>>"],
+            // One that can't still gets its `>>`
+            [
+                "<<nob|>>x<</nobr>>",
+                "nobr",
+                "Function",
+                "<<nobr>>${0}x<</nobr>>",
+            ],
+            [
+                "<<nob|\nx<</nobr>>",
+                "nobr",
+                "Function",
+                "<<nobr>>${0}\nx<</nobr>>",
+            ],
+            [
+                "<<scrip|>>'[[a';<</script>>",
+                "script",
+                "Function",
+                "<<script>>${0}'[[a';<</script>>",
+            ],
+            // It belongs to a container that's already open
+            [
+                "<<if $a>><<i|>><</if>>",
+                "if",
+                "Function",
+                "<<if $a>><<if ${1}>>${0}<</if>><</if>>",
+            ],
+            [
+                "<<if $a>><<i|>><</if>><</if>>",
+                "if",
+                "Function",
+                "<<if $a>><<if >><</if>><</if>>",
+            ],
+            // It's in a comment
+            [
+                "<<i|>>/* <</if>> */",
+                "if",
+                "Function",
+                "<<if ${1}>>${0}<</if>>/* <</if>> */",
+            ],
+            // Container story macros
+            [
+                `${boxWidget("container")}<<bo|>>x`,
+                "box",
+                "Function",
+                `${boxWidget("container")}<<box\${1}>>\${0}<</box>>x`,
+            ],
+            [
+                `${boxWidget("container")}<<bo|>>x<</box>>`,
+                "box",
+                "Function",
+                `${boxWidget("container")}<<box>>x<</box>>`,
+            ],
+        ],
         "Variables, templates and audio IDs": [
             ["$go|", "$gold", "Variable", "$gold"],
             ["$player.na|", "name", "Property", "$player.name"],
@@ -818,6 +1083,25 @@ describe("SugarCube Completions", () => {
                 "<<= Save.browser>>",
             ],
             ["$go|ld", "$gold", "Variable", "$gold"],
+            // The edit is to the source, not the decoded text
+            [
+                '<b @title="1 &lt; $go|ld &gt; 2">',
+                "$gold",
+                "Variable",
+                '<b @title="1 &lt; $gold &gt; 2">',
+            ],
+            [
+                '<b @title="1 &lt; &#36;go|">',
+                "$gold",
+                "Variable",
+                '<b @title="1 &lt; $gold">',
+            ],
+            [
+                '<b @title="&#36;player.n&#97;|">',
+                "name",
+                "Property",
+                '<b @title="&#36;player.name">',
+            ],
             ["<<= $go|ld>>", "$gold", "Variable", "<<= $gold>>"],
             ["$player.na|me.", "name", "Property", "$player.name."],
             [
@@ -1181,10 +1465,19 @@ describe("SugarCube Completions", () => {
     describe("Macros", () => {
         const testy = buildMacroInfo({ name: "testy" });
         // A container macro with the given arguments
-        const testyContainer = (args: MacroInfo["arguments"]): MacroInfo => ({
-            ...buildMacroInfo({ name: "testy", container: true }),
-            arguments: args,
-        });
+        const testyContainer = (
+            args: boolean | readonly string[] | undefined,
+        ): MacroInfo =>
+            typeof args === "object"
+                ? buildMacroInfoWithArgs({
+                      name: "testy",
+                      container: true,
+                      args: [...args],
+                  })
+                : {
+                      ...buildMacroInfo({ name: "testy", container: true }),
+                      arguments: args,
+                  };
 
         // Each row is [description, text, options]
         for (const [description, text, extraOptions] of [
@@ -1235,19 +1528,61 @@ describe("SugarCube Completions", () => {
         // default edit range covers only the name.
         for (const [text, args, newText, end] of [
             // No other text
-            ["Let's try <<te|", undefined, "testy>>${0}<</testy>>", 14],
-            ["Let's try <<te|", true, "testy ${0}>><</testy>>", 14],
+            ["Let's try <<te|", undefined, "testy${1}>>${0}<</testy>>", 14],
+            ["Let's try <<te|", true, "testy ${1}>>${0}<</testy>>", 14],
+            ["Let's try <<te|", false, "testy>>${0}<</testy>>", 14],
+            // Parameters that need an argument
+            ["Let's try <<te|", ["text"], "testy ${1}>>${0}<</testy>>", 14],
+            [
+                "Let's try <<te|",
+                ["text |+ number", "number"],
+                "testy ${1}>>${0}<</testy>>",
+                14,
+            ],
+            // Parameters that can all be left out
+            [
+                "Let's try <<te|",
+                ["|+ text |+ number"],
+                "testy${1}>>${0}<</testy>>",
+                14,
+            ],
+            ["Let's try <<te|", ["...text"], "testy${1}>>${0}<</testy>>", 14],
+            [
+                "Let's try <<te|",
+                ["...(|+ text)"],
+                "testy${1}>>${0}<</testy>>",
+                14,
+            ],
+            // Parameters that only one form needs
+            [
+                "Let's try <<te|",
+                ["text", "|+ number"],
+                "testy${1}>>${0}<</testy>>",
+                14,
+            ],
+            ["Let's try <<te|", ["text", ""], "testy${1}>>${0}<</testy>>", 14],
+            // Parameters that accept no arguments
+            ["Let's try <<te|", [], "testy>>${0}<</testy>>", 14],
+            // Parameters that can't be read
+            ["Let's try <<te|", ["nope"], "testy${1}>>${0}<</testy>>", 14],
             // Up to a following >>
             ["Let's try <<te|  >>", false, "testy>>${0}<</testy>>", 18],
+            ["Let's try <<te|>>", true, "testy ${1}>>${0}<</testy>>", 16],
+            ["Let's try <<te|>>", undefined, "testy${1}>>${0}<</testy>>", 16],
             // Following text but no >>
             [
                 "Let's try <<te| other stuff",
                 undefined,
-                "testy>>${0}<</testy>>",
+                "testy${1}>>${0}<</testy>>",
                 14,
             ],
             // A >> in a string isn't the tag's end
-            ['Let\'s try <<te| "a>>b"', undefined, "testy>>${0}<</testy>>", 14],
+            [
+                'Let\'s try <<te| "a>>b"',
+                undefined,
+                "testy${1}>>${0}<</testy>>",
+                14,
+            ],
             // Following text and a >>
             [
                 "Let's try <<te| other arguments>> stuff",
@@ -1277,22 +1612,226 @@ describe("SugarCube Completions", () => {
             });
         }
 
-        it("should sort the closing names after <</ innermost first", () => {
-            const items = completionListAt(
-                // n.b. innermost first isn't the label order here
-                "<<for _i range 3>><<if true>>x<</|",
-                "2.37.3",
-            ).list?.items;
+        it("should insert the right snippet for every built-in container", () => {
+            const inserted = (
+                completionListAt("<<|", undefined).list?.items ?? []
+            )
+                .filter((item) => item.textEdit !== undefined)
+                .map((item) => item.textEdit?.newText);
 
-            const sorted = items
-                ?.toSorted((a, b) =>
+            const expected = [
+                "append",
+                "button",
+                "capture",
+                "createaudiogroup",
+                "createplaylist",
+                "cycle",
+                "for",
+                "if",
+                "link",
+                "linkappend",
+                "linkprepend",
+                "linkreplace",
+                "listbox",
+                "prepend",
+                "repeat",
+                "replace",
+                "switch",
+                "timed",
+                "type",
+                "widget",
+            ];
+            const none = ["done", "nobr", "script", "silent", "silently"];
+            expect(inserted).to.have.members([
+                ...expected.map((name) => `${name} \${1}>>\${0}<</${name}>>`),
+                "do${1}>>${0}<</do>>",
+                ...none.map((name) => `${name}>>\${0}<</${name}>>`),
+            ]);
+        });
+
+        // Labels at the `|` in the order an editor shows them
+        const sortedLabelsAt = (text: string) =>
+            completionListAt(text, "2.37.3")
+                .list?.items.toSorted((a, b) =>
                     (a.sortText ?? a.label).localeCompare(
                         b.sortText ?? b.label,
                     ),
                 )
-                .map((item) => item.label);
-            expect(sorted).to.eql(["if", "for"]);
+                .map((item) => item.label) ?? [];
+
+        it("should sort the closing names after <</ innermost first", () => {
+            // n.b. innermost first isn't the label order here
+            expect(sortedLabelsAt("<<for _i range 3>><<if true>>x<</|")).to.eql(
+                ["if", "for"],
+            );
         });
+
+        it("should sort the closing tag after << ahead of the other macros by name", () => {
+            const [first, ...others] = sortedLabelsAt("<<for _i range 3>>x<<|");
+
+            expect(first).to.equal("/for");
+            expect(others).to.include.members(["for", "if", "break"]);
+            expect(others).to.eql(
+                others.toSorted((a, b) => a.localeCompare(b)),
+            );
+        });
+
+        // Each row is [text, completed text], or only the text if there's no
+        // closing tag to offer
+        for (const [text, completed] of [
+            ["<<for _i range 3>>x<<|", "<<for _i range 3>>x<</for>>"],
+            ["<<for _i range 3>>x<<|>>", "<<for _i range 3>>x<</for>>"],
+            [
+                "<<for _i range 3>>x<<| <<= $x>>",
+                "<<for _i range 3>>x<</for>> <<= $x>>",
+            ],
+            // Only for the innermost container
+            [
+                "<<for _i range 3>><<if $x>>y<<|",
+                "<<for _i range 3>><<if $x>>y<</if>>",
+            ],
+            ["<<for _i range 3>><<if $x>>y<<|<</if>>"],
+            [
+                "<<for _i range 3>><<if $x>>y<</if>><<|",
+                "<<for _i range 3>><<if $x>>y<</if>><</for>>",
+            ],
+            [
+                "<<if $a>><<if $b>>y<<|<</if>>",
+                "<<if $a>><<if $b>>y<</if>><</if>>",
+            ],
+            ["<<if $x>>y<<|>>z<</if>>"],
+            ["<<if $x>>y<<|<<endif>>"],
+            ["<<if $x>>y<<else>>z<<|", "<<if $x>>y<<else>>z<</if>>"],
+            // Tags in the body before the cursor count, even in a comment
+            [
+                "<<if $a>>/* <<if $b>> */y<<|<</if>>",
+                "<<if $a>>/* <<if $b>> */y<</if>><</if>>",
+            ],
+            ["<<if $a>>/* <</if>> */y<<|"],
+            ["<<if $x>>y<<|>>/* <</if>> */", "<<if $x>>y<</if>>/* <</if>> */"],
+            // No container's open
+            ["<<|"],
+            ["<<if $x>>y<</if>><<|"],
+            ["<<if $x>>y\n\n:: Next\n<<|"],
+            // Not once there's a name
+            ["<<for _i range 3>>x<<f|"],
+            ["<<for _i range 3>>x<<|if $x>>"],
+            // Container story macros
+            [
+                `${boxWidget("container")}<<if $x>><<box 1>>y<<|`,
+                `${boxWidget("container")}<<if $x>><<box 1>>y<</box>>`,
+            ],
+            [`${boxWidget("container")}<<if $x>><<box 1>>y<<|<</box>>`],
+            [
+                `${boxMacro("tags: null,")}<<box 1>>y<<|`,
+                `${boxMacro("tags: null,")}<<box 1>>y<</box>>`,
+            ],
+        ] as [string, string?][]) {
+            it(`should ${completed === undefined ? "not offer a closing tag" : `offer a closing tag that gives ${JSON.stringify(completed)}`} after << at ${JSON.stringify(text)}`, () => {
+                const labels = sortedLabelsAt(text);
+                const closing = labels.filter((l) => l.startsWith("/"));
+
+                // The other macros are still there
+                expect(labels.length).to.be.above(closing.length);
+                expect(
+                    closing.map((l) => textAfterCompleting(text, l, "2.37.3")),
+                ).to.eql(completed === undefined ? [] : [completed]);
+            });
+        }
+
+        // Each row is [text, closing tag to insert], [text, ""] to remove an
+        // extra `>>`, or only the text if there's nothing to change
+        for (const [text, closingTag] of [
+            ["<<for _i range 3>>|", "<</for>>"],
+            ["<<if $a > 1>>|", "<</if>>"],
+            ["<<script>>|", "<</script>>"],
+            [`${boxWidget("container")}<<box 1>>|`, "<</box>>"],
+            [`${boxMacro("tags: null,")}<<box 1>>|`, "<</box>>"],
+            // Only for an unclosed container's opening tag
+            ["<<if $a>>|<</if>>"],
+            ["<<if $a>>|\nx\n<</if>>"],
+            ["<<if $a>><<if $b>>|<</if>>", "<</if>>"],
+            ["<<set $x to 1>>|"],
+            ["<<if $x>><<else>>|"],
+            [`${boxWidget("")}<<box 1>>|`],
+            ["<<if $x>><</if>>|"],
+            ["<<if $x>><<endif>>|"],
+            ["<</if>>|"],
+            ["<<if $x>|"],
+            ["<<if $x>>y|"],
+            // Not in text SugarCube doesn't read as a tag
+            ["/* <<if $x>>| */"],
+            ["<!-- <<if $x>>| -->"],
+            ["{{{<<if $x>>| }}}"],
+            ['<<set $x to "<<if $y>>| ">>'],
+            ["<<script>><<if $x>>|\n<</script>>"],
+            [":: S [script]\n<<if $x>>|"],
+            [":: S <<if $x>>|"],
+            // Not in passages SugarCube doesn't read as markup
+            [":: S [stylesheet]\n<<if $x>>|"],
+            [":: StoryInterface\n<<if $x>>|"],
+            [":: StoryData\n<<if $x>>|"],
+            [":: StoryTitle\n<<if $x>>|"],
+            [":: S [Twine.image]\n<<if $x>>|"],
+            [":: S [annotation]\n<<if $x>>|"],
+            [":: StoryCaption\n<<if $x>>|", "<</if>>"],
+            // An unclosed comment is plain text
+            ["/* <<if $x>>|", "<</if>>"],
+            // Only before whitespace, the end of the line, or a tag
+            ["<<if $x>>| y", "<</if>>"],
+            ["<<if $x>>|\ty", "<</if>>"],
+            ["<<if $x>>|\ny", "<</if>>"],
+            ["<<if $x>>|\r\ny", "<</if>>"],
+            ["<<if $x>>|<<set $y to 1>>", "<</if>>"],
+            ["<<nobr>><<if $x>>|<</nobr>>", "<</if>>"],
+            ["<<if $x>>|y"],
+            ["<<if $x>>|<b>y</b>"],
+            ["<<if $x>>|>>"],
+            // An extra `>>` before the container's own closing tag
+            ["<<for x>>|>><</for>>", ""],
+            ["<<nobr>>|>><</nobr>>", ""],
+            ["<<if $x>>|>><<endif>>", ""],
+            ["<<if $a>><<if $b>>|>><</if>>", ""],
+            ["<<if $a>><<if $b>>|>><</if>><</if>>", ""],
+            [`${boxWidget("container")}<<box 1>>|>><</box>>`, ""],
+            ["<<if $x>>|>><</for>>"],
+            ["<<if $x>>|>> <</if>>"],
+            ["<<if $x>>|><</if>>", ""],
+            ["<<if $x>>|><</for>>"],
+            ["<<if $x>>|>>><</if>>"],
+            ["<<if $x>>>>|>><</if>>"],
+            ["<<if $x>>y>>|>><</if>>"],
+            ["<<if $x>><<else>>|>><</if>>"],
+            ["<<if $x>><<set $y to 1>>|>><</if>>"],
+            ["<<if $x>><</if>>|>><</if>>"],
+            ["/* <<if $x>>|>><</if>> */"],
+            [":: S [stylesheet]\n<<if $x>>|>><</if>>"],
+        ] as [string, string?][]) {
+            const change =
+                closingTag === ""
+                    ? "remove the extra >>"
+                    : `insert ${closingTag ?? "no closing tag"}`;
+            it(`should ${change} after an opening tag's typed at ${JSON.stringify(text)}`, () => {
+                const { doc, position, index, parser } = projectAt(
+                    text,
+                    "2.37.3",
+                );
+
+                const { line, character } = position;
+                const extra = /\|(>*)/.exec(text)![1];
+                const extraRange = Range.create(
+                    position,
+                    Position.create(line, character + extra.length),
+                );
+                expect(parser?.closingTagEdit?.(doc, position, index)).to.eql(
+                    closingTag === undefined
+                        ? undefined
+                        : closingTag === ""
+                          ? TextEdit.del(extraRange)
+                          : TextEdit.insert(position, closingTag),
+                );
+            });
+        }
 
         // The closing name's replaced columns on the passage's line
         for (const [text, newText, start, end] of [
@@ -1383,6 +1922,20 @@ describe("SugarCube Completions", () => {
                 "<a data-passage='It|",
                 "It's",
                 "<a data-passage='It&#39;s",
+                undefined,
+            ],
+            // It also escapes an `&` that would be decoded, and no others
+            [
+                '<a data-passage="A|',
+                "A&amp;B",
+                '<a data-passage="A&amp;amp;B',
+                undefined,
+            ],
+            ['<a data-passage="R|', "R&D", '<a data-passage="R&D', undefined],
+            [
+                ":: StoryInterface\n<p data-passage='A|'></p>",
+                "A&#39;'B",
+                ":: StoryInterface\n<p data-passage='A&amp;#39;&#39;B'></p>",
                 undefined,
             ],
             // A `<` operator in an earlier value doesn't start a tag

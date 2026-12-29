@@ -3,7 +3,8 @@ import { TextDocument } from "vscode-languageserver-textdocument";
 
 import {
     findHeaderTagList,
-    passageHeaderRegex,
+    parseHeaderName,
+    privatePassageTag,
     sc2MacroBodyPieces,
     unescapeHeaderText,
 } from "@tt3/shared";
@@ -27,10 +28,21 @@ import {
     scriptMacroLanguage,
 } from "./sugarcube-macro-walk";
 import {
+    completableNames,
+    isNonMarkupPassage,
+    isStoryInterface,
+    storyInterfaceAttributes,
+} from "./sugarcube-special-names";
+import {
     areTemplatesAvailable,
     bareUrlPattern,
     templateNamePattern,
 } from "./sugarcube-templates";
+import {
+    DecodedText,
+    decodeHtmlEntitiesWithPositions,
+} from "./sugarcube-html-entities";
+import { eraseHtmlComments, findPassage } from "./sugarcube-utils";
 import { MacroLocationInfo } from "./types";
 
 /**
@@ -48,6 +60,11 @@ export interface Path {
      * after it run to here. It's the position if none follow.
      */
     identifierEnd: number;
+    /**
+     * Document offset of the start of the path's last name, if HTML entities
+     * in the path make its text differ from the document's.
+     */
+    lastNameStart?: number;
 }
 
 /**
@@ -102,6 +119,11 @@ export interface MacroClose {
 export type CompletionSite =
     /** On a `::` passage header line */
     | { kind: "header" }
+    /**
+     * In a passage SugarCube doesn't read as markup, like a stylesheet or
+     * `StoryData`, where no SugarCube completions apply
+     */
+    | { kind: "not-markup" }
     /** Passage prose */
     | { kind: "markup"; path: Path }
     /**
@@ -137,9 +159,9 @@ export type CompletionSite =
       }
     /**
      * A passage name SugarCube reads from markup (a `data-passage`
-     * attribute's quoted value or an image's link). Text that starts w/a
-     * variable's sigil is TwineScript instead so it's not a passage
-     * reference.
+     * attribute's quoted value or an image's link) or from an attribute in
+     * `StoryInterface`. In markup, text that starts w/a variable's sigil is
+     * TwineScript instead so it's not a passage reference.
      */
     | {
           kind: "passage-reference";
@@ -218,9 +240,17 @@ export type CompletionSite =
     | {
           kind: "twinescript";
           twineScriptKind: TwineScriptKind;
-          start: number;
-          in: "expression" | "string" | "comment";
+          /**
+           * What the position is in. A `partial-entity` is an HTML entity
+           * that's partly typed or that the position splits.
+           */
+          in: "expression" | "string" | "comment" | "partial-entity";
           path: Path;
+          /**
+           * The TwineScript before the path, with an attribute's HTML
+           * entities decoded.
+           */
+          codeBefore: string;
       };
 
 /**
@@ -860,11 +890,11 @@ function twineScriptAttributeStartAt(
     };
 }
 
-// An HTML tag up to the position in its `data-passage` attribute's quoted
-// value. Group 1 or 2 is the value up to the position in double or single
-// quotes.
-const dataPassageAttributeRegex = new RegExp(
-    htmlTagHeadPattern + `\\s+data-passage\\s*=\\s*(?:"([^"]*)|'([^']*))$`,
+// An HTML tag up to the position in the quoted value of an attribute.
+// Group 1 is the attribute's name and group 2 or 3 is the value up to the
+// position in double or single quotes.
+const passageAttributeRegex = new RegExp(
+    htmlTagHeadPattern + `\\s+(${htmlAttrName})\\s*=\\s*(?:"([^"]*)|'([^']*))$`,
     // The browser lowercases attribute names, so SugarCube honors any case
     "i",
 );
@@ -884,26 +914,49 @@ function startsWithVariableSigil(text: string): boolean {
 }
 
 /**
- * Get the passage-reference site of a position in a `data-passage`
- * attribute's quoted value.
+ * How SugarCube reads the attributes that name a passage.
+ */
+interface PassageAttributes {
+    /**
+     * The attributes' lowercase names.
+     */
+    names: readonly string[];
+    /**
+     * Whether a value can be a variable instead of a passage name.
+     */
+    canBeVariable: boolean;
+}
+
+const markupPassageAttributes: PassageAttributes = {
+    names: ["data-passage"],
+    canBeVariable: true,
+};
+
+/**
+ * Get the passage-reference site of a position in the quoted value of an
+ * attribute that names a passage.
  *
  * @param erased Passage text with unparsed text erased.
  * @param passageOffset Document offset of the passage text.
  * @param at Position in the passage text.
+ * @param attributes The attributes that name a passage.
  * @returns The site, or undefined if the position isn't in such a value.
  */
-function dataPassageSiteAt(
+function passageAttributeSiteAt(
     erased: string,
     passageOffset: number,
     at: number,
+    attributes: PassageAttributes,
 ): CompletionSite | undefined {
     const tagStart = tagStartBefore(erased, at);
     if (tagStart === undefined) return undefined;
-    const m = dataPassageAttributeRegex.exec(erased.slice(tagStart, at));
-    if (m === null) return undefined;
-    const value = m[1] ?? m[2];
-    if (startsWithVariableSigil(value)) return undefined;
-    const quote = m[1] !== undefined ? '"' : "'";
+    const m = passageAttributeRegex.exec(erased.slice(tagStart, at));
+    if (m === null || !attributes.names.includes(m[1].toLowerCase()))
+        return undefined;
+    const value = m[2] ?? m[3];
+    if (attributes.canBeVariable && startsWithVariableSigil(value))
+        return undefined;
+    const quote = m[2] !== undefined ? '"' : "'";
     // An attribute value has no escapes, so its quote closes it
     const closingQuote = erased.indexOf(quote, at);
     return {
@@ -1098,6 +1151,63 @@ function squareBracketSiteAt(
     );
 }
 
+// An HTML entity up to the position. A `&&` is an operator.
+const partialEntityRegex = /(?<!&)&[A-Za-z\d#]+$/;
+// The `&` of an HTML entity up to the position, and the rest of it after
+const entityStartRegex = /(?<!&)&$/;
+const entityRestRegex = /#?[A-Za-z\d]+;/y;
+
+/**
+ * Is a position in an HTML entity that's partly typed or whole?
+ *
+ * @param text Document text.
+ * @param start Document offset of the attribute's value.
+ * @param offset Document offset of the position.
+ * @returns True if it is.
+ */
+function isInEntity(text: string, start: number, offset: number): boolean {
+    const before = text.slice(start, offset);
+    if (partialEntityRegex.test(before)) return true;
+    entityRestRegex.lastIndex = offset;
+    return entityStartRegex.test(before) && entityRestRegex.test(text);
+}
+
+/**
+ * Get the path that ends at a position in an attribute's TwineScript.
+ *
+ * @param text Document text.
+ * @param start Document offset of the TwineScript's start.
+ * @param offset Document offset of the position.
+ * @param decoded The TwineScript up to the position, decoded.
+ * @returns The path, whose text is decoded and whose offsets are in the
+ * document, and the decoded TwineScript before it.
+ */
+function decodedPathEndingAt(
+    text: string,
+    start: number,
+    offset: number,
+    decoded: DecodedText,
+): { path: Path; codeBefore: string } {
+    const path = pathEndingAt(decoded.text, decoded.text.length);
+    const toDocument = (at: number) => start + decoded.sourceSpan(at, at).start;
+    const pathStart = toDocument(path.start);
+    const isEncoded = offset - pathStart !== path.text.length;
+    return {
+        path: {
+            text: path.text,
+            start: pathStart,
+            end: offset,
+            identifierEnd: pathEndingAt(text, offset, start).identifierEnd,
+            ...(isEncoded && {
+                lastNameStart: toDocument(
+                    path.start + path.text.lastIndexOf(".") + 1,
+                ),
+            }),
+        },
+        codeBefore: decoded.text.slice(0, path.start),
+    };
+}
+
 /**
  * Get the TwineScript site of a position in markup if it's in a link
  * setter or an attribute value SugarCube evaluates.
@@ -1116,71 +1226,49 @@ function markupTwineScriptSiteAt(
 ): CompletionSite | undefined {
     const at = offset - passageOffset;
     const setterStart = linkSetterStartAt(erased, at);
-    const twineScript =
-        setterStart === undefined
-            ? twineScriptAttributeStartAt(erased, at)
-            : { start: setterStart, twineScriptKind: "setter" as const };
-    if (twineScript === undefined) return undefined;
-    const start = passageOffset + twineScript.start;
+    if (setterStart !== undefined) {
+        const start = passageOffset + setterStart;
+        const path = pathEndingAt(text, offset, start);
+        return {
+            kind: "twinescript",
+            twineScriptKind: "setter",
+            in: lexicalSpotAtEnd(text.slice(start, offset)),
+            path,
+            codeBefore: text.slice(start, path.start),
+        };
+    }
+
+    const attribute = twineScriptAttributeStartAt(erased, at);
+    if (attribute === undefined) return undefined;
+    // The browser decodes the value before SugarCube evaluates it
+    const start = passageOffset + attribute.start;
+    const decoded = decodeHtmlEntitiesWithPositions(text.slice(start, offset));
     return {
         kind: "twinescript",
-        twineScriptKind: twineScript.twineScriptKind,
-        start,
-        in: lexicalSpotAtEnd(text.slice(start, offset)),
-        path: pathEndingAt(text, offset, start),
+        twineScriptKind: attribute.twineScriptKind,
+        in: isInEntity(text, start, offset)
+            ? "partial-entity"
+            : lexicalSpotAtEnd(decoded.text),
+        ...decodedPathEndingAt(text, start, offset, decoded),
     };
 }
 
 /**
- * Find the passage that holds an offset.
- *
- * @param text Document text.
- * @param offset Document offset.
- * @returns The passage's header (if any), whether the offset is on the
- * header line, and the passage text's start and end offsets.
- */
-function findPassage(
-    text: string,
-    offset: number,
-): {
-    header: string | undefined;
-    onHeader: boolean;
-    start: number;
-    end: number;
-} {
-    let header: RegExpExecArray | undefined;
-    let end = text.length;
-    for (const m of text.matchAll(passageHeaderRegex)) {
-        if (m.index > offset) {
-            end = m.index;
-            break;
-        }
-        header = m as RegExpExecArray;
-    }
-    if (header === undefined) {
-        return { header: undefined, onHeader: false, start: 0, end };
-    }
-    const headerEnd = header.index + header[0].length;
-    return {
-        header: header[1],
-        onHeader: offset <= headerEnd,
-        start: Math.min(headerEnd + 1, text.length),
-        end,
-    };
-}
-
-/**
- * Is a passage header's passage a script passage?
+ * Get the passage name and tags in a passage header.
  *
  * @param header Header text after the `::`.
- * @returns True if the header's tags include `script`.
+ * @returns The name and tags, unescaped. There are no tags if the tag list
+ * isn't closed.
  */
-function isScriptPassageHeader(header: string): boolean {
+function readPassageHeader(header: string): { name: string; tags: string[] } {
     const tagList = findHeaderTagList(header);
-    return (
-        tagList?.close !== undefined &&
-        tagList.tags.some((t) => unescapeHeaderText(t.text) === "script")
-    );
+    return {
+        name: parseHeaderName(header),
+        tags:
+            tagList?.close === undefined
+                ? []
+                : tagList.tags.map((t) => unescapeHeaderText(t.text)),
+    };
 }
 
 /**
@@ -1226,7 +1314,8 @@ export function classifyCompletionContext(
 
     if (passage.onHeader) return { site: { kind: "header" }, ...noContainers };
     const path = pathEndingAt(text, offset, passage.start);
-    if (passage.header !== undefined && isScriptPassageHeader(passage.header)) {
+    const { name, tags } = readPassageHeader(passage.header ?? "");
+    if (tags.includes("script") && !tags.includes(privatePassageTag)) {
         return {
             site: {
                 kind: "script",
@@ -1240,6 +1329,26 @@ export function classifyCompletionContext(
 
     const passageText = text.slice(passage.start, passage.end);
     const at = offset - passage.start; // Position in the passage text
+    if (isNonMarkupPassage(name, tags)) {
+        // SugarCube does show the passages that attributes name in
+        // `StoryInterface`, but it never evaluates the names as TwineScript
+        const site = isStoryInterface(name, tags)
+            ? passageAttributeSiteAt(
+                  eraseHtmlComments(passageText),
+                  passage.start,
+                  at,
+                  {
+                      names: completableNames(
+                          storyInterfaceAttributes,
+                          formatVersion,
+                      ),
+                      canBeVariable: false,
+                  },
+              )
+            : undefined;
+        return { site: site ?? { kind: "not-markup" }, ...noContainers };
+    }
+
     // A closing tag being typed ends the open containers' bodies
     const typedClose = /<<\/[\w-]*$/.exec(passageText.slice(0, at))?.index;
     const walk = new MacroWalk(macros);
@@ -1372,7 +1481,12 @@ export function classifyCompletionContext(
         site = { kind: "svg-block" };
     } else {
         site = markupTwineScriptSiteAt(text, erased, passage.start, offset) ??
-            dataPassageSiteAt(erased, passage.start, at) ??
+            passageAttributeSiteAt(
+                erased,
+                passage.start,
+                at,
+                markupPassageAttributes,
+            ) ??
             squareBracketSiteAt(erased, passage.start, at) ??
             (areTemplatesAvailable(formatVersion)
                 ? templateNameSiteAt(erased, passage.start, at)

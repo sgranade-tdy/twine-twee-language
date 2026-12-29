@@ -1,4 +1,4 @@
-import { Location, Range } from "vscode-languageserver";
+import { Location, Position, Range } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import {
@@ -8,8 +8,11 @@ import {
     findHeaderTagList,
     metadataRegex,
     openMetaCharRegex,
+    parseHeaderName,
     passageHeaderRegex,
+    privatePassageTag,
     StoryFormat,
+    tagListRegex,
     unescapeHeaderText,
 } from "@tt3/shared";
 import {
@@ -37,8 +40,11 @@ import {
     ProjSymbol,
     StoryData,
     TwineSymbolKind,
+    WrittenIn,
+    writtenInFlag,
 } from "./project-index";
 import { ETokenType, TokenModifier, TokenType } from "./semantic-tokens";
+import { linkFormOf } from "./twine-links";
 import { DiagnosticFixes, Label, Token, TwineDiagnostic } from "./types";
 import {
     createLocationFor,
@@ -188,15 +194,17 @@ export function logSemanticTokenFor(
  * @param at Index in the document where the passage reference occurs.
  * @param state Parsing state.
  * @param storyFormatParsingState Story-format-specific parsing state.
+ * @param source How the reference is written, if its document text can differ from the passage's name or that limits the names it can have.
  */
 export function parsePassageReference(
     passage: string,
     at: number,
     state: ParsingState,
     storyFormatParsingState: StoryFormatParsingState,
+    source: { text: string } & WrittenIn = { text: passage },
 ): void {
     capturePreSemanticTokenFor(
-        passage,
+        source.text,
         at,
         ETokenType.class,
         [],
@@ -205,8 +213,9 @@ export function parsePassageReference(
 
     state.callbacks.onSymbolReference({
         contents: passage,
-        location: createLocationFor(passage, at, state.textDocument),
+        location: createLocationFor(source.text, at, state.textDocument),
         kind: TwineSymbolKind.Passage,
+        ...writtenInFlag(source),
     });
 }
 
@@ -314,6 +323,15 @@ function parseLink(linkText: string, linkIndex: number): TwineLink {
     return ret;
 }
 
+/**
+ * Get the passage that a parsed Twine link leads to.
+ *
+ * @returns The passage's name, or undefined if the link is to a URL.
+ */
+function linkedPassage(link: TwineLink): string | undefined {
+    return /^https?:\/\//.test(link.target.text) ? undefined : link.target.text;
+}
+
 // A Twine link, which ends on its line
 const twineLinkRegex = /\[\[(.*?)\]\]/g;
 // The rest of a Twine link's text after a position in it
@@ -352,6 +370,17 @@ export function twineLinkTargetAt(
 }
 
 /**
+ * Read the passage that a Twine link leads to, as `findAndParseLinks()` does.
+ *
+ * @param text The link, with its [[ ]].
+ * @returns The passage's name, or undefined if it doesn't lead to one.
+ */
+export function readTwineLink(text: string): string | undefined {
+    const [m] = text.matchAll(twineLinkRegex);
+    return m && linkedPassage(parseLink(m[1], m.index + 2));
+}
+
+/**
  * Find and parse Twine links.
  *
  * Story formats are responsible for calling this, but since the Twine link style is shared
@@ -382,14 +411,19 @@ export function findAndParseLinks(
 
         // Parse the link's contents. (The + 2 in the match is for the opening braces)
         const link = parseLink(m[1], subsectionIndex + m.index + 2);
-        // Only capture target as a passage reference if it's not a URL
-        if (!/^https?:\/\//.test(link.target.text))
+        const passage = linkedPassage(link);
+        if (passage !== undefined) {
             parsePassageReference(
-                link.target.text,
+                passage,
                 link.target.at,
                 state,
                 storyFormatParsingState,
+                {
+                    text: passage,
+                    writtenIn: linkFormOf(link.displaySection?.divider.text),
+                },
             );
+        }
 
         if (link.displaySection !== undefined) {
             capturePreSemanticTokenFor(
@@ -537,6 +571,7 @@ function parsePassageHeader(
     let unparsedHeader = header;
     let name: string;
     let tags: Label[] | undefined;
+    let emptyTagListPosition: Position | undefined;
     let metadata: PassageMetadata | undefined;
     const headerStartIndex = index + 2; // Index where the header string starts. The + 2 is for the leading "::"
     let parsingIndex = headerStartIndex; // Index where we're currently parsing.
@@ -589,6 +624,11 @@ function parsePassageHeader(
                     });
                 }
                 tags = [...tagsByContents.values()];
+                if (tags.length === 0) {
+                    emptyTagListPosition = state.textDocument.positionAt(
+                        parsingIndex + tagList.open + 1,
+                    );
+                }
                 // Skip the list and any whitespace after it
                 unparsedHeader = unparsedHeader.substring(tagList.end);
                 parsingIndex += tagList.end;
@@ -621,7 +661,7 @@ function parsePassageHeader(
     // If there's any text remaining, it's after a tag or metadata section and isn't allowed
     if (unparsedHeader.trim().length > 0) {
         // Is there a tag section after the metadata?
-        const misplacedTagMatch = /(?<!\\)\[.*?(?<!\\)\]/.exec(unparsedHeader);
+        const misplacedTagMatch = tagListRegex.exec(unparsedHeader);
         if (misplacedTagMatch !== null) {
             logDiagnosticFor(
                 DiagnosticCodes.PassageTagsAfterMetadata,
@@ -662,13 +702,14 @@ function parsePassageHeader(
     );
     return {
         name: {
-            contents: unescapeHeaderText(name).trim(),
+            contents: parseHeaderName(header),
             location: location,
         },
         scope: Range.create(location.range.start, location.range.end),
         isScript: tagNames?.includes("script") ?? false,
         isStylesheet: tagNames?.includes("stylesheet") ?? false,
         tags: tags,
+        ...(emptyTagListPosition && { emptyTagListPosition }),
         metadata: metadata,
     };
 }
@@ -693,6 +734,45 @@ function parseStoryTitlePassage(
             state.textDocument,
         ),
     );
+}
+
+/**
+ * Parse a string in StoryData that names a passage or tag.
+ *
+ * @param node The string's JSON node.
+ * @param passageText Text contents of the StoryData passage.
+ * @param textIndex Index of the text contents in the document.
+ * @param kind Kind of symbol that the string names.
+ * @param state Parsing state.
+ */
+function parseStoryDataReference(
+    { offset, length }: { offset: number; length: number },
+    passageText: string,
+    textIndex: number,
+    kind: TwineSymbolKind.Passage | TwineSymbolKind.Tag,
+    state: ParsingState,
+): void {
+    const source = passageText.slice(offset, offset + length);
+    let contents: unknown;
+    try {
+        contents = JSON.parse(source);
+    } catch {
+        // The JSON parser puts up with unclosed and unquoted strings, but we
+        // can't tell what they name
+        return;
+    }
+    // Builders take an empty start as unset, and a tag can't be empty
+    if (typeof contents !== "string" || contents === "") return;
+    state.callbacks.onSymbolReference({
+        contents,
+        location: createLocationFor(
+            source.slice(1, -1),
+            textIndex + offset + 1,
+            state.textDocument,
+        ),
+        kind,
+        writtenIn: "json-string",
+    });
 }
 
 /**
@@ -735,6 +815,13 @@ function parseStoryDataPassage(
                     storyFormat.formatVersion = kid.valueNode.value;
                 } else if (kid.keyNode.value === "start") {
                     storyData.start = kid.valueNode.value;
+                    parseStoryDataReference(
+                        kid.valueNode,
+                        passageText,
+                        textIndex,
+                        TwineSymbolKind.Passage,
+                        state,
+                    );
                 }
             } else if (
                 kid.valueNode?.type === "number" &&
@@ -747,6 +834,13 @@ function parseStoryDataPassage(
             ) {
                 storyData.tagColors = {};
                 for (const prop of kid.valueNode.properties) {
+                    parseStoryDataReference(
+                        prop.keyNode,
+                        passageText,
+                        textIndex,
+                        TwineSymbolKind.Tag,
+                        state,
+                    );
                     if (prop.valueNode?.type === "string") {
                         storyData.tagColors[prop.keyNode.value] =
                             prop.valueNode.value;
@@ -816,7 +910,10 @@ function parsePassageText(
         parseStoryTitlePassage(passageText, textIndex, state);
     } else if (passage.name.contents === "StoryData") {
         // Do nothing -- we parsed it before parsing any other passages
-    } else if (passage.isStylesheet) {
+    } else if (passage.tags?.some((t) => t.contents === privatePassageTag)) {
+        // Do nothing -- builders leave it out of the story
+    } else if (passage.isStylesheet && !passage.isScript) {
+        // Builders treat a passage that's both as a script
         if (state.storyFormatParser?.parseStylesheetPassage !== undefined) {
             state.storyFormatParser.parseStylesheetPassage(
                 passageText,
@@ -984,33 +1081,26 @@ export function parse(
     // Before anything else, see if we've got a story data passage, as,
     // if that changes the story format, it changes how we parse passages
     const docText = textDocument.getText();
-    for (const storyDataMatch of docText.matchAll(
-        /^::\s*StoryData\b.*?\r?\n/gm,
-    )) {
-        if (storyDataMatch !== null) {
-            const contentStartIndex =
-                storyDataMatch.index + storyDataMatch[0].length;
+    const headerMatches = [...docText.matchAll(passageHeaderRegex)];
+    for (const [ndx, headerMatch] of headerMatches.entries()) {
+        // n.b. parseTwee3() parses the full header and reports its problems
+        if (parseHeaderName(headerMatch[1]) !== "StoryData") continue;
 
-            // Get the StoryData passage contents, which run to the next passage or at the end
-            const nextPassageRegex = /^::/gm;
-            nextPassageRegex.lastIndex = contentStartIndex;
-            const nextPassageMatch = nextPassageRegex.exec(docText);
-            let nextPassageIndex = nextPassageMatch?.index;
-            if (nextPassageIndex !== undefined) {
-                nextPassageIndex--;
-            }
-            const storyDataText = docText.slice(
+        // The contents run from the next line to the next passage or the end
+        const contentStartIndex = textDocument.offsetAt({
+            line: textDocument.positionAt(headerMatch.index).line + 1,
+            character: 0,
+        });
+        const nextPassageIndex = headerMatches[ndx + 1]?.index;
+        const storyData = parseStoryDataPassage(
+            docText.slice(
                 contentStartIndex,
-                nextPassageIndex,
-            );
-
-            const storyData = parseStoryDataPassage(
-                storyDataText,
-                contentStartIndex,
-                state,
-            );
-            storyFormat = storyData.storyFormat;
-        }
+                nextPassageIndex && nextPassageIndex - 1,
+            ),
+            contentStartIndex,
+            state,
+        );
+        storyFormat = storyData.storyFormat;
     }
     // In fact, if we're only to parse story data, we can return
     if (parseLevel === ParseLevel.StoryData) return;

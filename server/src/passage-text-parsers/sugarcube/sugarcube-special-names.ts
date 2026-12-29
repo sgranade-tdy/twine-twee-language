@@ -1,12 +1,15 @@
 /**
- * SugarCube's special passage names and passage tags with the version each
- * was introduced in and any deprecation.
+ * SugarCube's special passage names, passage tags, widget variables, and
+ * `StoryInterface` attributes, with the version each was introduced in and
+ * any deprecation.
  */
+
+import { privatePassageTag } from "@tt3/shared";
 
 import { isVersionAtLeast, isVersionBefore } from "../../utilities";
 
 /**
- * A special passage name or tag.
+ * A name that's special to SugarCube, like a passage name or tag.
  */
 export interface SugarCubeSpecialName {
     name: string;
@@ -68,6 +71,33 @@ export const widgetSpecialVariables: readonly SugarCubeSpecialName[] = [
     { name: "_contents", since: "2.36.0", isContainerOnly: true },
 ];
 
+/**
+ * The attributes of `StoryInterface` elements that name a passage to show in
+ * the element.
+ */
+export const storyInterfaceAttributes: readonly SugarCubeSpecialName[] = [
+    { name: "data-init-passage", since: "2.36.0" },
+    { name: "data-passage", since: "2.28.0" },
+];
+
+// Passages SugarCube never reads as markup, whatever their tags (though ones
+// tagged `script` are scripts). It inserts `StoryInterface` as HTML.
+const nonMarkupPassageNames: ReadonlySet<string> = new Set([
+    "StoryData",
+    "StoryInterface",
+    "StoryTitle",
+]);
+
+// Tags on passages SugarCube never reads as markup, besides `script` and the
+// media tags. It skips `Twine.private` and `annotation` passages when it loads
+// the story (`story.js`). They aren't in `specialPassageTags` because
+// completions would then offer them.
+const nonMarkupPassageTags: ReadonlySet<string> = new Set([
+    "stylesheet",
+    privatePassageTag,
+    "annotation",
+]);
+
 const passageNamesByName = new Map(specialPassageNames.map((s) => [s.name, s]));
 const passageTagsByName = new Map(specialPassageTags.map((s) => [s.name, s]));
 const widgetSpecialVariablesByName = new Map(
@@ -94,6 +124,57 @@ export function findSpecialPassage(
  */
 export function findSpecialTag(name: string): SugarCubeSpecialName | undefined {
     return passageTagsByName.get(name);
+}
+
+/**
+ * Does a passage have a tag that keeps SugarCube from reading its text as
+ * markup?
+ *
+ * @param tags Passage tags. The `script` tag is ignored.
+ * @returns True if one of the tags means that the passage's text isn't markup.
+ */
+export function hasNonMarkupTag(tags: readonly string[]): boolean {
+    return tags.some(
+        (tag) => nonMarkupPassageTags.has(tag) || findSpecialTag(tag)?.isMedia,
+    );
+}
+
+/**
+ * Does SugarCube read a passage's text as something other than markup, or not
+ * read it at all?
+ *
+ * This is the same in every SugarCube version. It doesn't check for `script`,
+ * so callers handle script passages first, except private ones.
+ *
+ * @param name Passage name, if known.
+ * @param tags Passage tags. The `script` tag is ignored.
+ * @returns True if the passage's text isn't markup.
+ */
+export function isNonMarkupPassage(
+    name: string | undefined,
+    tags: readonly string[],
+): boolean {
+    return (
+        (name !== undefined && nonMarkupPassageNames.has(name)) ||
+        hasNonMarkupTag(tags)
+    );
+}
+
+/**
+ * Is a passage the `StoryInterface` whose text SugarCube inserts as HTML?
+ *
+ * It isn't if a tag keeps SugarCube from reading it, like `annotation`.
+ *
+ * @param name Passage name, if known.
+ * @param tags Passage tags. The `script` tag is ignored, as in
+ * `isNonMarkupPassage`.
+ * @returns True if the passage's text is the story's interface.
+ */
+export function isStoryInterface(
+    name: string | undefined,
+    tags: readonly string[],
+): boolean {
+    return name === "StoryInterface" && !hasNonMarkupTag(tags);
 }
 
 /**

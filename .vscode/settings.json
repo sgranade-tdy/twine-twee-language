@@ -8,5 +8,16 @@
     "prettier.prettierPath": "./node_modules/prettier",
     "editor.formatOnSave": true,
     "mochaExplorer.configFile": ".mocharc.json",
-    "mochaExplorer.mochaPath": "node_modules/mocha"
+    "mochaExplorer.mochaPath": "node_modules/mocha",
+    "[json]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "[jsonc]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    // Mocha Test Explorer ignores `node-option` in .mocharc.json, so this repeats it
+    "mochaExplorer.nodeArgv": [
+        "--no-experimental-require-module",
+        "--import=tsx"
+    ]
 }

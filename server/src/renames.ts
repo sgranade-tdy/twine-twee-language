@@ -15,7 +15,8 @@ import {
     refuseRename,
     RenameRefusal,
 } from "./passage-text-parsers/types";
-import { ProjectIndex } from "./project-index";
+import { renamePassage, renameTag } from "./passage-text-parsers/rename-edits";
+import { ProjectIndex, TwineSymbolKind } from "./project-index";
 import { getReferencesToSymbolAt } from "./references";
 import { positionInRange } from "./utilities";
 
@@ -25,14 +26,14 @@ import { positionInRange } from "./utilities";
  * @param position Cursor position.
  * @param index Project index.
  * @param getParser Function tog et a story-format-specific parser.
- * @returns Range of the symbol being renamed, or undefined if no rename is possible at the position.
+ * @returns Range of the symbol being renamed with its name (if the text there may be written differently), or undefined if no rename is possible at the position.
  */
 export function prepareRename(
     uri: string,
     position: Position,
     index: ProjectIndex,
     getParser: typeof getStoryFormatParser = getStoryFormatParser,
-): Range | undefined {
+): Range | { range: Range; placeholder: string } | undefined {
     // Make sure the parser will let us rename the symbol (if any) at this location.
     const parser = getParser(index.getStoryData()?.storyFormat);
     if (parser?.isRenamableAt?.(uri, position, index) === false) {
@@ -42,7 +43,10 @@ export function prepareRename(
     // Look for a definition or reference at the current location
     const symbol = index.getDefinitionAt(uri, position);
     if (symbol !== undefined) {
-        return symbol.location.range;
+        // Passage names can be escaped in their headers
+        return symbol.kind === TwineSymbolKind.Passage
+            ? { range: symbol.location.range, placeholder: symbol.contents }
+            : symbol.location.range;
     }
 
     const refs = index.getAllReferencesAt(uri, position);
@@ -51,7 +55,12 @@ export function prepareRename(
             positionInRange(position, loc.range),
         );
         if (match !== undefined) {
-            return match.range;
+            // Editors offer the text at the range as the name to edit, unless
+            // they're given another
+            return refs.writtenIn !== undefined ||
+                refs.kind === TwineSymbolKind.Tag
+                ? { range: match.range, placeholder: refs.contents }
+                : match.range;
         }
     }
 
@@ -112,6 +121,32 @@ function toWorkspaceEdit(
 }
 
 /**
+ * Refuse a new name that a passage or tag can't have, however it's escaped.
+ *
+ * @param kind Kind of symbol being renamed.
+ * @param oldName The symbol's name.
+ * @param newName The new name, trimmed.
+ * @returns The refusal, or undefined if the new name is fine.
+ */
+function refuseInvalidHeaderName(
+    kind: TwineSymbolKind.Passage | TwineSymbolKind.Tag,
+    oldName: string,
+    newName: string,
+): RenameRefusal | undefined {
+    if (newName === "") {
+        return refuseRename(
+            `Can't rename \`${oldName}\`: ${kind === TwineSymbolKind.Tag ? "a tag can't be empty" : "a passage needs a name"}.`,
+        );
+    }
+    if (kind === TwineSymbolKind.Tag && /\s/.test(newName)) {
+        return refuseRename(
+            `Can't rename \`${oldName}\` to \`${newName}\`: a tag can't have spaces in it.`,
+        );
+    }
+    return undefined;
+}
+
+/**
  * Generate renames for a symbol.
  * @param uri Document URI.
  * @param position Cursor position.
@@ -131,6 +166,23 @@ export function generateRenames(
     transport?: RenameTransport,
     configs: readonly ConfigFileText[] = [],
 ): WorkspaceEdit | RenameRefusal | null {
+    const symbol =
+        index.getAllReferencesAt(uri, position) ??
+        index.getDefinitionAt(uri, position);
+    if (
+        symbol?.kind === TwineSymbolKind.Passage ||
+        symbol?.kind === TwineSymbolKind.Tag
+    ) {
+        // Headers and links drop spaces around a name, but strings keep them
+        newName = newName.trim();
+        const refusal = refuseInvalidHeaderName(
+            symbol.kind,
+            symbol.contents,
+            newName,
+        );
+        if (refusal !== undefined) return refusal;
+    }
+
     // Check the story format's changes, followed by the default index
     // Note that the story parser's function can return changes, undefined (no change
     // possible), or null (not implemented).
@@ -156,20 +208,28 @@ export function generateRenames(
         index,
         true,
     );
-    if (locationsToChange === undefined) {
+    if (symbol === undefined || locationsToChange === undefined) {
         return null;
     }
 
-    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
-
-    for (const location of locationsToChange) {
-        const change = TextEdit.replace(location.range, newName);
-        if (!changes[location.uri]) {
-            changes[location.uri] = [];
-        }
-        changes[location.uri].push(change);
+    if (symbol.kind === TwineSymbolKind.Passage) {
+        return toWorkspaceEdit(
+            renamePassage(symbol.contents, locationsToChange, index, newName),
+            transport,
+        );
     }
-
+    if (symbol.kind === TwineSymbolKind.Tag) {
+        return toWorkspaceEdit(
+            renameTag(symbol.contents, locationsToChange, index, newName),
+            transport,
+        );
+    }
+    const changes: { [uri: DocumentUri]: TextEdit[] } = {};
+    for (const location of locationsToChange) {
+        (changes[location.uri] ??= []).push(
+            TextEdit.replace(location.range, newName),
+        );
+    }
     return toWorkspaceEdit(changes, transport);
 }
 

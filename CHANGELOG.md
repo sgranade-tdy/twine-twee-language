@@ -2,6 +2,60 @@
 
 Changes to the extension.
 
+## Unreleased
+
+### Added
+
+- A `start` in `StoryData` that names a missing passage now gets "Cannot find this passage".
+- SugarCube: Typing a container macro's opening tag (like `<<if $x>>`) now adds its closing tag after the cursor if it doesn't already have one. This works for container widgets and container macros that your scripts add, too. Nothing's added if there's text right after the cursor. To turn this off, use the new `twineTweeLanguage.sugarCube.autoCloseContainerMacros` setting.
+- SugarCube: Typing `>>` after completing a container macro's name (like `<<for _i range 3>>`) no longer leaves an extra `>` or `>>` before its closing tag. The same setting as above turns this off.
+- SugarCube: Passage names in `StoryInterface` are now completed, checked, found, and renamed in both the `data-passage` and `data-init-passage` attributes.
+
+### Changed
+
+- SugarCube: Completing the name of a container widget or macro that can take arguments (e.g. `<<if>>` or `<<for>>`) now leaves the cursor in its arguments. If the completion adds the closing tag, then Tab moves between the opening and closing tags. (n.b. `<<script>>` still puts the cursor between the tags, as its argument is rarely used.)
+- SugarCube: Pressing Enter between a container macro's opening and closing tags now puts the cursor on an indented line of its own for every container, including widgets and macros that your scripts add. If both tags are on one line with text between the cursor and either one, you get an ordinary new line. That includes text after a tag like `<<else>>`.
+- SugarCube: Completions now add a closing tag like `<</if>>` only if the container macro doesn't already have one. If the closing tag's already there, completing a macro that can take arguments fills in only its name so typing `>>` after the arguments doesn't leave an extra `>` or `>>`. The closing tag is now also offered after container widgets and container macros that your scripts add.
+- SugarCube: Typing `<<` inside a container macro that has no closing tag now lists its closing tag (like `/if`) ahead of the other macros.
+
+### Removed
+
+- Got rid of the `build.startPassage` setting in `tt3.config.json`. To set the starting passage, use `start` in `StoryData`.
+
+### Fixed
+
+- Passages tagged `Twine.private` no longer have their text checked, indexed or completed in any story format, even if they're also tagged `script` or `stylesheet`, as they're left out of the built story. Renaming no longer changes their text.
+- A passage tagged both `script` and `stylesheet` is now checked as a script, since that's how it's built.
+- Several fixes to renaming passages and tags.
+    - Renaming them now escapes brackets, braces and backslashes where it's written in a passage header.
+    - It also drops spaces around the new name and refuses to rename a passage to a name that's empty or a tag to one with a space.
+    - Renaming one whose name is escaped in its header (like `:: A \[b\]`) now offers its real name to edit (like `A [b]`).
+    - It now also renames it in `StoryData`'s `start` and `tag-colors` (if they're there).
+- A bracket or brace after an escaped backslash in a passage header, like the last one in `:: P [z a\\]`, is no longer taken as escaped.
+- The same goes for headers when building a story, which gave the wrong passage name or a "Tags aren't formatted correctly" error.
+- We now refuse to rename a passage if, in the story format, a link to it can't take the new name, and the message shows a link that would break.
+- Completing a tag in a passage header now escapes any brackets, braces and backslashes in it.
+- An empty `start` in `StoryData` now starts the story at the `Start` passage.
+- Passage headers with an escaped backslash right before a bracket, like `:: P [script a\\]`, are now highlighted correctly.
+- Passages are now highlighted as scripts or stylesheets only if they're tagged exactly `script` or `stylesheet`.
+- A passage whose name only starts with `StoryData`, like `:: StoryData old`, is no longer read as the story's `StoryData`.
+- `StoryData` is now read even if its header has an escape in it, like `:: Story\Data`, or is the last line of the file.
+- A line with only `::` on it no longer takes the next line as its passage name. This applies to story builds, too.
+- An empty tag list in a passage header (`:: Menu []`) no longer causes a "Cannot read properties of undefined" error.
+- The build now fails if the starting passage can't be one (it's tagged `script`, `stylesheet` or `Twine.private`, or `StoryTitle` or `StoryData`).
+- Image, audio, video and `.vtt` files are now built as passages so SugarCube can find them with markup like `[img[pic]]`.
+- The build no longer warns if a project uses the default `includeSourcePaths` and that directory doesn't exist. (issue [#17](https://github.com/sgranade/twine-twee-language/issues/17))
+- Chapbook: Renaming a passage no longer breaks inserts like `{embed passage: 'Menu'}` if the new name has quotes or backslashes in it.
+- Chapbook: Escapes in inserts that name a passage are now decoded to match how Chapbook does it.
+- Chapbook: Renaming a passage no longer makes two edits to the same text in `{link to: "Menu"}`.
+- SugarCube: Pressing Enter after an opening container tag or a tag like `<<else>>` now indents every time. Before, it depended on how quickly the extension started.
+- SugarCube: Completions no longer offer macros, closing tags, variables or templates in passages that aren't read as markup: `StoryData`, `StoryInterface`, `StoryTitle`, and passages tagged `stylesheet`, `annotation`, `Twine.private` or a media tag like `Twine.image`.
+- SugarCube: Passages tagged `annotation` or `Twine.private` no longer have their text checked or indexed because SugarCube doesn't read it as markup.
+- SugarCube: HTML entities in a `data-passage` attribute, in `data-init-passage` in `StoryInterface`, and in TwineScript `data-setter`, `data-passage`, and attribute directives like `@title` are now decoded. This covers numeric entities like `&#39;`, plus `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and `&nbsp;`.
+- SugarCube: Renaming a passage no longer breaks these attributes if the new name has quotes, spaces or an entity in it.
+- SugarCube: While we're at it, renaming a passage no longer breaks macro arguments like `<<goto "Menu">>` if the new name has quotes, backslashes or spaces in it.
+- SugarCube: Escapes in macro arguments that name a passage are now decoded to match how SugarCube does.
+
 ## [2.0.0] - 2026 12 26
 
 Four big changes:

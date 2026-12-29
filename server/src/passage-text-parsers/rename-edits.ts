@@ -1,6 +1,15 @@
 import { DocumentUri, Location, TextEdit } from "vscode-languageserver";
 
-import { ProjectIndex, References, Shorthand } from "../project-index";
+import { escapeHeaderName, escapeHeaderTag } from "@tt3/shared";
+import {
+    ProjectIndex,
+    References,
+    Shorthand,
+    TwineSymbolKind,
+    WrittenIn,
+} from "../project-index";
+import { buildLink } from "../twine-links";
+import { RenameRefusal, refuseRename } from "./types";
 
 /**
  * Find the reference to a symbol at one of its locations.
@@ -35,7 +44,7 @@ export function findReferenceAt(
 }
 
 /**
- * Rename every occurrence of a variable or property.
+ * Rename every occurrence of a symbol.
  *
  * @param contents Indexed name of the symbol being renamed.
  * @param locations Every location of the symbol.
@@ -63,6 +72,112 @@ export function renameOccurrences(
         );
     }
     return changes;
+}
+
+/**
+ * Refuse renaming a passage to a name that would break a link to it.
+ *
+ * @param contents Passage's indexed name.
+ * @param index Project index.
+ * @param newName New name for the passage.
+ * @param readLink Reads the name of the passage that a link leads to, as the story format does.
+ * @returns A refusal, or undefined if every link could take the name.
+ */
+export function refuseBrokenLinks(
+    contents: string,
+    index: ProjectIndex,
+    newName: string,
+    readLink: (link: string) => string | undefined,
+): RenameRefusal | undefined {
+    for (const ref of index.getProjectReferences([TwineSymbolKind.Passage])) {
+        if (ref.contents !== contents) continue;
+        const link = buildLink(newName, ref.writtenIn);
+        if (link !== undefined && readLink(link) !== newName) {
+            return refuseRename(
+                `Can't rename \`${contents}\` to \`${newName}\`: \`${link}\` wouldn't link to \`${newName}\`.`,
+            );
+        }
+    }
+    return undefined;
+}
+
+/**
+ * How a reference in a passage's text is written, which depends on the story
+ * format. It leaves out references in `StoryData`, which every format shares.
+ */
+export type PassageTextWrittenIn = Exclude<
+    WrittenIn["writtenIn"],
+    "json-string"
+>;
+
+/**
+ * Escape text to go inside a JSON string.
+ */
+function escapeJSONText(text: string): string {
+    return JSON.stringify(text).slice(1, -1);
+}
+
+/**
+ * Rename every occurrence of a passage, escaping its name in its header and in
+ * `StoryData`.
+ *
+ * @param contents Passage's indexed name.
+ * @param locations Every location of the passage, including its header.
+ * @param index Project index.
+ * @param newName New name for the passage.
+ * @param renamedReferenceText Gets the new text of a reference outside `StoryData`, given how it's written (defaults to the new name as is).
+ * @returns Generated renames.
+ */
+export function renamePassage(
+    contents: string,
+    locations: readonly Location[],
+    index: ProjectIndex,
+    newName: string,
+    renamedReferenceText: (
+        name: string,
+        writtenIn: PassageTextWrittenIn,
+    ) => string = (name) => name,
+): { [uri: DocumentUri]: TextEdit[] } {
+    return renameOccurrences(
+        contents,
+        locations,
+        index,
+        [TwineSymbolKind.Passage],
+        // A passage's own header isn't a reference to it
+        (ref) => {
+            if (ref === undefined) return escapeHeaderName(newName);
+            return ref.writtenIn === "json-string"
+                ? escapeJSONText(newName)
+                : renamedReferenceText(newName, ref.writtenIn);
+        },
+    );
+}
+
+/**
+ * Rename every occurrence of a tag, escaping it in headers and in `StoryData`.
+ *
+ * @param contents Tag's indexed name.
+ * @param locations Every location of the tag.
+ * @param index Project index.
+ * @param newName New name for the tag.
+ * @returns Generated renames.
+ */
+export function renameTag(
+    contents: string,
+    locations: readonly Location[],
+    index: ProjectIndex,
+    newName: string,
+): { [uri: DocumentUri]: TextEdit[] } {
+    return renameOccurrences(
+        contents,
+        locations,
+        index,
+        [TwineSymbolKind.Tag],
+        (ref) =>
+            ref?.writtenIn === "json-string"
+                ? escapeJSONText(newName)
+                : escapeHeaderTag(newName),
+    );
 }
 
 /**

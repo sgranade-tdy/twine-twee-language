@@ -11,8 +11,7 @@ import {
 } from "vscode-languageclient/node";
 
 import {
-    createSC2CloseContainerMacroPattern,
-    createSC2OpenContainerMacroPattern,
+    ClosingTagEditRequest,
     CustomMessages,
     FindFilesRequest,
     ReadDocumentRequest,
@@ -24,6 +23,7 @@ import {
     StoryFormat,
 } from "@tt3/shared";
 import { clearAnnotationOnChangeEvent } from "./annotations";
+import { closeContainerOnChange } from "./auto-close-containers";
 import {
     build,
     downloadLocalStoryFormatIfNeeded,
@@ -54,6 +54,7 @@ import {
     storyFormatToLanguageID,
 } from "./manage-storyformats";
 import * as notifications from "./notifications";
+import { sc2EnterRules } from "./sc2-enter-rules";
 import { createStatusBarItems } from "./status-bar-items";
 import { findStoryToRun } from "./story-uris";
 import { TwineTaskProvider } from "./tasks";
@@ -64,7 +65,7 @@ let configReloader: ConfigReloader | undefined; // Undefined if no folder is ope
 let currentStoryTitle: string | undefined;
 let lastBuiltStory: VSCodeURI | undefined;
 let currentStoryFormatLanguageID: string;
-let currentStoryFormatLanguageConfiguration: vscode.Disposable | undefined; // Any current language settings
+let sugarCubeLanguageConfiguration: vscode.Disposable | undefined; // Rules for the known macros
 
 const workspaceProvider = new VSCodeWorkspaceProvider();
 
@@ -166,17 +167,12 @@ function registerCommands(context: vscode.ExtensionContext) {
  * Update the cached story format language based on the value in currentStoryFormat.
  *
  * @param format Story format we're updating the story format language to match.
- * @returns True if the story format language changed; false otherwise.
  */
-async function updateStoryFormatLanguage(
-    format: StoryFormat,
-): Promise<boolean> {
-    const previousStoryFormatLanguage = currentStoryFormatLanguageID;
+async function updateStoryFormatLanguage(format: StoryFormat): Promise<void> {
     currentStoryFormatLanguageID = storyFormatToLanguageID(
         format,
         await vscode.languages.getLanguages(),
     );
-    return currentStoryFormatLanguageID !== previousStoryFormatLanguage;
 }
 
 /**
@@ -287,13 +283,7 @@ async function writeConfigToFile(uri?: VSCodeURI) {
 
 // Only do all of this if the story format changes
 const onUpdatedStoryFormat = onlyNewStoryFormats(async (e: StoryFormat) => {
-    if (await updateStoryFormatLanguage(e)) {
-        // If the story format ID changed, get rid of any previous language configuration.
-        if (currentStoryFormatLanguageConfiguration) {
-            currentStoryFormatLanguageConfiguration.dispose();
-            currentStoryFormatLanguageConfiguration = undefined;
-        }
-    }
+    await updateStoryFormatLanguage(e);
     // If we have an active text window, adjust its language if necessary
     if (vscode.window.activeTextEditor !== undefined) {
         updateTweeDocumentLanguage(vscode.window.activeTextEditor.document);
@@ -307,64 +297,12 @@ const onUpdatedStoryFormat = onlyNewStoryFormats(async (e: StoryFormat) => {
 });
 
 async function onUpdatedSugarCube2MacroInfo(e: SC2MacroInfo[]) {
-    // Create a bunch of onEnterRules to indent/outdent container macros and kids
-    const onEnterRules: vscode.OnEnterRule[] = [];
-    for (const info of e) {
-        if (info.isContainer) {
-            onEnterRules.push(
-                {
-                    beforeText: new RegExp(
-                        createSC2OpenContainerMacroPattern(info.name),
-                        "gm",
-                    ),
-                    afterText: new RegExp(
-                        createSC2CloseContainerMacroPattern(info.name),
-                        "gm",
-                    ),
-                    action: {
-                        indentAction: vscode.IndentAction.IndentOutdent,
-                    },
-                },
-                {
-                    beforeText: new RegExp(
-                        createSC2CloseContainerMacroPattern(info.name),
-                        "gm",
-                    ),
-                    action: {
-                        indentAction: vscode.IndentAction.None,
-                    },
-                },
-                {
-                    beforeText: new RegExp(
-                        createSC2OpenContainerMacroPattern(info.name),
-                        "gm",
-                    ),
-                    action: {
-                        indentAction: vscode.IndentAction.Indent,
-                    },
-                },
-            );
-        }
-        if (info.isChild) {
-            onEnterRules.push({
-                beforeText: new RegExp(
-                    createSC2OpenContainerMacroPattern(info.name),
-                    "gm",
-                ),
-                action: {
-                    indentAction: vscode.IndentAction.Indent,
-                },
-            });
-        }
-    }
-
-    currentStoryFormatLanguageConfiguration =
-        vscode.languages.setLanguageConfiguration(
-            currentStoryFormatLanguageID,
-            {
-                onEnterRules: onEnterRules,
-            },
-        );
+    sugarCubeLanguageConfiguration?.dispose();
+    // The macros can arrive before `currentStoryFormatLanguageID` is set
+    sugarCubeLanguageConfiguration = vscode.languages.setLanguageConfiguration(
+        "twee3-sugarcube-2",
+        { onEnterRules: sc2EnterRules(e, vscode.IndentAction) },
+    );
 }
 
 /**
@@ -589,6 +527,35 @@ export function startClient(context: vscode.ExtensionContext) {
             (e: vscode.TextEditorSelectionChangeEvent) => {
                 updateDecoration(e.textEditor);
             },
+        ),
+    );
+
+    // Close container macros as the author types them
+    const requestClosingTagEdit = async (
+        document: vscode.TextDocument,
+        position: vscode.Position,
+    ) => {
+        const { version } = document;
+        // Let the client hear of the change too, so that it sends it first
+        await Promise.resolve();
+        try {
+            const edit = await client?.sendRequest(ClosingTagEditRequest, {
+                uri: document.uri.toString(),
+                version,
+                position: {
+                    line: position.line,
+                    character: position.character,
+                },
+            });
+            return client?.protocol2CodeConverter.asTextEdit(edit) ?? null;
+        } catch (e) {
+            client?.error("Couldn't get a macro's closing tag", e, false);
+            return null;
+        }
+    };
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeTextDocument((e) =>
+            closeContainerOnChange(e, requestClosingTagEdit),
         ),
     );
 

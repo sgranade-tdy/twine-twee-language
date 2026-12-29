@@ -18,15 +18,27 @@ import type { StoryFormatParser } from "../passage-text-parsers/types";
 import { OSugarCubeSymbolKind } from "../passage-text-parsers/sugarcube/types";
 import { Index, Passage } from "../project-index";
 import { buildDocument, buildPassage, buildTag } from "./builders";
-import type { CompletionsWorkerData } from "./completions-worker";
+import type { CompletionsRequest } from "./completions-worker";
 import * as embeddedLanguagesModule from "../embedded-languages";
 
 import * as uut from "../completions";
 
 const workerTimeoutMs = 10000;
 
+// Starting a worker is slow, so calls share one until it hangs or fails
+let completionsWorker: Worker | undefined;
+
+async function stopCompletionsWorker(): Promise<void> {
+    const worker = completionsWorker;
+    completionsWorker = undefined;
+    await worker?.terminate();
+}
+
 /**
  * Call generateCompletions in a worker thread and fail if it doesn't return.
+ *
+ * Wait for one call to finish before making another. Call
+ * `stopCompletionsWorker` after the last one.
  *
  * @param text Document text, at URI "fake-uri".
  * @param position Position to complete at.
@@ -38,35 +50,39 @@ function generateCompletionsInWorker(
     position: Position,
     passages: Passage[],
 ): Promise<CompletionList | null> {
-    const workerData: CompletionsWorkerData = {
+    const request: CompletionsRequest = {
         uri: "fake-uri",
         text,
         position,
         passages,
     };
-    const worker = new Worker(
+    const worker = (completionsWorker ??= new Worker(
         new URL("./completions-worker.ts", import.meta.url),
-        { workerData, execArgv: ["--require", "tsx"] },
-    );
+        { execArgv: ["--require", "tsx"] },
+    ));
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const fail = (err: unknown) => {
+            clearTimeout(timer);
+            // Leave the listeners on so an error that arrives after a timeout
+            // isn't uncaught
+            if (completionsWorker === worker) completionsWorker = undefined;
             void worker.terminate();
-            reject(
+            reject(err);
+        };
+        const timer = setTimeout(() => {
+            fail(
                 new Error(
                     `generateCompletions didn't return within ${workerTimeoutMs} ms`,
                 ),
             );
         }, workerTimeoutMs);
+        worker.once("error", fail);
         worker.once("message", (result: CompletionList | null) => {
             clearTimeout(timer);
-            void worker.terminate();
+            worker.off("error", fail);
             resolve(result);
         });
-        worker.once("error", (err: any) => {
-            clearTimeout(timer);
-            void worker.terminate();
-            reject(err);
-        });
+        worker.postMessage(request);
     });
 }
 
@@ -842,6 +858,28 @@ describe("Completions", () => {
             });
         }
 
+        it("should filter a tag by its escaped text only if it has something to escape", async () => {
+            const results = await completionsAt(":: P [a|]\nContents", {
+                projectTags: ["a]b", "ab"],
+            });
+
+            // Editors match typed text such as `a`, `a]` or `a\]` if its
+            // characters are in the filter text in order
+            expect(results?.items.slice(0, 2)).to.eql([
+                {
+                    label: "a]b",
+                    kind: CompletionItemKind.Text,
+                    textEditText: "a\\]b",
+                    filterText: "a\\]b",
+                },
+                {
+                    label: "ab",
+                    kind: CompletionItemKind.Text,
+                    textEditText: "ab",
+                },
+            ]);
+        });
+
         it("should suggest SugarCube's special tags along with the project's tags", async () => {
             const results = await completeInSugarCubeAt(":: P [|]\nContents", {
                 projectTags: ["project-tag"],
@@ -893,8 +931,11 @@ describe("Completions", () => {
 
         describe("At the end of the document", function () {
             // A hang here blocks the event loop, so mocha's timeout can't
-            // fire. The calls run in a worker that the helper terminates.
+            // fire. The calls share a worker that the helper terminates if one
+            // hangs.
             this.timeout(workerTimeoutMs + 1000);
+
+            after(stopCompletionsWorker);
 
             /**
              * Complete in a one-line document holding passage P's header
@@ -962,9 +1003,9 @@ describe("Completions", () => {
         });
     });
 
-    // A passage name or tag holding $ or \ inserts as written, not as
-    // snippet syntax. Each row is [where, text, project, label, text the
-    // item inserts].
+    // A passage name or tag holding $ or \ inserts as plain text, not as
+    // snippet syntax. A tag is escaped as a header needs. Each row is
+    // [where, text, project, label, text the item inserts].
     const plainTextRows: [string, string, ProjectOptions, string, string][] = [
         [
             "a link",
@@ -978,7 +1019,14 @@ describe("Completions", () => {
             ":: P [|]\nContents",
             { projectTags: ["cost$5\\x"] },
             "cost$5\\x",
-            "cost$5\\x",
+            "cost$5\\\\x",
+        ],
+        [
+            "a tag",
+            ":: P [|]\nContents",
+            { projectTags: ["a]b"] },
+            "a]b",
+            "a\\]b",
         ],
         // Chapbook quotes the name and escapes it as a JavaScript string
         [
@@ -1246,6 +1294,48 @@ describe("Completions", () => {
     });
 
     describe("Story Formats", () => {
+        // Each row is [document, whether there are completions]
+        for (const [textWithCursor, expected] of [
+            [":: P [Twine.private]\nal|", false],
+            [":: P [Twine.private]\n[[al|", false],
+            [":: P [Twine.private script]\nal|", false],
+            [":: P [Twine.private al|]\ntext", true],
+            [":: P [nobr]\nal|", true],
+            [":: P [nobr]\n[[al|", true],
+        ] as [string, boolean][]) {
+            it(`should ${expected ? "" : "not "}complete at ${JSON.stringify(textWithCursor)}`, async () => {
+                const { text, offset } = splitAtCursor(textWithCursor);
+                const doc = buildDocument({ uri: "fake-uri", content: text });
+                const index = fakeFormatIndex();
+                index.setPassages("fake-uri", [
+                    buildPassage({
+                        label: "P",
+                        location: Location.create(
+                            "fake-uri",
+                            Range.create(0, 3, 0, 4),
+                        ),
+                        scope: Range.create(0, 0, 1, 10),
+                        tags: (/\[(.*?)\]/.exec(text)?.[1] ?? "")
+                            .split(" ")
+                            .map((tag) => buildTag(tag)),
+                    }),
+                ]);
+
+                const result = await uut.generateCompletions(
+                    doc,
+                    doc.positionAt(offset),
+                    index,
+                    true,
+                    mockApi({
+                        storyFormat: () =>
+                            CompletionList.create([{ label: "align" }]),
+                    }),
+                );
+
+                expect(result !== null).to.equal(expected);
+            });
+        }
+
         it("should insert each item's textEditText (keeping its label) for clients without item defaults", async () => {
             const doc = buildDocument({ uri: "fake-uri", content: "[ al" });
             const completionList = CompletionList.create([

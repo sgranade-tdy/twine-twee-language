@@ -17,7 +17,6 @@ import {
     InitializeResult,
     Location,
     ProposedFeatures,
-    Range,
     ReferenceParams,
     RenameParams,
     ResponseError,
@@ -30,6 +29,7 @@ import {
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import {
+    ClosingTagEditRequest,
     CustomMessages,
     DecorationRangeInfo,
     FindFilesRequest,
@@ -42,6 +42,7 @@ import {
     StatFileRequest,
     StoryFormat,
 } from "@tt3/shared";
+import { getClosingTagEdit } from "./closing-tag";
 import { getCodeActionsAt } from "./code-actions";
 import { generateCompletions } from "./completions";
 import { getDefinitionAt } from "./definition";
@@ -391,6 +392,12 @@ connection.onCompletion(
     },
 );
 
+connection.onRequest(ClosingTagEditRequest, ({ uri, version, position }) => {
+    const document = documents.get(uri);
+    if (document?.version !== version) return null;
+    return getClosingTagEdit(document, position, projectIndex) ?? null;
+});
+
 connection.onDefinition(
     withFreshScripts((params: DefinitionParams): Definition | undefined => {
         const document = documents.get(params.textDocument.uri);
@@ -497,7 +504,7 @@ connection.onPrepareRename(
     withFreshScripts(
         (
             params: PrepareRenameParams,
-        ): Range | ResponseError<void> | undefined => {
+        ): ReturnType<typeof prepareRename> | ResponseError<void> => {
             return (
                 firstIndexGate.getRenameRefusal() ??
                 prepareRename(

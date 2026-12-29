@@ -10,8 +10,14 @@ import {
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
-import { diagnosticCodeSet, findHeaderTagList } from "@tt3/shared";
 import {
+    diagnosticCodeSet,
+    escapeHeaderTag,
+    findHeaderTagList,
+    privatePassageTag,
+} from "@tt3/shared";
+import {
+    CompletionCandidate,
     GeneratedCompletions,
     buildCompletionList,
     passageNameCompletions,
@@ -443,7 +449,17 @@ function generatePassageTagCompletions(
     }
     return {
         candidates: [...tags].map((t) => {
-            return { label: t, kind: CompletionItemKind.Text };
+            const candidate: CompletionCandidate = {
+                label: t,
+                kind: CompletionItemKind.Text,
+            };
+            const escaped = escapeHeaderTag(t);
+            if (escaped !== t) {
+                candidate.textEditText = escaped;
+                // Editors filter by the text in the edit range
+                candidate.filterText = escaped;
+            }
+            return candidate;
         }),
         editRange: rangeOf(tagBeginOffset, tagEndOffset, document),
         insertTextFormat: InsertTextFormat.PlainText,
@@ -528,6 +544,17 @@ export async function generateCompletions(
                 );
             }
         }
+    }
+
+    // Builders leave a private passage's text out of the story, so only its
+    // header has completions
+    const passage = index.getPassageAt(document.uri, position);
+    if (
+        passage !== undefined &&
+        passage.name.location.range.start.line !== position.line &&
+        passage.tags?.some((t) => t.contents === privatePassageTag)
+    ) {
+        return null;
     }
 
     // Check for built-in completions first: a Twine link, a passage header's
