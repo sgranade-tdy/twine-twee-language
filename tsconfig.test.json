@@ -1,6 +1,7 @@
 {
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
+        "noEmit": true,
         "lib": [
             "es2024",
             "DOM"
@@ -11,6 +12,7 @@
     "include": [
         "**/*.test.ts",
         "**/*.spec.ts",
-        "client/vscode-tests/**/*.ts"
+        "client/vscode-tests/**/*.ts",
+        "scripts/**/*.ts"
     ]
 }
